@@ -18,11 +18,11 @@ workflow:
     - if: '$CI_COMMIT_TAG'
 
 .node:
-  image: node:24-bookworm@sha256:5a750d3be5e5c80275f8c9a5367c3aed99c2875656590c8d0701c7ee687f5f0a
+  image: node:24.22.1-bookworm@sha256:6449e19d8184d84062525b6a7524def03146c2cb04a7f08b076680d0e8e4240a
   before_script:
     - apt-get update && apt-get install -y --no-install-recommends python3
     - corepack enable
-    - corepack prepare pnpm@12.7.0 --activate
+    - corepack prepare pnpm@12.15.0 --activate
     - pnpm install --frozen-lockfile --ignore-scripts
 
 quality:

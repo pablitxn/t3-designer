@@ -21,29 +21,29 @@
     "test:demo": "playwright test --config playwright.demo.config.ts"
   },
   "dependencies": {
-    "@react-three/drei": "^10.7.8",
-    "@react-three/fiber": "^9.8.0",
+    "@react-three/drei": "^10.7.9",
+    "@react-three/fiber": "^9.8.2",
     "@t3-designer/asset-schema": "workspace:*",
     "@t3-designer/geometry": "workspace:*",
     "@t3-designer/scene-schema": "workspace:*",
     "i18next": "26.4.2",
     "maplibre-gl": "6.11.2",
-    "react": "~19.3.0",
-    "react-dom": "~19.3.0",
+    "react": "~19.3.1",
+    "react-dom": "~19.3.1",
     "react-i18next": "17.0.15",
-    "three": "^0.186.0",
-    "zod": "^4.6.5",
-    "zustand": "^5.0.15"
+    "three": "^0.186.1",
+    "zod": "^4.6.7",
+    "zustand": "^5.0.16"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0",
     "@tailwindcss/vite": "4.3.3",
-    "@types/node": "^24.13.6",
+    "@types/node": "^24.19.2",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@types/three": "^0.186.0",
-    "@vitejs/plugin-react": "^6.1.1",
+    "@vitejs/plugin-react": "^6.1.2",
     "tailwindcss": "4.3.3",
-    "vite": "^8.3.1"
+    "vite": "^8.3.5"
   }
 }

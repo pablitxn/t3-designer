@@ -1,9 +1,9 @@
 # A complete static demo is the default; WEB_MODE=full adds the optional account UI.
-ARG NODE_IMAGE=node:24-bookworm@sha256:5a750d3be5e5c80275f8c9a5367c3aed99c2875656590c8d0701c7ee687f5f0a
-ARG NGINX_IMAGE=nginx:1.30.5-alpine@sha256:8f84ed99befc3891b8f329c5c202785278a2cfb7c25107d57fb2a134a3117433
+ARG NODE_IMAGE=node:24.22.1-bookworm@sha256:6449e19d8184d84062525b6a7524def03146c2cb04a7f08b076680d0e8e4240a
+ARG NGINX_IMAGE=nginx:1.30.5-alpine@sha256:0985e772fb9f729e6fa0980da05fca5d9c468e870eed43071545afa9d2e27d94
 FROM ${NODE_IMAGE} AS build
 WORKDIR /app
-RUN corepack enable && corepack prepare pnpm@12.7.0 --activate
+RUN corepack enable && corepack prepare pnpm@12.15.0 --activate
 COPY . .
 RUN pnpm install --frozen-lockfile --ignore-scripts
 ARG WEB_MODE=demo
