@@ -1,11 +1,11 @@
 # Preserve the workspace layout: its packages export TypeScript source and Node
 # follows pnpm's workspace links outside node_modules before stripping types.
 # Same Node 24/linux-amd64 base already pinned by the quality job.
-ARG NODE_IMAGE=node:24-bookworm@sha256:5a750d3be5e5c80275f8c9a5367c3aed99c2875656590c8d0701c7ee687f5f0a
-ARG NODE_RUNTIME_IMAGE=node:24-bookworm-slim@sha256:5cbc7caba8c2c0f0bca675d1b61b9f2857e1cf1853c6164ee9dd409501a936e7
+ARG NODE_IMAGE=node:24.22.1-bookworm@sha256:6449e19d8184d84062525b6a7524def03146c2cb04a7f08b076680d0e8e4240a
+ARG NODE_RUNTIME_IMAGE=node:24.22.1-bookworm-slim@sha256:55fb5f5a527ea2c5c4a95f963e48ef90aa38c7b346054fdc8ee9957a2b55d205
 FROM ${NODE_IMAGE} AS dependencies
 WORKDIR /app
-RUN corepack enable && corepack prepare pnpm@12.7.0 --activate
+RUN corepack enable && corepack prepare pnpm@12.15.0 --activate
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/api/package.json apps/api/package.json
 COPY apps/web/package.json apps/web/package.json
@@ -14,7 +14,7 @@ COPY packages/scene-schema/package.json packages/scene-schema/package.json
 COPY packages/geometry/package.json packages/geometry/package.json
 RUN pnpm --filter @t3-designer/api... install --prod --frozen-lockfile --ignore-scripts
 
-# Official Blender 5.2.2 LTS, matching the authored recipes and local renderer.
+# Official Blender 5.2.3 LTS, matching the authored recipes and local renderer.
 # Download tools/archive stay in this stage; the pinned checksum is checked
 # before extraction. The deployment/image contract is deliberately linux/amd64.
 FROM ${NODE_RUNTIME_IMAGE} AS blender
@@ -22,9 +22,9 @@ RUN test "$(dpkg --print-architecture)" = amd64 \
     && apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl xz-utils \
     && curl --fail --location --retry 3 --proto '=https' --tlsv1.2 \
-       https://download.blender.org/release/Blender5.2/blender-5.2.2-linux-x64.tar.xz \
+       https://download.blender.org/release/Blender5.2/blender-5.2.3-linux-x64.tar.xz \
        --output /tmp/blender.tar.xz \
-    && echo '84098912789dc450e95697c4184fb8a90acbe5111c2ba4aede3fecb57806a168  /tmp/blender.tar.xz' | sha256sum --check --strict \
+    && echo '78486c018b4443efe5e75ab54c290ed8c15abafd249b862c2c9ce2530a918eec  /tmp/blender.tar.xz' | sha256sum --check --strict \
     && mkdir /opt/blender \
     && tar -xJf /tmp/blender.tar.xz --strip-components=1 -C /opt/blender \
     && rm /tmp/blender.tar.xz

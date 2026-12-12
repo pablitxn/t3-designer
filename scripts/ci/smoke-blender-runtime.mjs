@@ -38,7 +38,7 @@ try {
     }
     const manifest = JSON.parse(await readFile(join(output, 'manifest.json'), 'utf8'))
     assert.equal(manifest.status, 'validated')
-    assert.equal(manifest.generator.blenderVersion, '5.2.2 LTS')
+    assert.equal(manifest.generator.blenderVersion, '5.2.3 LTS')
     for (const artifact of ['model.glb', 'source.blend', 'request.json', 'preview.png', 'front.png', 'side.png']) {
       const content = await readFile(join(output, artifact))
       assert.ok(content.length > 0, artifact)

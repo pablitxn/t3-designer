@@ -6,7 +6,7 @@ generation. Your installation uses your own database, storage and API credential
 
 ## Docker Compose
 
-Prerequisites: Docker with Compose v2, Node.js 24+ and pnpm 12.7.0. The pinned
+Prerequisites: Docker with Compose v2, Node.js 24+ and pnpm 12.15.0. The pinned
 Blender image is `linux/amd64`; ARM hosts need Docker's x64 emulation. CPU rendering
 can be slower under emulation. Provide several GiB of disk and RAM for image builds.
 

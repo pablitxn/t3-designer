@@ -175,7 +175,7 @@ explains how to reproduce it.
 
 ## Quick start
 
-Use **Node.js 24+**, **pnpm 12.7.0** (the repository pin), and a browser with
+Use **Node.js 24+**, **pnpm 12.15.0** (the repository pin), and a browser with
 **WebGL 2** enabled.
 
 ```sh

@@ -25,7 +25,7 @@ balance are separate; follow the [funding and cost guide](../local-backend.md#ap
 
 ## Start
 
-Prerequisites: Node 24+, pnpm 12.7.0, Blender and an OpenAI API key configured
+Prerequisites: Node 24+, pnpm 12.15.0, Blender and an OpenAI API key configured
 privately as `OPENAI_API_KEY` in the ignored root `.env`. Use
 `T3_INFERENCE_PROVIDER=openai` and `T3_OPENAI_MODEL=gpt-6-astra`. Preserve an
 existing `.env` rather than copying the example over it. Tested with Blender
