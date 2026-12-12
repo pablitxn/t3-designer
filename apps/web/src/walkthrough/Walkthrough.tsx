@@ -11,6 +11,7 @@ import { WebGLGuard } from '../components/WebGLGuard'
 import { ViewerIcon, ViewerPanel } from '../components/ViewerPanel'
 import { getSolarPosition, resolveLocalDateTime } from '../lib/solar'
 import { walkCopy } from './copy'
+import { captureWalkPointer } from './walk-motion'
 import { buildWalkWorld, canSetWalkDoorOpenness, findWalkDoorTarget, findWalkSpawn, initialWalkDoorStates, frameWalkRoom, withWalkDoorStates, type WalkWorld, type WalkFoundationContext } from './navigation'
 import { WalkController, type WalkInput, type WalkPose } from './WalkController'
 import { WalkthroughWorld } from './WalkthroughWorld'
@@ -35,7 +36,8 @@ function CameraSettings({ fov, torch }: { fov: number; torch: boolean }) {
 
 function HoldButton({ label, children, field, value, input }: { label: string; children: React.ReactNode; field: 'forward' | 'right' | 'turn'; value: number; input: RefObject<WalkInput> }) {
   return <button type="button" aria-label={label} title={label} onPointerDown={event => {
-    event.preventDefault(); event.currentTarget.setPointerCapture(event.pointerId); input.current[field] = value
+    event.preventDefault()
+    if (captureWalkPointer(event.currentTarget, event.pointerId)) input.current[field] = value
   }} onPointerUp={() => { input.current[field] = 0 }} onPointerCancel={() => { input.current[field] = 0 }} onLostPointerCapture={() => { input.current[field] = 0 }}
     onKeyDown={event => { if (event.key === ' ' || event.key === 'Enter') { event.preventDefault(); input.current[field] = value } }}
     onKeyUp={() => { input.current[field] = 0 }} onBlur={() => { input.current[field] = 0 }}>{children}</button>

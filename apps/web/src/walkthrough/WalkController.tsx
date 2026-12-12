@@ -13,7 +13,7 @@ import {
 } from './navigation'
 import type { WalkDestination, WalkWaypoint } from './route'
 import {
-  advanceWalkGuide, restoreWalkBody, pickWalkFloor, walkCameraOffset, walkStride,
+  advanceWalkGuide, captureWalkPointer, restoreWalkBody, pickWalkFloor, walkCameraOffset, walkStride,
   type WalkBody, type WalkGuide, type WalkPose, type WalkRouteEnd,
 } from './walk-motion'
 
@@ -251,8 +251,8 @@ export function WalkController({
       event.preventDefault()
       canvas.focus({ preventScroll: true })
       edgeLook.current = { x: 0, y: 0 }
+      if (document.pointerLockElement !== canvas && !captureWalkPointer(canvas, event.pointerId)) return
       drag.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, distance: 0, start: event.timeStamp }
-      if (document.pointerLockElement !== canvas) canvas.setPointerCapture(event.pointerId)
     }
     const pointerMove = (event: PointerEvent) => {
       if (!active || pauseRequested.current || document.pointerLockElement === canvas) return

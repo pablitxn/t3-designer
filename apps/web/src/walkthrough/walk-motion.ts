@@ -8,6 +8,18 @@ export type WalkGuide = { route: WalkWaypoint[]; index: number; speed: number }
 export type WalkBody = { position: Point2D; vertical: WalkVerticalState; yaw: number; pitch: number; height: number }
 export type WalkRouteEnd = 'arrived' | 'blocked' | 'cancelled'
 
+/** A second press can reach the canvas before a pending pointer lock is
+ * visible to script. Ignore that press without starting a drag or held input. */
+export function captureWalkPointer(target: Pick<Element, 'setPointerCapture'>, id: number): boolean {
+  try {
+    target.setPointerCapture(id)
+    return true
+  } catch (error) {
+    if (error instanceof DOMException && (error.name === 'InvalidStateError' || error.name === 'NotFoundError')) return false
+    throw error
+  }
+}
+
 /** Integrate the acceleration ramp, including any time remaining at target speed.
  * The short, finite braking distance lets a visitor stop precisely in a doorway. */
 export function walkStride(velocity: Point2D, target: Point2D, seconds: number, reducedMotion: boolean) {

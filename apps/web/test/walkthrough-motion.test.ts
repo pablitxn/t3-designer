@@ -3,8 +3,22 @@ import test from 'node:test'
 import type { Point2D } from '@t3-designer/scene-schema'
 import { BoxGeometry, Group, Mesh, PerspectiveCamera, PlaneGeometry, Scene } from 'three'
 import { isWalkPositionFree, stepWalkVertical, type WalkWorld } from '../src/walkthrough/navigation.ts'
-import { advanceWalkGuide, canResumeWalk, pickWalkFloor, restoreWalkBody, walkCameraOffset, walkStride,
+import { advanceWalkGuide, canResumeWalk, captureWalkPointer, pickWalkFloor, restoreWalkBody, walkCameraOffset, walkStride,
   type WalkBody, type WalkGuide, type WalkPose } from '../src/walkthrough/walk-motion.ts'
+
+test('a pending mouse lock or expired touch skips capture without blocking the next press', () => {
+  const captured: number[] = []
+  const target = { setPointerCapture(id: number) {
+    if (id === 1) throw new DOMException('Lock pending', 'InvalidStateError')
+    if (id === 2) throw new DOMException('Touch ended', 'NotFoundError')
+    captured.push(id)
+  } }
+  assert.equal(captureWalkPointer(target, 1), false)
+  assert.equal(captureWalkPointer(target, 2), false)
+  assert.equal(captureWalkPointer(target, 3), true)
+  assert.deepEqual(captured, [3])
+  assert.throws(() => captureWalkPointer({ setPointerCapture() { throw new Error('Unexpected') } }, 4), /Unexpected/)
+})
 
 const floor: Point2D[] = [[0, 0], [8, 0], [8, 8], [0, 8]]
 function room(): WalkWorld {
