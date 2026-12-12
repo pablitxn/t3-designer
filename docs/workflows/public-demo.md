@@ -51,11 +51,11 @@ physical installation.
 
 ## Curated public history
 
-`/#assets` contains published examples from the local workshop: STRANDMON,
-DYVLINGE and FÅGELFJÄLLET. DYVLINGE exposes its two actual saved versions;
-internal generation attempts are not invented as additional versions. The
-current DYVLINGE result remains marked for visual correction. All examples are
-draft reconstructions rather than manufacturer-certified models.
+`/#assets` contains seven saved revisions across STRANDMON (two), DYVLINGE
+(three) and FÅGELFJÄLLET (two). The December models are authored studies based
+on the four archived workshop drafts. Each new catalog entry identifies its
+predecessor with `derivedFrom`. DYVLINGE v2 and v3 still need visual correction.
+All examples are independent approximations.
 
 `apps/web/src/data/public-assets.ts` is the allowlisted public metadata; ES/EN/FR
 descriptions explain provenance and limitations. `apps/web/public/demo-assets/`
@@ -64,10 +64,12 @@ Public files omit private identifiers, raw prompts, jobs, uploaded references,
 account data, source requests and workshop logs. The gallery does not call
 `/api/assets`, `/api/jobs` or any other private API.
 
-`apps/web/src/data/demo-catalog.ts` adds each product's latest published revision
-to the apartment catalog. Original apartment thumbnails are rendered from their
-GLBs by `scripts/blender/render_current_asset_previews.py`; the generated drafts
-use their existing workshop previews.
+`apps/web/src/data/demo-catalog.ts` adds each product's latest curated revision
+to the apartment catalog. Layout storage keeps the original fixture IDs
+(`demo-strandmon-v1`, `demo-dyvlinge-v2`, `demo-fagelfjallet-v1`) so existing
+placements survive a model update. The new meshes retain the original footprint
+and floor pivot. See the [Blender workflow](blender.md#catalog-models-and-previews)
+for rendering the apartment thumbnails and gallery views.
 
 The create/sign-in links target `/app/assets`; project links target `/app`.
 Existing authentication returns visitors to their requested destination after

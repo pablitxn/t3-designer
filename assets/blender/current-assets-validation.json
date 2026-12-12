@@ -1,8 +1,8 @@
 {
   "status": "passed",
   "assetCount": 18,
-  "totalTriangles": 137380,
-  "totalBytes": 9266588,
+  "totalTriangles": 111552,
+  "totalBytes": 7082580,
   "checks": [
     "exact declared metric bounds",
     "floor origin",
@@ -15,23 +15,23 @@
     {
       "id": "fridge-freezer",
       "bounds": [
-        0.5999999940395355,
-        1.8499999046325684,
-        0.6400049924850464
+        0.6000000238418579,
+        1.850000023841858,
+        0.6399999856948853
       ],
-      "triangles": 3136,
-      "bytes": 181776,
-      "embeddedTextures": 0
+      "triangles": 4976,
+      "bytes": 319432,
+      "embeddedTextures": 2
     },
     {
       "id": "washing-machine",
       "bounds": [
         0.6000000238418579,
         0.8500000238418579,
-        0.5999999940395355
+        0.6000000238418579
       ],
-      "triangles": 8980,
-      "bytes": 428164,
+      "triangles": 8750,
+      "bytes": 331032,
       "embeddedTextures": 0
     },
     {
@@ -39,21 +39,21 @@
       "bounds": [
         0.6000000238418579,
         0.8799999952316284,
-        0.6000026762485504
+        0.6000000238418579
       ],
-      "triangles": 11144,
-      "bytes": 447848,
-      "embeddedTextures": 0
+      "triangles": 5746,
+      "bytes": 481292,
+      "embeddedTextures": 5
     },
     {
       "id": "microwave",
       "bounds": [
-        0.47999995946884155,
-        0.2900000214576721,
+        0.47999998927116394,
+        0.28999999165534973,
         0.3799999952316284
       ],
-      "triangles": 5580,
-      "bytes": 338892,
+      "triangles": 3636,
+      "bytes": 178476,
       "embeddedTextures": 0
     },
     {
@@ -63,96 +63,96 @@
         0.6499999761581421,
         0.47999998927116394
       ],
-      "triangles": 4332,
-      "bytes": 292384,
-      "embeddedTextures": 0
+      "triangles": 4180,
+      "bytes": 289436,
+      "embeddedTextures": 2
     },
     {
       "id": "boiler",
       "bounds": [
-        0.3999999910593033,
+        0.4000000059604645,
         0.75,
         0.30000001192092896
       ],
-      "triangles": 3676,
-      "bytes": 169120,
+      "triangles": 4008,
+      "bytes": 214832,
       "embeddedTextures": 0
     },
     {
       "id": "base-cabinet",
       "bounds": [
         0.6000000238418579,
-        0.9000000357627869,
-        0.6000025868415833
+        0.8999999761581421,
+        0.6000000238418579
       ],
-      "triangles": 3564,
-      "bytes": 389104,
-      "embeddedTextures": 2
+      "triangles": 3768,
+      "bytes": 727292,
+      "embeddedTextures": 9
     },
     {
       "id": "sink-cabinet",
       "bounds": [
-        0.9000000357627869,
-        1.0500038862228394,
-        0.6000049114227295
+        0.8999999761581421,
+        1.0499999523162842,
+        0.6000000238418579
       ],
-      "triangles": 8096,
-      "bytes": 621684,
-      "embeddedTextures": 2
+      "triangles": 9444,
+      "bytes": 950828,
+      "embeddedTextures": 9
     },
     {
       "id": "wall-cabinet",
       "bounds": [
         0.800000011920929,
         0.699999988079071,
-        0.32000496983528137
+        0.3199999928474426
       ],
-      "triangles": 2188,
-      "bytes": 235356,
-      "embeddedTextures": 1
+      "triangles": 2436,
+      "bytes": 486432,
+      "embeddedTextures": 6
     },
     {
       "id": "bathroom-vanity",
       "bounds": [
         0.6000000238418579,
-        0.8800042867660522,
-        0.5000022053718567
+        0.8799999952316284,
+        0.5
       ],
-      "triangles": 4068,
-      "bytes": 288504,
-      "embeddedTextures": 1
+      "triangles": 9192,
+      "bytes": 710104,
+      "embeddedTextures": 6
     },
     {
       "id": "toilet",
       "bounds": [
         0.3799999952316284,
-        0.7800014615058899,
+        0.7799999713897705,
         0.6499999761581421
       ],
-      "triangles": 5112,
-      "bytes": 160568,
+      "triangles": 8244,
+      "bytes": 228704,
       "embeddedTextures": 0
     },
     {
       "id": "radiator",
       "bounds": [
-        0.9000000059604645,
+        0.8999999761581421,
         0.6000000238418579,
         0.10000000149011612
       ],
-      "triangles": 18076,
-      "bytes": 1212684,
+      "triangles": 7192,
+      "bytes": 224924,
       "embeddedTextures": 0
     },
     {
       "id": "towel-rail",
       "bounds": [
-        0.45000000298023224,
+        0.44999998807907104,
         0.699999988079071,
-        0.09999890998005867
+        0.10000000149011612
       ],
-      "triangles": 3700,
-      "bytes": 155096,
+      "triangles": 8460,
+      "bytes": 218668,
       "embeddedTextures": 0
     },
     {
@@ -162,19 +162,19 @@
         2.0999999046325684,
         0.07999999821186066
       ],
-      "triangles": 40796,
-      "bytes": 3139964,
-      "embeddedTextures": 0
+      "triangles": 20888,
+      "bytes": 616028,
+      "embeddedTextures": 1
     },
     {
       "id": "shower-tray",
       "bounds": [
         0.800000011920929,
-        0.12000000476837158,
+        0.11999999731779099,
         0.800000011920929
       ],
-      "triangles": 3012,
-      "bytes": 202796,
+      "triangles": 4304,
+      "bytes": 130760,
       "embeddedTextures": 0
     },
     {
@@ -184,8 +184,8 @@
         0.5199999809265137,
         0.09000000357627869
       ],
-      "triangles": 9852,
-      "bytes": 689024,
+      "triangles": 4660,
+      "bytes": 196224,
       "embeddedTextures": 0
     },
     {
@@ -195,20 +195,20 @@
         1,
         0.03500000014901161
       ],
-      "triangles": 376,
-      "bytes": 109768,
-      "embeddedTextures": 1
+      "triangles": 304,
+      "bytes": 370592,
+      "embeddedTextures": 4
     },
     {
       "id": "low-table",
       "bounds": [
         0.6499999761581421,
-        0.48000001907348633,
-        0.6500000059604645
+        0.47999998927116394,
+        0.6499999761581421
       ],
-      "triangles": 1692,
-      "bytes": 203856,
-      "embeddedTextures": 1
+      "triangles": 1364,
+      "bytes": 407524,
+      "embeddedTextures": 4
     }
   ]
 }

@@ -35,9 +35,9 @@ test('the default production demo excludes account chunks and works with no oper
   await selectArrangementObject(page, 'living-table')
   expect(await page.evaluate(() => localStorage.getItem('t3-designer.demo-layout.v1'))).toBe(saved)
   for (const [id, preview] of [
-    ['demo-strandmon-v1', '/demo-assets/strandmon-v1/preview.png'],
-    ['demo-dyvlinge-v2', '/demo-assets/dyvlinge-v2/preview.png'],
-    ['demo-fagelfjallet-v1', '/demo-assets/fagelfjallet-v1/preview.png'],
+    ['demo-strandmon-v1', '/demo-assets/strandmon-v2/preview.png'],
+    ['demo-dyvlinge-v2', '/demo-assets/dyvlinge-v3/preview.png'],
+    ['demo-fagelfjallet-v1', '/demo-assets/fagelfjallet-v2/preview.png'],
   ]) {
     await expect(arrangementCard(page, id).locator('img')).toHaveAttribute('src', preview)
     await arrangementPresence(page, id).check()

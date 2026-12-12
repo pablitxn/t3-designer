@@ -183,6 +183,39 @@ These older commands regenerate their named files under `assets/blender` and
 The exterior adapter reads `docs/snapshots/building-site.json` and its sampled timeline.
 See [exterior reference details](../research/building-research.md#escena-blender-editable).
 
+### Catalog models and previews
+
+The current library uses the joinery, appliance and fixture builders under
+`scripts/blender/current_*.py`. The shared finish generator uses Blender's bundled
+NumPy to create tileable color, normal and packed roughness/metallic maps.
+Color maps use sRGB. Normal and packed maps use linear data. The exported GLBs
+embed their images and use a floor-centred pivot with +Y up and +Z front.
+
+Run the following from the repository root with Blender on PATH. The December
+catalog was built with Blender 5.3.1. Exporter and renderer versions can change
+the exact bytes even when the dimensions and finish seeds remain the same.
+
+```sh
+pnpm blender:assets
+python3 scripts/blender/validate_current_assets.py
+blender -b --factory-startup --disable-autoexec --python-exit-code 1 \
+  --python scripts/blender/render_current_asset_previews.py -- --samples 20
+blender -b --factory-startup --disable-autoexec --python-exit-code 1 \
+  --python scripts/blender/create_gallery_assets.py
+pnpm --filter @t3-designer/web test
+pnpm scene:verify
+pnpm blender:validate
+```
+
+The preview renderer reopens the apartment GLBs for transparent 384 px
+thumbnails. Add `--asset sink-cabinet` after the sample count to inspect one.
+The gallery command rebuilds STRANDMON v2, DYVLINGE v3 and FÅGELFJÄLLET v2
+in `apps/web/public/demo-assets`, including the three 512 px views per object and
+the byte counts and SHA-256 digests in `catalog.json`. Front and side cameras use
+1.3 times the longest dimension to match the measurement overlay. The script
+preserves the original workshop revisions. For a subsequent release, allocate
+new revision IDs and update the gallery metadata and translations together.
+
 The sample generator, `scripts/blender/create_door_frame.py`, exports
 `apps/web/public/models/door-frame.glb` and
 `assets/blender/door-frame.png`. Its opening is **0.80 × 2.10 m**, with 0.06 m trim

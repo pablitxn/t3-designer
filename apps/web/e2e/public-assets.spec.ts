@@ -16,7 +16,7 @@ for (const variant of variants) {
       await expect(page.getByRole('link', { name: variant.create })).toHaveAttribute('href', '/app/assets')
       await page.getByRole('button', { name: variant.review }).click()
       const history = page.getByRole('region', { name: variant.history })
-      await expect(history.getByRole('button')).toHaveCount(2)
+      await expect(history.getByRole('button')).toHaveCount(3)
       await history.getByRole('button').last().click()
       await expect(page.locator('.workshop-preview img')).toHaveAttribute('src', '/demo-assets/dyvlinge-v1/preview.png')
       await expect(page.locator('.workshop-preview img')).toHaveJSProperty('naturalWidth', 512)

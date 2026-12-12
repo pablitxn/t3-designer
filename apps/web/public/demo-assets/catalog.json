@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "curatedAt": "2026-10-04",
+  "curatedAt": "2026-12-12",
   "description": "Curated public product-derived drafts. Source jobs, prompts, reference uploads and account data are excluded. Dimensions are archived product dimensions; visual fidelity remains a draft.",
   "assets": [
     {
@@ -118,6 +118,96 @@
           "sha256": "b6e9a86d4d768ba5da61867c124a285079af37aef3dee4e94f87e54d0c842624"
         }
       }
+    },
+    {
+      "id": "strandmon-v2",
+      "sourceUrl": "https://www.ikea.com/es/es/p/strandmon-sillon-orejero-nordvalla-gris-oscuro-20343224/",
+      "dimensions": [
+        0.82,
+        1.01,
+        0.96
+      ],
+      "units": "meters",
+      "fidelityStatus": "draft-needs-visual-review",
+      "files": {
+        "model.glb": {
+          "bytes": 846344,
+          "sha256": "d480d3f4393fc03bbd4d3751cf185b215621b37dde2d528ede9f85bc3721f1e2"
+        },
+        "preview.png": {
+          "bytes": 195157,
+          "sha256": "394b9bcf8879a8555826f0b6e5f5f522d2f9d7899a3fb040c0583cff424f5455"
+        },
+        "front.png": {
+          "bytes": 173596,
+          "sha256": "5bd3aaee2bf6bd8fe8c60d72e904aaea6da5022123779fe6542daa825c9244cc"
+        },
+        "side.png": {
+          "bytes": 154687,
+          "sha256": "cb520647aa70a3ac84d95b65f14fe7a08d39f27abcda57632e06ca418d5428e5"
+        }
+      },
+      "derivedFrom": "strandmon-v1"
+    },
+    {
+      "id": "dyvlinge-v3",
+      "sourceUrl": "https://www.ikea.com/es/en/p/dyvlinge-swivel-easy-chair-kelinge-beige-00623862/",
+      "dimensions": [
+        0.63,
+        0.68,
+        0.75
+      ],
+      "units": "meters",
+      "fidelityStatus": "draft-needs-visual-review",
+      "files": {
+        "model.glb": {
+          "bytes": 1126536,
+          "sha256": "a87ba7321f8c7d29012d75c711fb52ac3cc403703d0981ba1ad4e1f74f874940"
+        },
+        "preview.png": {
+          "bytes": 211248,
+          "sha256": "86e152c786029011bfe708f7665f3ca1ce54b63c5ecc6fc94c15e7482dfc33c9"
+        },
+        "front.png": {
+          "bytes": 158652,
+          "sha256": "a3f0f5d03ce2565864a2d5ef4b2ec015b8469c650ac3f1f9cd0a0e039ae91874"
+        },
+        "side.png": {
+          "bytes": 139778,
+          "sha256": "b8ac0a4a167e1799bbdb514cd6d85b62dd3f5a20302a06d90a766c6b01acc453"
+        }
+      },
+      "derivedFrom": "dyvlinge-v2"
+    },
+    {
+      "id": "fagelfjallet-v2",
+      "sourceUrl": "https://www.ikea.com/es/en/p/fagelfjallet-bed-frame-off-white-20607154/",
+      "dimensions": [
+        1.52,
+        1.01,
+        2.07
+      ],
+      "units": "meters",
+      "fidelityStatus": "draft-needs-visual-review",
+      "files": {
+        "model.glb": {
+          "bytes": 621656,
+          "sha256": "94b59bec8e012cc19ef5ff8a079e8898213ab317cfd9984d07530f04213f0f41"
+        },
+        "preview.png": {
+          "bytes": 120501,
+          "sha256": "56b30dcdf9365e5bdcdbf2ede9ec056f9a329617d4b005f673ff69f07f812adc"
+        },
+        "front.png": {
+          "bytes": 72305,
+          "sha256": "ce07f5ce712390389ad138bb8931d5bd90e8a35136b64c9c91491fb86fe72406"
+        },
+        "side.png": {
+          "bytes": 53848,
+          "sha256": "e504405145be5249e0b9aea2b342b8355a6613e3c684a5d2d63cfa3b29e1dd9a"
+        }
+      },
+      "derivedFrom": "fagelfjallet-v1"
     }
   ]
 }

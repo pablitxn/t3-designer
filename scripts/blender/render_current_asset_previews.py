@@ -31,7 +31,7 @@ def digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def render_asset(source: Path, output: Path, resolution: int, samples: int) -> dict:
+def render_asset(source: Path, output: Path, resolution: int, samples: int, *, view_name=None) -> dict:
     before = digest(source)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.gltf(filepath=str(source))
@@ -52,32 +52,50 @@ def render_asset(source: Path, output: Path, resolution: int, samples: int) -> d
     camera_data = bpy.data.cameras.new('Catalog preview camera')
     camera = bpy.data.objects.new(camera_data.name, camera_data)
     scene.collection.objects.link(camera)
-    camera.location = target + Vector((1.25, -2.6, 1.65)).normalized() * size * 4
+    # Lower the horizon on tall uprights. Lift the eye to see inset bowls,
+    # etched cooking zones and the moulded slope of the shower tray.
+    elevation = {
+        'fridge-freezer': .83, 'glass-block-screen': .73, 'towel-rail': .78,
+        'wall-mirror': .73, 'electrical-panel': .85, 'boiler': .87,
+        'shower-tray': 2.45, 'sink-cabinet': 1.93, 'bathroom-vanity': 1.83,
+        'oven-cooktop': 1.72, 'low-table': 1.94,
+    }.get(source.stem, 1.18)
+    angles = {'front': (0, -1, 0), 'side': (1, 0, 0), 'preview': (1.95, -2.9, 1.53)}
+    direction = angles[view_name] if view_name else (1.38, -2.9, elevation)
+    camera.location = target + Vector(direction).normalized() * size * 4
     camera.rotation_euler = (target - camera.location).to_track_quat('-Z', 'Y').to_euler()
     rotation = camera.rotation_euler.to_quaternion()
-    projected = [rotation.inverted() @ (corner - target) for corner in corners]
+    view = rotation.inverted()
+    projected = [view @ (obj.matrix_world @ v.co - target) for obj in meshes for v in obj.data.vertices]
     min_x, max_x = min(p.x for p in projected), max(p.x for p in projected)
     min_y, max_y = min(p.y for p in projected), max(p.y for p in projected)
     camera.location += rotation @ Vector(((min_x + max_x) / 2, (min_y + max_y) / 2, 0))
     camera_data.type = 'ORTHO'
-    camera_data.ortho_scale = max(max_x - min_x, max_y - min_y) * 1.18
+    camera_data.ortho_scale = max(max_x - min_x, max_y - min_y) * 1.13
+    if view_name in ('front', 'side'):
+        # Match the orthographic measurement overlay in PublicAssetsExplorer.
+        camera_data.ortho_scale = size * 1.3
     camera_data.clip_start = .001
     camera_data.clip_end = size * 20
     scene.camera = camera
 
     world = bpy.data.worlds.new('Neutral catalog studio')
     world.use_nodes = True
-    world.node_tree.nodes['Background'].inputs['Color'].default_value = (.45, .45, .45, 1)
+    world.node_tree.nodes['Background'].inputs['Color'].default_value = (.24, .26, .30, 1)
     world.node_tree.nodes['Background'].inputs['Strength'].default_value = .7
     scene.world = world
-    for name, offset, power in [
-        ('Key', (-3, -4, 5), 550),
-        ('Fill', (4, -2, 2), 300),
-        ('Rim', (1, 4, 4), 450),
+    for name, offset, power, width, height, tint in [
+        ('Window', (-2.4, -3.1, 3.9), 470, 3, 3.8, (1, .92, .81)),
+        ('Reflector', (3, -1.6, 1.6), 82, 2.1, 3, (.78, .88, 1)),
+        ('Edge', (.7, 2.5, 2.4), 330, 2.8, 1, (1, .96, .91)),
+        ('Strip', (-2.72, -3.9, .6), 57, .68, 4, (.85, .92, 1)),
     ]:
         light_data = bpy.data.lights.new(f'Catalog {name}', 'AREA')
         light_data.energy = power * size * size
-        light_data.size = size * 3
+        light_data.shape = 'RECTANGLE'
+        light_data.size = size * width
+        light_data.size_y = size * height
+        light_data.color = tint
         light = bpy.data.objects.new(light_data.name, light_data)
         scene.collection.objects.link(light)
         light.location = target + Vector(offset) * size
@@ -90,6 +108,7 @@ def render_asset(source: Path, output: Path, resolution: int, samples: int) -> d
     scene.cycles.use_animated_seed = False
     scene.cycles.use_denoising = True
     scene.view_settings.view_transform = 'AgX'
+    scene.view_settings.look = 'AgX - Medium High Contrast'
     scene.render.resolution_x = resolution
     scene.render.resolution_y = resolution
     scene.render.resolution_percentage = 100
@@ -99,11 +118,13 @@ def render_asset(source: Path, output: Path, resolution: int, samples: int) -> d
     scene.render.image_settings.compression = 90
     scene.render.film_transparent = True
     scene.render.use_stamp = False
-    destination = output / f'{source.stem}.png'
+    destination = output / f'{view_name or source.stem}.png'
     scene.render.filepath = str(destination)
     bpy.ops.render.render(write_still=True)
     if digest(source) != before:
         raise RuntimeError(f'{source.name}: source changed during preview generation')
+    if view_name:
+        return {'bytes': destination.stat().st_size, 'sha256': digest(destination)}
     return {
         'id': source.stem,
         'source': f'/models/current/{source.name}',
@@ -118,7 +139,7 @@ def render_asset(source: Path, output: Path, resolution: int, samples: int) -> d
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--asset', action='append', help='Render only this asset ID; repeatable')
-    parser.add_argument('--resolution', type=int, default=256)
+    parser.add_argument('--resolution', type=int, default=384)
     parser.add_argument('--samples', type=int, default=32)
     parser.add_argument('--report', type=Path, default=ROOT / 'artifacts/current-asset-previews/report.json')
     args = parser.parse_args(sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else [])

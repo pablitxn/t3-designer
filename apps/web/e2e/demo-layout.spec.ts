@@ -85,9 +85,10 @@ test('the visual catalog adds generated furniture and synchronizes presence, his
   for (const fixture of currentFixtures) {
     expect(previews.find(item => item.id === fixture.id)?.src).toBe(`/models/current/previews/${fixture.assetId}.png`)
   }
-  for (const id of generated) {
+  const revisions = ['strandmon-v2', 'dyvlinge-v3', 'fagelfjallet-v2']
+  for (const [index, id] of generated.entries()) {
     const card = arrangementCard(page, id)
-    await expect(card.locator('img')).toHaveAttribute('src', `/demo-assets/${id.slice('demo-'.length)}/preview.png`)
+    await expect(card.locator('img')).toHaveAttribute('src', `/demo-assets/${revisions[index]}/preview.png`)
     await expect(card.locator('.arrangement-catalog-draft')).toBeVisible()
     await expect(arrangementPresence(page, id)).not.toBeChecked()
     await arrangementPresence(page, id).check()

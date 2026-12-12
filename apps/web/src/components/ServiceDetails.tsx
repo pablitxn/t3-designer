@@ -1,5 +1,8 @@
+import { useEffect, useState } from 'react'
+import type { Texture } from 'three'
 import type { Apartment, Fixture } from '@t3-designer/scene-schema'
 import { assetCatalog, currentFixtures } from '../data/current-state'
+import { loadOak } from '../materials/surfaces'
 
 type Vec3 = [number, number, number]
 type Rect = { west: number; east: number; north: number; south: number }
@@ -10,6 +13,22 @@ function DetailBox({ name, position, size, color, rotation }: BoxProps) {
     <mesh name={name} position={position} rotation={rotation} castShadow receiveShadow>
       <boxGeometry args={size} />
       <meshStandardMaterial color={color} roughness={0.72} />
+    </mesh>
+  )
+}
+
+function WasherCap({ washer }: { washer: Rect & { top: number } }) {
+  const [oak, setOak] = useState<Texture | null>(null)
+  useEffect(() => {
+    let active = true
+    void loadOak().then(map => { if (active) setOak(map) }, () => { /* Keep the fallback tint. */ })
+    return () => { active = false }
+  }, [])
+  return (
+    <mesh name="Wood top above washer" castShadow receiveShadow
+      position={[(washer.west + washer.east) / 2, washer.top + .022, (washer.north + washer.south) / 2]}>
+      <boxGeometry args={[washer.east - washer.west, .044, washer.south - washer.north]} />
+      <meshStandardMaterial color={oak ? '#ffe4c5' : '#9f7149'} map={oak} bumpMap={oak} bumpScale={.002} roughness={.42} />
     </mesh>
   )
 }
@@ -89,7 +108,7 @@ export function ServiceDetails({ apartment, cutaway, fixtures = currentFixtures 
   const shelfBack = entrance ? entrance.east - 0.051 : 0
   // Sink catalog includes the faucet; adjacent cabinet top defines worktop level.
   const counterTop = drawers?.top ?? 0.915
-  const splashBottom = counterTop + 0.008
+  const splashBottom = counterTop - 0.02
   const splashTop = cutaway ? 1 : 1.46
 
   const fillers: { name: string; rect: Rect }[] = sink && cooking && southCabinet ? [
@@ -133,16 +152,7 @@ export function ServiceDetails({ apartment, cutaway, fixtures = currentFixtures 
 
       {washer && (
         <group name="P02 butcher-block washer cap">
-          <DetailBox name="Wood top above washer"
-            position={[(washer.west + washer.east) / 2, washer.top + 0.024, (washer.north + washer.south) / 2]}
-            size={[washer.east - washer.west, 0.036, washer.south - washer.north]} color="#9f7149" />
-          {[0, 1, 2, 3, 4, 5].map(index => (
-            <DetailBox key={index} name={`Butcher-block narrow stave ${index + 1}`}
-              position={[washer.west + (index + 0.5) * (washer.east - washer.west) / 6,
-                washer.top + 0.043, (washer.north + washer.south) / 2]}
-              size={[(washer.east - washer.west) / 6 - 0.003, 0.003, washer.south - washer.north]}
-              color={index % 3 === 0 ? '#b38b62' : index % 3 === 1 ? '#88603e' : '#a97b51'} />
-          ))}
+          <WasherCap washer={washer} />
         </group>
       )}
 

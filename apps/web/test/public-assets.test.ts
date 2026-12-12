@@ -6,7 +6,7 @@ import { publicAssetFile, publicAssets } from '../src/data/public-assets.ts'
 import { privacyFindings } from '../../../scripts/audit_public_artifacts.mjs'
 
 const publicRoot = new URL('../public/', import.meta.url)
-type PackagedAsset = { id: string; sourceUrl: string; dimensions: number[]; fidelityStatus: string; files: Record<string, { bytes: number; sha256: string }> }
+type PackagedAsset = { id: string; derivedFrom?: string; sourceUrl: string; dimensions: number[]; fidelityStatus: string; files: Record<string, { bytes: number; sha256: string }> }
 const catalog = JSON.parse(await readFile(new URL('demo-assets/catalog.json', publicRoot), 'utf8')) as { assets: PackagedAsset[] }
 
 test('every public demo version has its original, self-contained generated model and rendered views', async () => {
@@ -45,6 +45,45 @@ test('every public demo version has its original, self-contained generated model
     }
   }
   const dyvlinge = publicAssets.find(asset => asset.id === 'dyvlinge')!
-  assert.deepEqual(dyvlinge.revisions.map(revision => revision.version), [2, 1])
-  assert.equal(dyvlinge.revisions[0].needsCorrection, true)
+  assert.deepEqual(dyvlinge.revisions.map(revision => revision.version), [3, 2, 1])
+  assert.deepEqual(dyvlinge.revisions.map(revision => revision.needsCorrection), [true, true, false])
+})
+
+test('authored revisions preserve metric bounds and keep surface normals separate from color', async () => {
+  for (const asset of publicAssets) {
+    const [revision, previous] = asset.revisions
+    const packaged = catalog.assets.find(item => item.id === revision.id)!
+    assert.equal(packaged.derivedFrom, previous.id)
+    const content = await readFile(new URL(publicAssetFile(revision, 'model.glb').slice(1), publicRoot))
+    const gltf = JSON.parse(content.subarray(20, 20 + content.readUInt32LE(12)).toString()) as {
+      nodes: Record<string, unknown>[]
+      meshes: { primitives: { attributes: { POSITION: number } }[] }[]
+      accessors: { min: number[]; max: number[] }[]
+      materials: { normalTexture?: { index: number }; pbrMetallicRoughness?: { baseColorTexture?: { index: number } } }[]
+      textures: { source: number }[]
+    }
+    // Position bounds are in scene coordinates only when transforms are baked.
+    for (const node of gltf.nodes) {
+      for (const key of ['matrix', 'translation', 'rotation', 'scale', 'camera']) {
+        assert.ok(!(key in node), `${revision.id} has an unexpected ${key}`)
+      }
+    }
+    const bounds = gltf.meshes.flatMap(mesh => mesh.primitives.map(p => gltf.accessors[p.attributes.POSITION]))
+    for (const [axis, length] of asset.dimensions.entries()) {
+      const lower = axis === 1 ? 0 : -length / 2
+      const min = Math.min(...bounds.map(box => box.min[axis]))
+      const max = Math.max(...bounds.map(box => box.max[axis]))
+      assert.ok(Math.abs(min - lower) < .0001 && Math.abs(max - lower - length) < .0001,
+        `${revision.id} has incorrect bounds along axis ${axis}`)
+    }
+    // Two texture slots can reference the same image, as in the archived corduroy.
+    for (const material of gltf.materials) {
+      const color = material.pbrMetallicRoughness?.baseColorTexture
+      const normal = material.normalTexture
+      if (color && normal) {
+        assert.notEqual(gltf.textures[color.index].source, gltf.textures[normal.index].source,
+          `${revision.id} uses its color image as a normal map`)
+      }
+    }
+  }
 })

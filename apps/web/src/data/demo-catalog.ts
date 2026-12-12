@@ -14,10 +14,12 @@ function roomBounds(id: string) {
 }
 
 const living = roomBounds('living'), bedroom = roomBounds('bedroom-1')
-const seeds: Record<PublicAssetId, { roomId: string; position: Fixture['position']; rotation: number }> = {
-  strandmon: { roomId: 'living', position: [living.west + .75, .015, living.north + 1.05], rotation: 0 },
-  dyvlinge: { roomId: 'living', position: [living.east - .8, .015, living.north + 1.2], rotation: 0 },
-  fagelfjallet: { roomId: 'bedroom-1', position: [(bedroom.west + bedroom.east) / 2, .015, (bedroom.north + bedroom.south) / 2], rotation: 0 },
+// Fixture IDs are persisted in local layouts. Keep these original keys even
+// when a new model revision replaces the default mesh for the same footprint.
+const seeds: Record<PublicAssetId, { id: string; roomId: string; position: Fixture['position']; rotation: number }> = {
+  strandmon: { id: 'demo-strandmon-v1', roomId: 'living', position: [living.west + .75, .015, living.north + 1.05], rotation: 0 },
+  dyvlinge: { id: 'demo-dyvlinge-v2', roomId: 'living', position: [living.east - .8, .015, living.north + 1.2], rotation: 0 },
+  fagelfjallet: { id: 'demo-fagelfjallet-v1', roomId: 'bedroom-1', position: [(bedroom.west + bedroom.east) / 2, .015, (bedroom.north + bedroom.south) / 2], rotation: 0 },
 }
 
 const generated: DemoCatalogEntry[] = publicAssets.map(product => {
@@ -28,7 +30,7 @@ const generated: DemoCatalogEntry[] = publicAssets.map(product => {
     evidence: `Product-derived draft · ${product.sourceUrl} · visual fidelity unverified${revision.needsCorrection ? ' · correction pending' : ''}`,
   })
   const fixture = FixtureSchema.parse({
-    id: `demo-${revision.id}`, assetId: asset.id, label: asset.label,
+    assetId: asset.id, label: asset.label,
     ...seeds[product.id], evidence: asset.evidence, placementStatus: 'estimated', mobility: 'movable',
   })
   return { fixture, asset, previewUrl: publicAssetFile(revision, 'preview.png'), source: 'generated' }

@@ -264,14 +264,14 @@ for (const variant of [
   { language: 'es', error: 'No se pudo cargar esta imagen.', retry: 'Reintentar imagen' },
   { language: 'fr', error: 'Impossible de charger cette image.', retry: 'Réessayer l’image' },
 ]) test(`gallery image errors and recovery are localized in ${variant.language}`, async ({ page }) => {
-  await page.route('**/demo-assets/strandmon-v1/front.png', route => route.fulfill({ status: 404, body: '' }))
+  await page.route('**/demo-assets/strandmon-v2/front.png', route => route.fulfill({ status: 404, body: '' }))
   await page.goto('/#assets')
   const settings = await openSettings(page)
   await settings.getByRole('combobox', { name: 'Language', exact: true }).selectOption(variant.language)
   await closeSettings(page)
   await page.locator('.workshop-preview-tabs button').nth(1).click()
   await expect(page.locator('.workshop-preview').getByRole('status')).toContainText(variant.error)
-  await page.unroute('**/demo-assets/strandmon-v1/front.png')
+  await page.unroute('**/demo-assets/strandmon-v2/front.png')
   await page.getByRole('button', { name: variant.retry, exact: true }).click()
   await expect.poll(() => page.locator('.workshop-preview img').evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBe(512)
 })

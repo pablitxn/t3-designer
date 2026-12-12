@@ -229,7 +229,7 @@ test('walkthrough entry instructions stay above the minimap and the active map r
 })
 
 test('an unavailable bundled model shows a fallback and another existing version still opens', { tag: '@webgl' }, async ({ page }, info) => {
-  await page.route('**/demo-assets/dyvlinge-v2/model.glb', route => route.abort('connectionreset'))
+  await page.route('**/demo-assets/dyvlinge-v3/model.glb', route => route.abort('connectionreset'))
   await page.goto('/#assets'); await page.getByRole('button', { name: 'Review DYVLINGE', exact: true }).click()
   await page.locator('.workshop-preview-tabs button').last().click()
   await expect(page.locator('.workshop-preview').getByRole('status')).toContainText('We could not open the 3D view.')
@@ -237,7 +237,7 @@ test('an unavailable bundled model shows a fallback and another existing version
   await page.locator('#public-asset-version').selectOption('dyvlinge-v1')
   await controlRenderer(page, '.workshop-model')
   await expect(page.locator('.workshop-preview').getByRole('status')).toHaveCount(0)
-  await page.unroute('**/demo-assets/dyvlinge-v2/model.glb')
+  await page.unroute('**/demo-assets/dyvlinge-v3/model.glb')
   await page.reload(); await page.getByRole('button', { name: 'Review DYVLINGE', exact: true }).click()
   await page.locator('.workshop-preview-tabs button').last().click(); await controlRenderer(page, '.workshop-model')
   await expect(page.locator('.workshop-preview').getByRole('status')).toHaveCount(0)

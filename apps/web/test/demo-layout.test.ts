@@ -14,8 +14,8 @@ const destinationRoom = t3Apartment.rooms.find(room => room.id === 'bedroom-1')!
 const [x, z] = polygonCentroid(destinationRoom.polygon)
 const position: Fixture['position'] = [x, fridge.position[1], z]
 const generated = demoFixtureCatalog.filter(entry => entry.source === 'generated')
-const chair = generated.find(entry => entry.asset.id === 'strandmon-v1')!.fixture
-const bed = generated.find(entry => entry.asset.id === 'fagelfjallet-v1')!.fixture
+const chair = generated.find(entry => entry.asset.id === 'strandmon-v2')!.fixture
+const bed = generated.find(entry => entry.asset.id === 'fagelfjallet-v2')!.fixture
 function moved() { return moveDemoFixture(originalDemoFixtures(), fridge.id, { position, rotation: 5 * Math.PI / 2 }) }
 function payload(id: string, at: Fixture['position'] = position) {
   const fixture = demoFixtures.find(item => item.id === id) ?? fridge
@@ -152,8 +152,21 @@ test('nonfinite movable values cannot silently erase an existing saved layout', 
   assert.equal(store.getItem(DEMO_LAYOUT_KEY), saved)
 })
 
+test('saved furniture keys retain placement and resolve to the latest same-size models', () => {
+  const keys = ['demo-strandmon-v1', 'demo-dyvlinge-v2', 'demo-fagelfjallet-v1']
+  assert.deepEqual(generated.map(entry => entry.fixture.id), keys)
+  const loaded = decodeDemoLayout(serializedV2([], keys, keys.map(id => payload(id))))
+  assert.equal(loaded.status, 'saved')
+  for (const { fixture, asset } of generated) {
+    const restored = loaded.fixtures.find(item => item.id === fixture.id)!
+    assert.equal(restored.assetId, asset.id)
+    assert.deepEqual(restored.position, position)
+    assert.equal(restored.rotation, Math.PI / 2)
+  }
+})
+
 test('the demo catalog adds only the latest published drafts, with valid room footprints and separate chair seeds', () => {
-  assert.deepEqual(generated.map(entry => entry.asset.id), ['strandmon-v1', 'dyvlinge-v2', 'fagelfjallet-v1'])
+  assert.deepEqual(generated.map(entry => entry.asset.id), ['strandmon-v2', 'dyvlinge-v3', 'fagelfjallet-v2'])
   assert.equal(demoFixtures.length, currentFixtures.length + 3)
   assert.equal(demoAssets.length, assetCatalog.length + 3)
   assert.equal(new Set(demoAssets.map(asset => asset.id)).size, demoAssets.length)
@@ -168,7 +181,6 @@ test('the demo catalog adds only the latest published drafts, with valid room fo
       assert.equal(entry.previewUrl, `/models/current/previews/${entry.asset.id}.png`)
       continue
     }
-    assert.equal(entry.fixture.id, `demo-${entry.asset.id}`)
     assert.equal(entry.asset.url, `/demo-assets/${entry.asset.id}/model.glb`)
     assert.equal(entry.previewUrl, `/demo-assets/${entry.asset.id}/preview.png`)
     assert.equal(entry.fixture.position[1], .015)
