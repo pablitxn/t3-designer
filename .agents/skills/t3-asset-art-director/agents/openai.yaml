@@ -1,0 +1,4 @@
+interface:
+  display_name: "T3 Asset Art Director"
+  short_description: "Direct and review T3 furniture, finishes and lighting"
+  default_prompt: "Use $t3-asset-art-director to refine a T3 asset and compare its GLB in the apartment with the original."
