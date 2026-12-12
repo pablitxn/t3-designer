@@ -1,0 +1,4 @@
+interface:
+  display_name: "ADR Workbench"
+  short_description: "Draft, challenge and review architecture decisions"
+  default_prompt: "Use $adr-workbench to resume an architecture decision, record agreements in the draft and surface the next open question."

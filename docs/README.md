@@ -11,6 +11,7 @@ This index groups the project’s technical method, generalized demo data, optio
 - [Public/private boundary](public-private-boundary.md): publication checks and installation ownership.
 - [Publication history guard](workflows/publication-history.md): ancestor audit and optional pre-push protection.
 - [Architecture](architecture/architecture.md): application structure and extension boundaries.
+- [ADR Workbench](../.agents/skills/adr-workbench/SKILL.md) helps contributors refine [ADR-0001 · Project Structure (draft)](workbench/adrs/0001-project-structure.md). See the [workflow checks](qa/adr-workbench-2026-12-12.md).
 - [Internationalization](architecture/i18n.md): language detection, catalogs, formatting, and browser tests.
 - [Analytics and privacy](analytics.md): optional Umami, consent, `/privacy`, public configuration, events, and activation checks.
 - [Property dossier architecture](architecture/property-dossier-architecture.md): deferred architecture options for the dossier.
