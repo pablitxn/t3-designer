@@ -1,7 +1,7 @@
-import { useEffect, useMemo } from 'react'
-import { Shape } from 'three'
+import { useEffect, useMemo, useState } from 'react'
+import { Shape, type Texture } from 'three'
 import type { Point2D } from '@t3-designer/scene-schema'
-import { floorSurface, type FloorFinish } from '../materials/surfaces'
+import { floorSurface, loadOak, type FloorFinish } from '../materials/surfaces'
 import { surfaceGeometry } from './surface-geometry'
 
 type FloorProps = {
@@ -18,6 +18,14 @@ type FloorProps = {
 
 export function Floor({ polygon, color, elevation = 0, thickness = 0, finish, tint, holes, clipPolygon }: FloorProps) {
   const surface = useMemo(() => finish ? floorSurface(finish) : undefined, [finish])
+  const [loaded, setLoaded] = useState<Texture | null>(null)
+  useEffect(() => {
+    if (finish !== 'parquet') return
+    let current = true
+    void loadOak().then(texture => { if (current) setLoaded(texture) }, () => { /* Keep the procedural material. */ })
+    return () => { current = false }
+  }, [finish])
+  const oak = finish === 'parquet' ? loaded : null
   const shape = useMemo(() => {
     const outline = new Shape()
     polygon.forEach(([x, z], index) => {
@@ -39,11 +47,11 @@ export function Floor({ polygon, color, elevation = 0, thickness = 0, finish, ti
         <shapeGeometry args={[shape]} />
       )}
       <meshStandardMaterial
-        color={tint ?? (surface ? '#ffffff' : color)}
-        map={surface?.color ?? null}
-        bumpMap={surface?.relief ?? null}
+        color={tint ?? (oak ? '#ebdacc' : surface ? '#ffffff' : color)}
+        map={oak ?? surface?.color ?? null}
+        bumpMap={oak ?? surface?.relief ?? null}
         bumpScale={finish === 'parquet' ? 0.008 : 0.012}
-        roughness={surface?.roughness ?? 0.95}
+        roughness={oak ? .43 : surface?.roughness ?? 0.95}
       />
     </mesh>
   )

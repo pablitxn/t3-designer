@@ -1,4 +1,4 @@
-import { useEffect, useRef, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import {
   isWalkPositionFree,
@@ -8,10 +8,16 @@ import {
   WALK_CROUCH_HEIGHT,
   WALK_EYE_HEIGHT,
   stepWalkVertical,
-  type WalkVerticalState,
   type WalkWorld,
   type WalkSpawn,
 } from './navigation'
+import type { WalkDestination, WalkWaypoint } from './route'
+import {
+  advanceWalkGuide, restoreWalkBody, pickWalkFloor, walkCameraOffset, walkStride,
+  type WalkBody, type WalkGuide, type WalkPose, type WalkRouteEnd,
+} from './walk-motion'
+
+export type { WalkPose } from './walk-motion'
 
 export type WalkInput = {
   forward: number
@@ -28,8 +34,6 @@ export type WalkInput = {
   interact: boolean
 }
 
-export type WalkPose = { x: number; z: number; yaw: number; pitch: number; eyeHeight: number; feetOffset: number; grounded: boolean; roomId?: string; levelId?: string }
-
 type WalkControllerProps = {
   world: WalkWorld
   /** Door leaves can change without resetting the visit's spawn or orientation. */
@@ -38,6 +42,11 @@ type WalkControllerProps = {
   input: RefObject<WalkInput>
   spawn: WalkSpawn | null
   resetKey: number
+  initialPose?: WalkPose | null
+  onRelocate?: () => void
+  route?: WalkWaypoint[] | null
+  onRouteEnd?: (reason: WalkRouteEnd) => void
+  onFloorPick?: (destination: WalkDestination | null, pose: WalkPose) => void
   eyeHeight: number
   sensitivity: number
   onPose: (pose: WalkPose) => void
@@ -81,50 +90,88 @@ function safeHeight(world: WalkWorld, position: [number, number], current: numbe
   return low
 }
 
-export function WalkController({ world, collisionWorld, active, input, spawn, resetKey, eyeHeight, sensitivity, onPose, onPause, onInteract }: WalkControllerProps) {
-  const { camera, gl, invalidate } = useThree()
+function bodyPose(world: WalkWorld, body: WalkBody): WalkPose {
+  const { position, yaw, pitch, height, vertical } = body
+  return { x: position[0], z: position[1], yaw, pitch, eyeHeight: height, feetOffset: vertical.offset,
+    grounded: vertical.grounded, roomId: roomAtPosition(world, position, vertical.offset)?.id,
+    levelId: walkLevelAtPosition(world, position, vertical.offset) }
+}
+
+export function WalkController({
+  world, collisionWorld, active, input, spawn, resetKey, eyeHeight, sensitivity, initialPose, route,
+  onPose, onPause, onInteract, onFloorPick, onRouteEnd, onRelocate,
+}: WalkControllerProps) {
+  const { camera, gl, scene, invalidate } = useThree()
   const keys = useRef(new Set<string>())
   const look = useRef({ x: 0, y: 0 })
-  const drag = useRef<{ pointerId: number; x: number; y: number } | null>(null)
+  const drag = useRef<{ pointerId: number; x: number; y: number; distance: number; start: number } | null>(null)
   const hover = useRef<{ x: number; y: number } | null>(null)
   const edgeLook = useRef({ x: 0, y: 0 })
   const jumpQueued = useRef(false)
   const interactQueued = useRef(false)
-  const vertical = useRef<WalkVerticalState>({ offset: 0, velocity: 0, grounded: true })
   const hadPointerLock = useRef(false)
   const pauseRequested = useRef(false)
-  const callbacks = useRef({ onPose, onPause, onInteract })
-  const position = useRef<[number, number] | null>(null)
-  const orientation = useRef({ yaw: 0, pitch: 0, height: WALK_EYE_HEIGHT })
+  const callbacks = useRef({ onPose, onPause, onInteract, onFloorPick, onRouteEnd, onRelocate })
+  const body = useRef<WalkBody | null>(null)
+  const velocity = useRef<[number, number]>([0, 0])
+  const cameraOffset = useRef(0)
+  const guide = useRef<WalkGuide | null>(null)
+  const reducedMotion = useRef(false)
   const poseElapsed = useRef(0)
   const lastPose = useRef<WalkPose | null>(null)
-  const spawnX = spawn?.position[0]
-  const spawnZ = spawn?.position[1]
-  const spawnYaw = spawn?.yaw
-  const spawnFeet = spawn?.feetOffset ?? 0
+  const previous = useRef<{ world: WalkWorld; resetKey: number; spawn: WalkSpawn | null } | null>(null)
+  const spawnX = spawn?.position[0], spawnZ = spawn?.position[1]
+  const spawnYaw = spawn?.yaw, spawnPitch = spawn?.pitch ?? 0, spawnFeet = spawn?.feetOffset ?? 0
   const standingHeight = clamp(finite(eyeHeight, WALK_EYE_HEIGHT), WALK_CROUCH_HEIGHT, 2.1)
 
-  useEffect(() => { callbacks.current = { onPose, onPause, onInteract } }, [onPose, onPause, onInteract])
+  useLayoutEffect(() => {
+    callbacks.current = { onPose, onPause, onInteract, onFloorPick, onRouteEnd, onRelocate }
+  })
 
   useEffect(() => {
-    if (spawnX === undefined || spawnZ === undefined || spawnYaw === undefined) {
-      position.current = null
-      return
+    const preference = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const update = () => { reducedMotion.current = preference.matches }
+    update()
+    preference.addEventListener('change', update)
+    return () => preference.removeEventListener('change', update)
+  }, [])
+
+  useLayoutEffect(() => {
+    const before = previous.current
+    if (before && before.world === world && before.resetKey === resetKey && before.spawn === spawn) return
+    previous.current = { world, resetKey, spawn }
+    // A changed model may move the safe entrance. Keep the actual visitor in
+    // place when possible, except on explicit reset or a new starting room.
+    const pose = !before ? initialPose : before.world !== world && before.resetKey === resetKey && body.current
+      ? bodyPose(before.world, body.current) : null
+    const restored = restoreWalkBody(collisionWorld, spawn, standingHeight, pose)
+    body.current = restored.body
+    if (restored.relocated) callbacks.current.onRelocate?.()
+    if (guide.current) {
+      guide.current = null
+      callbacks.current.onRouteEnd?.('cancelled')
     }
-    position.current = [spawnX, spawnZ]
-    // Navigation selected this point with the requested standing clearance.
-    orientation.current = { yaw: spawnYaw, pitch: 0, height: Math.min(standingHeight, WALK_EYE_HEIGHT) }
     look.current = { x: 0, y: 0 }
-    vertical.current = { offset: spawnFeet, velocity: 0, grounded: true }
+    velocity.current = [0, 0]
+    cameraOffset.current = body.current?.vertical.offset ?? 0
     jumpQueued.current = false
     interactQueued.current = false
     poseElapsed.current = .1
     lastPose.current = null
-    camera.position.set(spawnX, world.floorElevation + spawnFeet + orientation.current.height, spawnZ)
-    camera.rotation.set(0, spawnYaw, 0, 'YXZ')
     invalidate()
-    // Eye-height changes animate in place instead of resetting the walk.
-  }, [world, spawnX, spawnZ, spawnYaw, spawnFeet, resetKey, camera, invalidate])
+  }, [world, resetKey, spawnX, spawnZ, spawnYaw, spawnPitch, spawnFeet, invalidate])
+
+  useLayoutEffect(() => {
+    const cancelled = !active && guide.current
+    guide.current = active && route ? { route, index: 0, speed: 0 } : null
+    hover.current = null
+    velocity.current = [0, 0]
+    look.current = { x: 0, y: 0 }
+    edgeLook.current = { x: 0, y: 0 }
+    poseElapsed.current = .1
+    if (cancelled) callbacks.current.onRouteEnd?.('cancelled')
+    invalidate()
+  }, [active, route, invalidate])
 
   useEffect(() => {
     const canvas = gl.domElement
@@ -141,6 +188,7 @@ export function WalkController({ world, collisionWorld, active, input, spawn, re
     }
     const clearInput = () => {
       keys.current.clear()
+      velocity.current = [0, 0]
       look.current = { x: 0, y: 0 }
       hover.current = null
       edgeLook.current = { x: 0, y: 0 }
@@ -167,6 +215,12 @@ export function WalkController({ world, collisionWorld, active, input, spawn, re
       // Focused HUD buttons keep Space/Enter activation instead of jumping twice.
       if (event.code === 'Space' && event.target instanceof Element && event.target.closest('button')) return
       event.preventDefault()
+      // A quick key tap can begin and end between two rendered frames.
+      if (guide.current) {
+        guide.current = null
+        poseElapsed.current = .1
+        callbacks.current.onRouteEnd?.('cancelled')
+      }
       if (event.code === 'Space' && !event.repeat && !keys.current.has('Space')) jumpQueued.current = true
       if (event.code === 'KeyE' && !event.repeat && !keys.current.has('KeyE')) interactQueued.current = true
       keys.current.add(event.code)
@@ -186,23 +240,37 @@ export function WalkController({ world, collisionWorld, active, input, spawn, re
     }
     const mouseMove = (event: MouseEvent) => {
       if (!active || pauseRequested.current || document.pointerLockElement !== canvas) return
+      if (guide.current && !drag.current) return
+      if (drag.current) drag.current.distance += Math.hypot(event.movementX, event.movementY)
       look.current.x += finite(event.movementX)
       look.current.y += finite(event.movementY)
       invalidate()
     }
     const pointerDown = (event: PointerEvent) => {
-      if (!active || pauseRequested.current || document.pointerLockElement === canvas || drag.current || event.button !== 0) return
+      if (!active || pauseRequested.current || drag.current || event.button !== 0) return
       event.preventDefault()
       canvas.focus({ preventScroll: true })
-      // Mouse look works on hover when capture is unavailable. Only touch/pen
-      // need an explicit drag; avoid applying both hover and drag deltas.
-      if (event.pointerType === 'mouse') return
-      drag.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY }
-      canvas.setPointerCapture(event.pointerId)
+      edgeLook.current = { x: 0, y: 0 }
+      drag.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, distance: 0, start: event.timeStamp }
+      if (document.pointerLockElement !== canvas) canvas.setPointerCapture(event.pointerId)
     }
     const pointerMove = (event: PointerEvent) => {
       if (!active || pauseRequested.current || document.pointerLockElement === canvas) return
-      if (event.pointerType === 'mouse') {
+      const pointer = drag.current
+      if (pointer && pointer.pointerId === event.pointerId) {
+        const dx = event.clientX - pointer.x, dy = event.clientY - pointer.y
+        pointer.distance += Math.hypot(dx, dy)
+        pointer.x = event.clientX
+        pointer.y = event.clientY
+        if (event.pointerType === 'mouse') hover.current = { x: pointer.x, y: pointer.y }
+        if (pointer.distance > 6) {
+          look.current.x += dx
+          look.current.y += dy
+          invalidate()
+        }
+        return
+      }
+      if (event.pointerType === 'mouse' && !guide.current) {
         const previous = hover.current
         hover.current = { x: event.clientX, y: event.clientY }
         if (previous) {
@@ -219,22 +287,28 @@ export function WalkController({ world, collisionWorld, active, input, spawn, re
         invalidate()
         return
       }
-      const pointer = drag.current
-      if (!pointer || event.pointerId !== pointer.pointerId) return
-      look.current.x += event.clientX - pointer.x
-      look.current.y += event.clientY - pointer.y
-      pointer.x = event.clientX
-      pointer.y = event.clientY
-      invalidate()
     }
     const pointerUp = (event: PointerEvent) => {
-      if (event.pointerId === drag.current?.pointerId) releaseDrag()
+      const pointer = drag.current
+      if (!pointer || pointer.pointerId !== event.pointerId) return
+      releaseDrag()
+      const current = body.current, model = previous.current?.world
+      const distance = pointer.distance + Math.hypot(event.clientX - pointer.x, event.clientY - pointer.y)
+      if (!active || pauseRequested.current || event.type === 'pointercancel' || distance > 6 || event.timeStamp - pointer.start > 500
+        || !current || !model || !callbacks.current.onFloorPick) return
+      const locked = document.pointerLockElement === canvas
+      const rect = canvas.getBoundingClientRect()
+      const x = locked ? 0 : (event.clientX - rect.left) * 2 / rect.width - 1
+      const y = locked ? 0 : 1 - (event.clientY - rect.top) * 2 / rect.height
+      if (Math.abs(x) > 1 || Math.abs(y) > 1) return
+      const destination = pickWalkFloor(camera, scene, x, y, model.floorElevation)
+      callbacks.current.onFloorPick(destination, bodyPose(model, current))
     }
     const lostPointerCapture = (event: PointerEvent) => {
       if (event.pointerId === drag.current?.pointerId) drag.current = null
     }
     const pointerEnter = (event: PointerEvent) => {
-      if (event.pointerType === 'mouse') hover.current = { x: event.clientX, y: event.clientY }
+      if (event.pointerType === 'mouse' && !guide.current) hover.current = { x: event.clientX, y: event.clientY }
     }
     const pointerLeave = () => { hover.current = null; edgeLook.current = { x: 0, y: 0 } }
 
@@ -277,13 +351,12 @@ export function WalkController({ world, collisionWorld, active, input, spawn, re
       canvas.style.touchAction = oldTouchAction
       if (oldTabIndex === null) canvas.removeAttribute('tabindex')
     }
-  }, [active, gl, input, invalidate])
+  }, [active, camera, gl, input, invalidate, scene])
 
   useFrame((_, elapsed) => {
-    const currentPosition = position.current
-    if (!currentPosition) return
+    const current = body.current
+    if (!current) return
     const delta = clamp(finite(elapsed), 0, .05)
-    const current = orientation.current
     const controls = input.current
     if (active && !pauseRequested.current && !isEditing(document.activeElement)) {
       const held = (...codes: string[]) => Number(codes.some(code => keys.current.has(code)))
@@ -291,6 +364,12 @@ export function WalkController({ world, collisionWorld, active, input, spawn, re
       const right = clamp(finite(controls.right) + held('KeyD') - held('KeyA'), -1, 1)
       const turn = clamp(finite(controls.turn) + held('ArrowRight') - held('ArrowLeft'), -1, 1)
       const tilt = held('ArrowUp') - held('ArrowDown')
+      if (guide.current && (keys.current.size || forward || right || turn || look.current.x || look.current.y ||
+        controls.lookX || controls.lookY || controls.jump || controls.crouch || controls.interact || jumpQueued.current || interactQueued.current)) {
+        guide.current = null
+        poseElapsed.current = .1
+        callbacks.current.onRouteEnd?.('cancelled')
+      }
       const lookSensitivity = .0022 * clamp(finite(sensitivity, 1), .2, 3)
       current.yaw -= (look.current.x + finite(controls.lookX)) * lookSensitivity + (turn + edgeLook.current.x) * TURN_SPEED * delta
       current.yaw = Math.atan2(Math.sin(current.yaw), Math.cos(current.yaw))
@@ -302,48 +381,56 @@ export function WalkController({ world, collisionWorld, active, input, spawn, re
 
       const crouching = controls.crouch || Boolean(held('KeyC', 'ControlLeft', 'ControlRight'))
       const targetHeight = crouching ? Math.min(standingHeight, WALK_CROUCH_HEIGHT) : standingHeight
-      const height = Math.abs(targetHeight - current.height) < .001
+      const height = reducedMotion.current || Math.abs(targetHeight - current.height) < .001
         ? targetHeight
         : current.height + (targetHeight - current.height) * (1 - Math.exp(-12 * delta))
-      current.height = safeHeight(collisionWorld, currentPosition, current.height, height, vertical.current.offset)
-      const speed = crouching || current.height < standingHeight - .12
-        ? CROUCH_SPEED
-        : controls.fast || held('ShiftLeft', 'ShiftRight') ? FAST_SPEED : WALK_SPEED
-      const magnitude = Math.max(1, Math.hypot(forward, right))
-      const distance = speed * delta / magnitude
-      if (forward !== 0 || right !== 0) {
-        const movement = moveWalkBody(collisionWorld, currentPosition, [
-          (-Math.sin(current.yaw) * forward + Math.cos(current.yaw) * right) * distance,
-          (-Math.cos(current.yaw) * forward - Math.sin(current.yaw) * right) * distance,
-        ], current.height, vertical.current)
-        position.current = movement.position
-        vertical.current = movement.vertical
+      current.height = safeHeight(collisionWorld, current.position, current.height, height, current.vertical.offset)
+      if (guide.current) {
+        const result = advanceWalkGuide(collisionWorld, current, guide.current, delta, reducedMotion.current)
+        if (result) {
+          guide.current = null
+          poseElapsed.current = .1
+          callbacks.current.onRouteEnd?.(result)
+        }
+      } else {
+        const speed = crouching || current.height < standingHeight - .12
+          ? CROUCH_SPEED
+          : controls.fast || held('ShiftLeft', 'ShiftRight') ? FAST_SPEED : WALK_SPEED
+        const scale = speed / Math.max(1, Math.hypot(forward, right))
+        const stride = walkStride(velocity.current, [
+          (-Math.sin(current.yaw) * forward + Math.cos(current.yaw) * right) * scale,
+          (-Math.cos(current.yaw) * forward - Math.sin(current.yaw) * right) * scale,
+        ], delta, reducedMotion.current)
+        velocity.current = stride.velocity
+        if (stride.displacement[0] || stride.displacement[1]) {
+          const movement = moveWalkBody(collisionWorld, current.position, stride.displacement, current.height, current.vertical)
+          current.position = movement.position
+          current.vertical = movement.vertical
+          if (!velocity.current[0] && !velocity.current[1]) poseElapsed.current = .1
+        }
       }
-      vertical.current = stepWalkVertical(collisionWorld, position.current ?? currentPosition, current.height, vertical.current, delta, jumpQueued.current || controls.jump)
+      current.vertical = stepWalkVertical(collisionWorld, current.position, current.height, current.vertical, delta, jumpQueued.current || controls.jump)
       jumpQueued.current = false
       controls.jump = false
-      if (interactQueued.current || controls.interact) {
-        const [x, z] = position.current ?? currentPosition
-        callbacks.current.onInteract({ x, z, yaw: current.yaw, pitch: current.pitch, eyeHeight: current.height,
-          feetOffset: vertical.current.offset, grounded: vertical.current.grounded, roomId: roomAtPosition(world, [x, z], vertical.current.offset)?.id, levelId: walkLevelAtPosition(world, [x, z], vertical.current.offset) })
-      }
+      if (interactQueued.current || controls.interact) callbacks.current.onInteract(bodyPose(world, current))
       interactQueued.current = false
       controls.interact = false
       // Also supports demand-rendered canvases without frame-dependent speed.
       invalidate()
     }
 
-    const [x, z] = position.current ?? currentPosition
-    camera.position.set(x, world.floorElevation + vertical.current.offset + current.height, z)
+    const [x, z] = current.position
+    cameraOffset.current = walkCameraOffset(cameraOffset.current, current.vertical, delta, reducedMotion.current || !active)
+    camera.position.set(x, world.floorElevation + cameraOffset.current + current.height, z)
     camera.rotation.set(current.pitch, current.yaw, 0, 'YXZ')
     poseElapsed.current += delta
     if (poseElapsed.current < .1) return
     poseElapsed.current = 0
-    const previous = lastPose.current
-    const roomId = roomAtPosition(world, [x, z], vertical.current.offset)?.id
-    const levelId = walkLevelAtPosition(world, [x, z], vertical.current.offset)
-    if (previous && previous.x === x && previous.z === z && previous.yaw === current.yaw && previous.pitch === current.pitch && Math.abs(previous.eyeHeight - current.height) < .001 && Math.abs(previous.feetOffset - vertical.current.offset) < .001 && previous.grounded === vertical.current.grounded && previous.roomId === roomId) return
-    const pose: WalkPose = { x, z, yaw: current.yaw, pitch: current.pitch, eyeHeight: current.height, feetOffset: vertical.current.offset, grounded: vertical.current.grounded, roomId, levelId }
+    const old = lastPose.current
+    if (old && old.x === x && old.z === z && old.yaw === current.yaw && old.pitch === current.pitch &&
+      Math.abs(old.eyeHeight - current.height) < .001 && Math.abs(old.feetOffset - current.vertical.offset) < .001 &&
+      old.grounded === current.vertical.grounded) return
+    const pose = bodyPose(world, current)
     lastPose.current = pose
     callbacks.current.onPose(pose)
   })

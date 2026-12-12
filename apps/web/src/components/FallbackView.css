@@ -1,0 +1,37 @@
+.fallback-drawing {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+}
+.fallback-drawing:active { cursor: grabbing; }
+.fallback-drawing:focus-visible { outline: 2px solid var(--settings-accent); outline-offset: -3px; }
+.fallback-drawing .selectable-fixture { cursor: pointer; }
+.fallback-drawing .movable-fixture { cursor: move; }
+.fallback-view .canvas-fallback {
+  position: absolute;
+  bottom: 8px;
+  right: 10px;
+  display: block;
+  height: auto;
+  padding: 4px 7px;
+  border-radius: 5px;
+  color: var(--settings-muted);
+  background: var(--settings-bg);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: help;
+}
+.fallback-view { position: absolute; inset: 0; overflow: hidden; }
+.fallback-view.night .fallback-drawing { filter: brightness(.62) saturate(.72); }
+@media (max-width: 920px) {
+  .fallback-view .canvas-fallback { bottom: auto; top: 72px; right: 10px; }
+}
+@media (min-width: 761px) {
+  .viewport:has(.viewer-panel) .fallback-view .canvas-fallback { inset: auto auto 18px 18px; }
+  .building-viewport:has(.viewer-panel) .fallback-view .canvas-fallback { bottom: 128px; }
+}

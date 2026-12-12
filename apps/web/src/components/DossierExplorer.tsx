@@ -81,8 +81,8 @@ function SurfaceBreakdown() {
   const { t: workspaceT } = useTranslation('workspace')
   const { formatArea } = useUnits()
   return <div className="dossier-surfaces">
-    <div className="dossier-area-strip" aria-hidden="true">{t3Apartment.rooms.map((room, index) => <span key={room.id} style={{ flex: room.reportedArea }} className={`room-tone-${index}`} />)}</div>
-    <table><caption>{t('ui.tableCaption')}</caption><thead><tr><th scope="col">{t('ui.room')}</th><th scope="col">{t('ui.area')}</th></tr></thead><tbody>{t3Apartment.rooms.map((room, index) => <tr key={room.id}><th scope="row"><i className={`room-tone-${index}`} />{roomLabel(workspaceT, room.id)}</th><td>{formatArea(room.reportedArea)}</td></tr>)}</tbody><tfoot><tr><th scope="row">{t('ui.reportedTotal')}</th><td>{formatArea(t3Apartment.metadata.reportedCarrezArea)}</td></tr></tfoot></table>
+    <div className="dossier-area-strip" aria-hidden="true">{t3Apartment.rooms.map(room => <span key={room.id} style={{ flex: room.reportedArea, backgroundColor: room.color }} />)}</div>
+    <table><caption>{t('ui.tableCaption')}</caption><thead><tr><th scope="col">{t('ui.room')}</th><th scope="col">{t('ui.area')}</th></tr></thead><tbody>{t3Apartment.rooms.map(room => <tr key={room.id}><th scope="row"><i style={{ backgroundColor: room.color }} />{roomLabel(workspaceT, room.id)}</th><td>{formatArea(room.reportedArea)}</td></tr>)}</tbody><tfoot><tr><th scope="row">{t('ui.reportedTotal')}</th><td>{formatArea(t3Apartment.metadata.reportedCarrezArea)}</td></tr></tfoot></table>
     <p className="dossier-caption">{t('ui.areaSumCaption')}</p>
   </div>
 }
@@ -118,7 +118,9 @@ export function DossierExplorer({ onOpenApartment, onOpenBuilding }: { onOpenApa
   const [section, setSection] = useState<Section>('overview')
   const [query, setQuery] = useState('')
   const [sourceId, setSourceId] = useState<string | null>(null)
-  const panel = useRef<HTMLElement>(null)
+  const reader = useRef<HTMLDivElement>(null)
+  const searchField = useRef<HTMLInputElement>(null)
+  const resultsHeading = useRef<HTMLHeadingElement>(null)
   const source = dossierSources.find(item => item.id === sourceId)
   const search = query.trim()
   const foundFacts = search ? dossierFacts.filter(fact => matches(search, [fact.label, fact.value, fact.unit, fact.scope, fact.note, fact.section === 'energy' ? t('ui.sections.energy') : '', t(`ui.status.${fact.status}`), ...fact.evidence.map(item => item.locator), ...fact.sourceIds.map(id => {
@@ -133,8 +135,15 @@ export function DossierExplorer({ onOpenApartment, onOpenBuilding }: { onOpenApa
   function navigate(next: Section) {
     setSection(next)
     setQuery('')
-    // Keep the workspace hash intact: these are sections within Property details.
-    if (panel.current && window.scrollY > panel.current.offsetTop) panel.current.scrollIntoView({ block: 'start' })
+    // The global hash belongs to the workspace. Keep navigation inside this reader.
+    requestAnimationFrame(() => {
+      reader.current?.scrollIntoView({ block: 'start' })
+      resultsHeading.current?.focus({ preventScroll: true })
+    })
+  }
+  function clearSearch() {
+    setQuery('')
+    searchField.current?.focus()
   }
   const overviewIdentity = dossierFacts.filter(fact => fact.section === 'identity').slice(0, 4)
   const residenceName = dossierFacts.find(fact => fact.id === 'official-address')?.value ?? ''
@@ -145,8 +154,13 @@ export function DossierExplorer({ onOpenApartment, onOpenBuilding }: { onOpenApa
   const sourceCardsView = (items: readonly DossierSource[]) => <SourceCards sources={items} onOpen={setSourceId} t={t} />
   return <div className="dossier">
     <header className="dossier-hero">
-      <div className="dossier-intro"><span className="dossier-kicker"><span className="dossier-live-dot" />{t('ui.heroKicker')}</span><h2><Trans t={t} i18nKey="ui.heroTitle" components={{ accent: <span /> }} /></h2><p>{t('ui.heroDescription')}</p><div className="dossier-hero-meta"><span>{t('ui.heroKicker')}</span><span>{t('ui.reviewDate')}</span></div></div>
-      <div className="dossier-map"><DossierSitePlan /><div className="dossier-map-label"><span className="dossier-map-pin" /><div><strong>{residenceName}</strong><span>{t('ui.mapPlot', { label: SITE_PARCEL.label })}</span></div></div><span className="dossier-map-coordinates">{formatNumber(DEMO_LOCATION.latitude, 4)}° N · {formatNumber(Math.abs(DEMO_LOCATION.longitude), 4)}° {compass(270)}</span></div>
+      <div className="dossier-intro"><h2><Trans t={t} i18nKey="ui.heroTitle" components={{ accent: <span /> }} /></h2><p>{t('ui.heroDescription')}</p><div className="dossier-hero-meta"><span>{t('ui.heroKicker')}</span><span>{t('ui.reviewDate')}</span></div></div>
+      <div className="dossier-map">
+        <DossierSitePlan />
+        <div className="dossier-map-label"><strong>{residenceName}</strong><span>{t('ui.mapPlot', { label: SITE_PARCEL.label })}</span></div>
+        <span className="dossier-map-coordinates">{formatNumber(DEMO_LOCATION.latitude, 4)}° N · {formatNumber(Math.abs(DEMO_LOCATION.longitude), 4)}° {compass(270)}</span>
+        <button type="button" className="dossier-map-open" onClick={onOpenBuilding}>{t('ui.view3d')} <DossierIcon name="arrow" size={16} /></button>
+      </div>
     </header>
 
     <div className="dossier-stats" aria-label={t('ui.statsLabel')}>
@@ -156,14 +170,33 @@ export function DossierExplorer({ onOpenApartment, onOpenBuilding }: { onOpenApa
       <button onClick={() => navigate('sources')}><span>{t('ui.evidenceGathered')}</span><strong>{formatNumber(dossierSources.length).padStart(2, '0')}<small>{t('ui.sources')}</small></strong><div>{t('ui.recordsReferences')} <span aria-hidden="true">↗</span></div></button>
     </div>
 
-    <div className="dossier-body">
-      <aside className="dossier-sidebar"><span className="dossier-kicker">{t('ui.explore')}</span><nav aria-label={t('ui.documentationSections')}>{sectionIds.map(id => <button key={id} aria-current={section === id && !search ? 'page' : undefined} onClick={() => navigate(id)}><DossierIcon name={sectionIcons[id]} size={17} /><span>{catalog.ui.sections[id]}</span></button>)}</nav><div className="dossier-legend"><span className="dossier-kicker">{t('ui.readData')}</span><Status status="demo" t={t} /><Status status="derived" t={t} /><Status status="observed" t={t} /><Status status="estimated" t={t} /><p>{t('ui.legend')}</p></div><button className="dossier-print" onClick={() => window.print()}><DossierIcon name="print" size={16} />{t('ui.print')}</button></aside>
+    <div className="dossier-body" ref={reader}>
+      <aside className="dossier-sidebar">
+        <span className="dossier-kicker">{t('ui.explore')}</span>
+        <nav aria-label={t('ui.documentationSections')}>{sectionIds.map(id => <button key={id} aria-current={section === id && !search ? 'page' : undefined} onClick={() => navigate(id)}><DossierIcon name={sectionIcons[id]} size={18} /><span>{catalog.ui.sections[id]}</span></button>)}</nav>
+        <details className="dossier-legend"><summary>{t('ui.readData')}</summary>
+          <div><Status status="demo" t={t} /><Status status="derived" t={t} /><Status status="observed" t={t} /><Status status="estimated" t={t} /></div><p>{t('ui.legend')}</p>
+        </details>
+        <button className="dossier-print" onClick={() => window.print()}><DossierIcon name="print" size={17} />{t('ui.print')}</button>
+      </aside>
 
-      <section className="dossier-content" ref={panel} aria-label={t('ui.contentLabel')}>
-        <div className="dossier-content-heading"><div><span className="dossier-kicker">{search ? t('ui.searchInFile') : pageTitle.eyebrow}</span><h3>{search ? t('ui.findInSources') : pageTitle.title}</h3></div><div className="dossier-search"><DossierIcon name="search" size={17} /><label htmlFor="dossier-search" className="sr-only">{t('ui.searchLabel')}</label><input id="dossier-search" type="search" placeholder={t('ui.searchPlaceholder')} value={query} onChange={event => setQuery(event.target.value)} />{query && <button aria-label={t('ui.clearSearch')} onClick={() => setQuery('')}><DossierIcon name="close" size={15} /></button>}</div></div>
+      <section className="dossier-content" aria-label={t('ui.contentLabel')}>
+        <div className="dossier-content-heading">
+          <div><span className="dossier-kicker">{search ? t('ui.searchInFile') : pageTitle.eyebrow}</span><h3 tabIndex={-1} ref={resultsHeading}>{search ? t('ui.findInSources') : pageTitle.title}</h3></div>
+          <search className="dossier-search">
+            <DossierIcon name="search" size={19} />
+            <input id="dossier-search" ref={searchField} aria-label={t('ui.searchLabel')} type="search" placeholder={t('ui.searchPlaceholder')} value={query} onChange={event => setQuery(event.target.value)} onKeyDown={event => {
+              if (event.key === 'Enter' && search && !event.nativeEvent.isComposing) {
+                resultsHeading.current?.focus()
+                resultsHeading.current?.scrollIntoView({ block: 'start' })
+              }
+            }} />
+            {query && <button aria-label={t('ui.clearSearch')} onClick={clearSearch}><DossierIcon name="close" size={17} /></button>}
+          </search>
+        </div>
         <p className="dossier-section-description" aria-live="polite">{search ? t('ui.results', { count, query: search }) : pageTitle.description}</p>
 
-        {search ? <div className="dossier-search-results">{count === 0 && <div className="dossier-empty"><DossierIcon name="search" size={28} /><h4>{t('ui.emptyTitle')}</h4><p>{t('ui.emptyDescription')}</p><button className="dossier-button" onClick={() => setQuery('')}>{t('ui.backToFile')}</button></div>}{foundFacts.length > 0 && <><h4 className="dossier-subheading">{t('ui.factsHeading')}</h4>{factsView(foundFacts)}</>}{foundSources.length > 0 && <><h4 className="dossier-subheading">{t('ui.sourcesHeading')}</h4>{sourceCardsView(foundSources)}</>}{foundObservations.length > 0 && <><h4 className="dossier-subheading">{t('ui.observedHeading')}</h4>{observationsView(foundObservations)}</>}</div>
+        {search ? <div className="dossier-search-results">{count === 0 && <div className="dossier-empty"><DossierIcon name="search" size={28} /><h4>{t('ui.emptyTitle')}</h4><p>{t('ui.emptyDescription')}</p><button className="dossier-button" onClick={clearSearch}>{t('ui.backToFile')}</button></div>}{foundFacts.length > 0 && <><h4 className="dossier-subheading">{t('ui.factsHeading')}</h4>{factsView(foundFacts)}</>}{foundSources.length > 0 && <><h4 className="dossier-subheading">{t('ui.sourcesHeading')}</h4>{sourceCardsView(foundSources)}</>}{foundObservations.length > 0 && <><h4 className="dossier-subheading">{t('ui.observedHeading')}</h4>{observationsView(foundObservations)}</>}</div>
         : section === 'overview' ? <>
           <div className="dossier-overview-grid"><article className="dossier-summary-card"><div className="dossier-card-eyebrow"><DossierIcon name="home" size={18} /><span>{t('ui.aptLabel')}</span><Status status="reported" t={t} /></div><div className="dossier-apartment-summary"><div><h4><Trans t={t} i18nKey="ui.eightRooms" /></h4><p>{t('ui.apartmentIntro')}</p><button className="dossier-text-button" onClick={() => navigate('apartment')}>{t('ui.exploreAreas')} <DossierIcon name="arrow" size={16} /></button></div><DossierApartmentPlan /></div><div className="dossier-card-foot">{t('ui.reconstructedPlan')}</div></article>
           <article className="dossier-summary-card dossier-address-card"><span className="dossier-kicker">{t('ui.placeIdentity')}</span><h4>{residenceName}</h4><p>{t('ui.mapLabel')}</p><div className="dossier-address-detail"><span>{t('ui.oneBuilding')}</span><strong>{BUILDING_SITE.targetId}</strong><small>{t('ui.rnbRelation')}</small></div><button className="dossier-text-button" onClick={() => navigate('building')}>{t('ui.consultBuilding')} <DossierIcon name="arrow" size={16} /></button></article></div>

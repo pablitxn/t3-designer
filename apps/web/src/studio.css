@@ -1,0 +1,132 @@
+/* The header and navigation remain independent focus boundaries in expanded views. */
+.designer {
+  min-height: 100dvh;
+  display: grid;
+  grid-template: "bar" var(--studio-header-height) / minmax(0, 1fr);
+  align-content: start;
+  background: var(--settings-surface);
+}
+.app-header {
+  grid-area: bar;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 clamp(16px, 2vw, 36px);
+  background: var(--settings-bg);
+  border-bottom: 1px solid var(--settings-border);
+}
+.project-heading { display: flex; align-items: center; gap: 12px; }
+.project-heading :is(h1, .privacy-brand-heading) {
+  font-size: 23px;
+  line-height: 1.15;
+  font-weight: 720;
+  letter-spacing: -.045em;
+  color: var(--settings-text);
+  margin: 0;
+  white-space: nowrap;
+}
+.app-header .header-actions { gap: 12px; }
+.app-header .settings-trigger { font-size: 15px; font-weight: 500; gap: 10px; }
+.app-header .settings-trigger svg { width: 21px; height: 21px; }
+.workspace-switcher {
+  grid-area: bar;
+  display: flex;
+  align-items: stretch;
+  justify-self: center;
+  gap: clamp(4px, .75vw, 18px);
+}
+.workspace-switcher::before, .workspace-switcher::after {
+  content: "";
+  align-self: center;
+  height: 30px;
+  width: 1px;
+  background: var(--settings-border);
+  margin-inline: 1vw;
+}
+.workspace-switcher button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 0 clamp(9px, 1.15vw, 24px);
+  border: none;
+  background: transparent;
+  white-space: nowrap;
+  color: var(--settings-text);
+  font-size: clamp(14px, 1.1vw, 17px);
+  font-weight: 500;
+  letter-spacing: -.015em;
+  transition: color .16s, background-color .16s;
+}
+.workspace-switcher button[aria-pressed=true] { color: var(--settings-accent); font-weight: 620; }
+.workspace-switcher button::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  background: var(--settings-accent);
+  transform: scaleX(0);
+  transition: transform .18s ease;
+}
+.workspace-switcher button[aria-pressed=true]::after { transform: scaleX(1); }
+.workspace-switcher button:focus-visible { outline-offset: -5px; }
+.workspace-switcher button:hover { color: var(--settings-accent); background: var(--settings-surface); }
+.workspace-switcher .compact-label { display: none; }
+.workspace-loading {
+  height: calc(100dvh - var(--studio-header-height));
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 16px;
+  color: var(--settings-muted);
+  font-size: 15px;
+}
+.workspace-loading::before {
+  content: "";
+  width: 30px;
+  height: 30px;
+  border: 3px solid var(--settings-border);
+  border-top-color: var(--settings-accent);
+  border-radius: 50%;
+  animation: studio-loading .7s linear infinite;
+}
+@keyframes studio-loading { to { transform: rotate(360deg); } }
+@media (max-width: 1330px) {
+  .workspace-switcher::before, .workspace-switcher::after { display: none; }
+  .workspace-switcher button { padding: 0 10px; gap: 7px; }
+  .app-header .header-actions:has(a) .settings-trigger span { display: none; }
+}
+@media (max-width: 1140px) {
+  :root { --studio-header-height: 110px; }
+  .app-header { align-items: flex-start; padding-top: 6px; }
+  .project-heading { height: 44px; }
+  .workspace-switcher { align-self: end; justify-self: stretch; justify-content: center; height: 56px; gap: 0; }
+  .workspace-switcher button { flex: 1 1 auto; }
+}
+@media (max-width: 730px) {
+  :root { --studio-footer-height: 40px; }
+  .app-header { padding-inline: 14px 8px; }
+  .app-header .header-actions { gap: 4px; }
+  .project-heading { gap: 7px; }
+  .project-heading svg { width: 28px; height: 28px; }
+  .project-heading :is(h1,.privacy-brand-heading) { font-size: 19px; }
+  .workspace-switcher { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); }
+  .workspace-switcher button { padding: 0 1px; gap: 4px; flex-direction: column; font-size: clamp(10px, 2.85vw, 13px); }
+  .workspace-switcher button > span:not(.compact-label) { display: none; }
+  .workspace-switcher .compact-label { display: block; }
+}
+@media (max-width: 360px) {
+  .app-header:has(.header-actions a) { padding-inline: 10px 6px; }
+  .app-header:has(.header-actions a) .project-heading :is(h1, .privacy-brand-heading) { font-size: 17px; }
+  .app-header .header-actions { flex-wrap: nowrap; }
+  .app-header .header-actions a { padding-inline: 7px; white-space: nowrap; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .workspace-loading::before { animation: none; }
+  .workspace-switcher button, .workspace-switcher button::after { transition: none; }
+}
+@media print {
+  .designer { display: block; }
+  .workspace-switcher { display: none; }
+}

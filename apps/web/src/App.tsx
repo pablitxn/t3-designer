@@ -3,6 +3,9 @@ import { useSolarStudy } from './lib/useSolarStudy'
 import { useApartmentView } from './lib/useApartmentView'
 import { workspaceFromHash, type WorkspaceView } from './lib/workspace-view'
 import { useTranslation } from 'react-i18next'
+import { StudioMark } from './components/StudioMark'
+import { StudioIcon } from './components/StudioIcon'
+import './studio.css'
 import { ApplicationSettings } from './components/ApplicationSettings'
 import { listenForThemeChanges } from './lib/theme'
 import { PrivacyControls } from './components/PrivacyControls'
@@ -105,8 +108,8 @@ function PublicApp() {
     <main className={`designer${privacyPage ? ' privacy-designer' : workspaceView === 'documentation' ? ' documentation-designer' : ''}`}>
       <header className="app-header">
         <div className="project-heading">
-          <span className="eyebrow">{t('app.eyebrow')}</span>
-          {privacyPage ? <div className="privacy-brand-heading">T3 Designer</div> : <h1>T3 Designer <span className="stage-label">{t(`workspaces.${workspaceView}.title`)}</span></h1>}
+          <StudioMark />
+          {privacyPage ? <div className="privacy-brand-heading">T3 Designer</div> : <h1>T3 Designer <span className="sr-only">{t(`workspaces.${workspaceView}.title`)}</span></h1>}
         </div>
         <div className="header-actions tw:min-w-0 tw:flex-wrap tw:justify-end">
           {backendEnabled && <a href="/app" className="tw:shrink-0 tw:rounded-lg tw:bg-[var(--settings-accent-soft)] tw:px-3 tw:py-2 tw:text-xs tw:font-medium tw:text-[color:var(--settings-accent)] tw:no-underline tw:hover:opacity-80">{account.projects} ↗</a>}
@@ -115,7 +118,11 @@ function PublicApp() {
       </header>
 
       <nav className="workspace-switcher" aria-label={t('app.navigation')}>
-        {(['apartment', 'walkthrough', 'building', 'documentation', 'assets'] as const).map(view => <button key={view} aria-pressed={!privacyPage && workspaceView === view} onClick={() => switchWorkspace(view)}>{t(`workspaces.${view}.nav`)}</button>)}
+        {(['apartment', 'walkthrough', 'building', 'documentation', 'assets'] as const).map(view => <button key={view} aria-pressed={!privacyPage && workspaceView === view} onClick={() => switchWorkspace(view)} aria-label={t(`workspaces.${view}.nav`)} title={t(`workspaces.${view}.nav`)}>
+          <StudioIcon name={view} />
+          <span>{t(`workspaces.${view}.nav`)}</span>
+          <span className="compact-label">{t(`workspaces.${view}.short`)}</span>
+        </button>)}
       </nav>
       {privacyPage ? <PrivacyPage workspace={workspaceView} onReturn={event => {
         if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return

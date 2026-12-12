@@ -1,3 +1,4 @@
+import { button, input } from '../private/ui'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { MAX_DESIGN_LIGHTS, defaultDesignCustomization, type Fixture, type ProjectSnapshot, type Wall } from '@t3-designer/scene-schema'
@@ -16,8 +17,6 @@ type LightSource = NonNullable<Fixture['light']>
 type LightValues = Pick<LightSource, 'enabled' | 'kelvin' | 'lumens'>
 type Props = { scene: ProjectSnapshot; readOnly: boolean; selectedFixtureId: string | null; onApply: (change: (current: ProjectSnapshot) => ProjectSnapshot) => boolean }
 
-const button = 'tw:cursor-pointer tw:rounded-lg tw:border tw:border-solid tw:border-[var(--settings-border)] tw:bg-[var(--settings-bg)] tw:px-3 tw:py-2 tw:text-xs tw:font-medium tw:text-[color:var(--settings-text)] tw:transition-colors tw:hover:bg-[var(--settings-accent-soft)] tw:focus-visible:outline-2 tw:focus-visible:outline-offset-2 tw:disabled:cursor-not-allowed tw:disabled:opacity-40'
-const input = 'tw:box-border tw:w-full tw:min-w-0 tw:rounded-lg tw:border tw:border-solid tw:border-[var(--settings-border)] tw:bg-[var(--settings-bg)] tw:px-3 tw:py-2 tw:text-xs tw:text-[color:var(--settings-text)] tw:disabled:opacity-50'
 const label = 'tw:grid tw:gap-1.5 tw:text-xs tw:font-medium'
 const muted = 'tw:text-[color:var(--settings-muted)] tw:text-xs tw:leading-5'
 const card = 'tw:grid tw:min-w-0 tw:content-start tw:gap-3 tw:rounded-xl tw:border tw:border-solid tw:border-[var(--settings-border)] tw:bg-[var(--settings-surface)] tw:p-4'

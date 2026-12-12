@@ -1,5 +1,11 @@
 export const walkCopy = {
   es: {
+    rooms: 'Ambientes', go: 'Caminar hasta ahí', startHere: 'Empezar acá', level: 'Planta',
+    guide: 'Cómo moverte', touchHint: 'Usá las flechas para caminar y arrastrá para mirar.',
+    stop: 'Detener', walking: 'En camino', arrived: 'Llegaste', noRoute: 'No encontré un paso libre. Revisá las puertas y los muebles, o elegí otro destino.',
+    relocated: 'Tu posición quedó bloqueada. Retomamos desde un punto libre.', updated: 'Diseño actualizado', floor: 'Elegí un punto libre en el piso.',
+    point: 'Hacé clic en el piso para caminar. Con el mouse capturado, apuntá con el centro de la pantalla.',
+    touchPoint: 'Tocá el piso para caminar. Arrastrá para mirar.', light: 'Luz y hora', adjustTime: 'Cambiar la hora',
     title: 'Recorrido en primera persona', launch: 'Recorrer esta versión', eyebrow: 'A escala humana',
     intro: 'Entrá, mirá alrededor y descubrí cómo se siente el espacio.', back: 'Volver al diseño',
     start: 'Entrar al departamento', resume: 'Continuar recorrido', pause: 'Pausar', paused: 'Listo para recorrer', live: 'Explorando',
@@ -21,6 +27,12 @@ export const walkCopy = {
     savedSun: 'Restaurar hora del diseño', fullscreenError: 'El navegador no pudo abrir la pantalla completa.',
   },
   en: {
+    rooms: 'Rooms', go: 'Walk there', startHere: 'Start here', level: 'Floor',
+    guide: 'How to move', touchHint: 'Use the arrows to walk and drag to look around.',
+    stop: 'Stop', walking: 'On the way', arrived: 'You’ve arrived', noRoute: 'No clear path found. Check doors and furniture or choose another destination.',
+    relocated: 'Your position was blocked. Moved to a clear spot.', updated: 'Design updated', floor: 'Choose a clear spot on the floor.',
+    point: 'Click the floor to walk. When the mouse is captured, aim with the center of the screen.',
+    touchPoint: 'Tap the floor to walk. Drag to look around.', light: 'Light and time', adjustTime: 'Change time',
     title: 'First-person walkthrough', launch: 'Walk through this version', eyebrow: 'At human scale',
     intro: 'Step inside, look around and discover how the space feels.', back: 'Back to design',
     start: 'Enter the apartment', resume: 'Resume walkthrough', pause: 'Pause', paused: 'Ready to explore', live: 'Exploring',
@@ -42,6 +54,12 @@ export const walkCopy = {
     savedSun: 'Restore design time', fullscreenError: 'The browser could not open fullscreen.',
   },
   fr: {
+    rooms: 'Pièces', go: 'Y aller à pied', startHere: 'Partir d’ici', level: 'Étage',
+    guide: 'Commandes de visite', touchHint: 'Utilisez les flèches pour marcher et faites glisser pour regarder autour de vous.',
+    stop: 'Arrêter', walking: 'En chemin', arrived: 'Vous êtes arrivé', noRoute: 'Aucun passage libre trouvé. Vérifiez les portes et les meubles ou choisissez une autre destination.',
+    relocated: 'Votre position était bloquée. Reprise depuis un espace libre.', updated: 'Plan mis à jour', floor: 'Choisissez un point libre au sol.',
+    point: 'Cliquez au sol pour marcher. Quand la souris est capturée, visez avec le centre de l’écran.',
+    touchPoint: 'Touchez le sol pour marcher. Faites glisser pour regarder.', light: 'Éclairage et heure', adjustTime: 'Modifier l’heure',
     title: 'Visite à la première personne', launch: 'Visiter cette version', eyebrow: 'À échelle humaine',
     intro: 'Entrez, regardez autour de vous et découvrez les volumes.', back: 'Retour au plan',
     start: 'Entrer dans l’appartement', resume: 'Reprendre la visite', pause: 'Pause', paused: 'Prêt pour la visite', live: 'En visite',

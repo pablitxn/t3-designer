@@ -15,10 +15,14 @@ in Spanish).
 2. Choose **Walk through this version**. The visit panel identifies the project,
    variant and layout being shown. The public route identifies itself as the
    reference apartment.
-3. Choose a starting room or leave **Safe entrance** selected. The controller
+3. Open **Rooms** to start in a room or walk there from a free location.
+   The public demo initially frames the largest navigable room. Private projects
+   start at a safe entrance. The settings panel also offers room selection and
+   **Safe entrance**. The controller
    searches for a free point with body and head clearance. A completely blocked
    room disables entry; choose another room or return to rearrange furniture.
-4. Set the date and local time, eye height, field of view and mouse sensitivity.
+4. Use the clock to preview the sun at another local time. Open settings to
+   adjust the date, eye height, field of view and mouse sensitivity.
    The time zone comes from the project. A nonexistent daylight-saving time
    disables entry; a repeated time uses its first occurrence and says so.
 5. Enable the design's lights, an optional camera light, or on-screen controls
@@ -32,13 +36,17 @@ canvas stops turning, and re-entering establishes a fresh mouse position.
 Keeping the cursor near an edge continues turning in that direction, so a
 blocked pointer-lock request does not limit a visit to one screen's mouse travel.
 Touchscreens retain drag-to-look. WebGL 2 is
-required; an unsupported browser shows an explicit fallback and a working
-return button instead of offering an unusable entry action.
+required. An unsupported browser shows a floor plan, an explanation and a
+working return button.
 
 ## Controls
 
 | Action | Control |
 | --- | --- |
+| Choose a room on the plan or from the list | **Rooms**, the minimap or M during a visit |
+| Walk to a visible floor point | Click or tap the floor. Aim the center dot when the mouse is captured. |
+| Interrupt a guided walk | Move manually, drag to look, stop guidance or pause |
+| Open movement help | Keyboard icon or H during a visit |
 | Walk forward/back and sideways | W/A/S/D |
 | Turn the camera left/right | Left/Right arrows |
 | Look up/down | Up/Down arrows |
@@ -73,6 +81,24 @@ the visit and clears held input. Form controls keep their native keyboard
 behavior. The minimap shows position and viewing direction; the status displays
 the current room when the camera is inside a room polygon.
 
+## Guided routes and changing designs
+
+**Walk there** searches the current floor geometry and checks each segment
+against the same body, door leaves and furniture as manual walking. The guide
+never opens doors or jumps. A bounded search can miss very long or tight paths.
+Try a closer floor point or open a door manually. **Start here** chooses a new
+free point directly and restores the design's door positions. Reduced motion
+disables automatic turning, movement easing and camera smoothing on stairs.
+
+The settings panel can preview another architecture or layout locally. A
+changed design cancels stale guidance and rebuilds the scene, collision data,
+room list, map and lighting. The visitor keeps a supported position with enough
+clearance. An obstructed position triggers a new safe start when available.
+The public demo listens for layout changes from other tabs in the same browser.
+Private projects use the current editor draft. Returning from the editor can
+resume the last grounded viewpoint while the editor remains mounted. No
+private scene or viewpoint is saved to browser storage by the walkthrough.
+
 ## What is temporary
 
 The walkthrough does not call project persistence. Walking, opening doors,
@@ -98,13 +124,13 @@ historical revisions and from temporary undo/redo history; see
 ## Geometry and lighting limits
 
 - Movement stays inside the apartment perimeter. Jumping adds bounded vertical
-  motion above the floor; it does not provide stairs, balcony exploration or
-  object pushing.
+  motion above the floor. Modeled stairs connect levels. Balcony exploration
+  and object pushing remain outside the visit.
 - A normal jump peaks around 40 cm above its starting support and lasts about
   0.57 seconds when it lands at the same height. The head stops at ceilings and
   object undersides. Low furniture and wall tops can support a landing; walking
   off an edge falls to the next surface or the floor. There is no automatic step
-  up or second jump in mid-air.
+  up onto arbitrary furniture or second jump in mid-air.
 - Door leaves use the visit's current openness and retain their width, swing
   direction and header clearance. Windows and the exterior perimeter remain
   collision barriers, even when an exterior door is open.
@@ -119,6 +145,12 @@ historical revisions and from temporary undo/redo history; see
 - Finishes and model references come from the selected snapshot. Failed model
   loads leave a visible box at the asset's declared dimensions so the missing
   object is not silently removed from the visit.
+- Rooms without an explicit finish use the same material defaults as the
+  editor. The oak texture is an illustrative, generated material shared across
+  rooms. A procedural surface covers loading and offline failures.
+- Each floor has its own approximate contact and daylight field. Window
+  dimensions, coverings, doors and nearby furniture affect the result.
+  The sky, soft floor reflections and indirect lighting are illustrative.
 - Sun position uses the site's coordinates, time zone and orientation.
   The artificial-light switch starts with the saved master setting and can
   temporarily override it. Each light retains its own saved enablement and
@@ -156,7 +188,8 @@ look without holding a button, pointer-lock
 acquisition and denial fallback, pointer re-entry, perimeter collision,
 Escape/blur cleanup, one jump per Space press, landing, the on-screen jump
 control, local door interaction and collision, reset restoration and
-desktop/mobile layout. It uses Chromium's software
+desktop/mobile layout, guided travel, floor picking, live layout updates and
+read-only version comparisons. It uses Chromium's software
 WebGL renderer; the first shader compilation can be slower than a hardware GPU.
 Running these tests locally on a Mac does not imply hardware GPU rendering.
 Inspect the UI and attached captures, and retain the source revision, command
@@ -164,7 +197,7 @@ and result as release evidence. After rollout, verify the public walkthrough's
 rendered desktop/mobile UI and affected interactions against the deployed build.
 CI status and a visible canvas alone do not establish visual correctness.
 
-`pnpm test:e2e` still runs all 66 main browser tests locally. Before publishing,
+`pnpm test:e2e` still runs all main browser tests locally. Before publishing,
 run `pnpm check:all`, which also includes quality, the 31-test analytics suite
 and the real account/project flow. Equivalent separate runs are acceptable when
 their evidence covers the same application source revision. CI does not verify

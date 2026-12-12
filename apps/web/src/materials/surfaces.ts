@@ -1,8 +1,22 @@
-import { CanvasTexture, RepeatWrapping, SRGBColorSpace } from 'three'
+import { CanvasTexture, MirroredRepeatWrapping, RepeatWrapping, SRGBColorSpace, TextureLoader, type Texture } from 'three'
 
 export type FloorFinish = 'parquet' | 'slate' | 'ivory-tile' | 'entry-tile' | 'balcony'
 type Surface = { color: CanvasTexture; relief: CanvasTexture; roughness: number }
 const surfaces = new Map<FloorFinish, Surface>()
+
+// One shared texture for every floor and visit. Keep the procedural finish
+// available during loading and on offline or unsupported clients.
+let oak: Promise<Texture> | undefined
+export function loadOak() {
+  return oak ??= new TextureLoader().loadAsync(new URL('./oak.webp', import.meta.url).href).then(map => {
+    map.name = 'Oak floor'
+    map.colorSpace = SRGBColorSpace
+    map.wrapS = map.wrapT = MirroredRepeatWrapping
+    map.repeat.set(1 / 2.35, 1 / 2.75)
+    map.anisotropy = 8
+    return map
+  }).catch(error => { oak = undefined; throw error })
+}
 
 function randomSequence(seed: number) {
   return () => {

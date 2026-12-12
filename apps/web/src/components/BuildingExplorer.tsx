@@ -4,7 +4,9 @@ import { BuildingMap } from './BuildingMap'
 import { buildingStudioCopy } from './building-studio-copy'
 import { useExpandedWorkspace } from '../lib/useExpandedWorkspace'
 import { ViewerIcon, ViewerPanel } from './ViewerPanel'
-import { SolarControls, SolarMomentTag } from './SolarControls'
+import { StudioIcon } from './StudioIcon'
+import { SolarTimeline } from './SolarTimeline'
+import { SolarControls } from './SolarControls'
 import { BUILDING_SITE, SITE_BUILDINGS, SITE_PARCEL } from '../data/building-site'
 import { APARTMENT_PLACEMENT } from '../data/apartment-placement'
 import type { SolarStudy } from '../lib/useSolarStudy'
@@ -28,6 +30,7 @@ export function BuildingExplorer({ solar, energy, onOpenApartment }: { solar: So
   const copy = energyIntegrationCopy[locale]
   const studio = buildingStudioCopy[locale]
   const { expanded, setExpanded, container, trigger } = useExpandedWorkspace()
+  const [layersOpen, setLayersOpen] = useState(true)
   const [controlsOpen, setControlsOpen] = useState(false)
   const [mode, setMode] = useState<'light' | 'energy'>('light')
   const [showPanels, setShowPanels] = useState(false)
@@ -42,6 +45,7 @@ export function BuildingExplorer({ solar, energy, onOpenApartment }: { solar: So
   const [view, setView] = useState<{ mode: '3d' | 'map'; revision: number }>({ mode: '3d', revision: 0 })
   const sceneView = useMemo(() => ({ mode: '3d' as const, revision: view.revision }), [view.revision])
   function resetView(mode: '3d' | 'map') {
+    if (mode === 'map') solar.setPlaying(false)
     setView(previous => ({ mode, revision: previous.revision + 1 }))
   }
 
@@ -52,23 +56,36 @@ export function BuildingExplorer({ solar, energy, onOpenApartment }: { solar: So
         {view.mode === 'map' ? <BuildingMap resetRevision={view.revision} /> : <BuildingScene instant={instant} sun={sun} showNeighbors={showNeighbors} showSunPath={showSunPath} showLabels={showLabels} view={sceneView} cutaway={cutaway} focusApartment={focusApartment} solarLayout={showPanels ? layout : undefined} />}
         <div className="viewer-toolbar building-studio-toolbar">
           <div className="view-buttons" role="group" aria-label={t('building.camera')}>
-            <button aria-pressed={view.mode === '3d'} onClick={() => resetView('3d')}>{t('apartment.perspective')}</button>
-            <button aria-pressed={view.mode === 'map'} onClick={() => resetView('map')}>{studio.map}</button>
-            <button className="camera-reset" aria-label={t('apartment.resetView')} title={t('apartment.resetView')} onClick={() => resetView(view.mode)}>↺</button>
+            <button aria-pressed={view.mode === '3d'} onClick={() => resetView('3d')}><StudioIcon name="assets" /><span>{t('apartment.perspective')}</span></button>
+            <button aria-pressed={view.mode === 'map'} onClick={() => resetView('map')}><StudioIcon name="map" /><span>{studio.map}</span></button>
           </div>
+          <button className="viewer-action camera-reset" aria-label={t('apartment.resetView')} title={t('apartment.resetView')} onClick={() => resetView(view.mode)}><ViewerIcon kind="reset" /></button>
           <button className="viewer-action" aria-label={controlsOpen ? studio.hideControls : studio.showControls} title={controlsOpen ? studio.hideControls : studio.showControls} aria-expanded={controlsOpen} aria-controls="building-inspector" onClick={() => setControlsOpen(previous => !previous)}><ViewerIcon kind="settings" /></button>
           <button ref={trigger} className="viewer-action" aria-label={expanded ? studio.collapse : studio.expand} title={expanded ? studio.collapse : studio.expand} aria-pressed={expanded} onClick={() => { setControlsOpen(false); setExpanded(previous => !previous) }}><ViewerIcon kind={expanded ? 'collapse' : 'expand'} /></button>
         </div>
         {view.mode !== 'map' && <>
-        <SolarMomentTag solar={solar} />
-        <div className="viewport-bottom building-viewport-bottom">
-          <div className="scene-guide"><span><i className="target-key" /> {t('building.buildingPart')} <i className="apartment-key" /> {t('building.apartmentKey')} <i className="neighbor-key" /> {t('building.contextKey')}</span><small>{t('building.navigationHelp')}</small></div>
-          <fieldset className="display-options building-layers">
+        {!controlsOpen && <SolarTimeline solar={solar} />}
+        <div className="building-legend">
+          <span><i className="target-key" />{t('building.buildingPart')}</span>
+          <span><i className="apartment-key" />{t('building.apartmentKey')}</span>
+          {showNeighbors && <span><i className="neighbor-key" />{t('building.contextKey')}</span>}
+        </div>
+        <div className="layer-palette">
+          <button type="button" className="layer-toggle" aria-expanded={layersOpen} aria-controls="building-layers"
+            onClick={() => setLayersOpen(previous => !previous)}>
+            <StudioIcon name="layers" />{studio.layers}<StudioIcon name="down" size={18} />
+          </button>
+          <fieldset id="building-layers" className="building-layers">
             <legend className="sr-only">{studio.layers}</legend>
-            <label><input type="checkbox" checked={showNeighbors} onChange={event => setShowNeighbors(event.target.checked)} /> {t('building.neighbors')}</label>
-            <label><input type="checkbox" checked={showSunPath} onChange={event => setShowSunPath(event.target.checked)} /> {t('building.solarOrbit')}</label>
-            <label><input type="checkbox" checked={showLabels} onChange={event => setShowLabels(event.target.checked)} /> {t('apartment.labels')}</label>
-            <label><input type="checkbox" checked={showPanels} onChange={event => setShowPanels(event.target.checked)} /> {copy.panels}</label>
+            {([
+              ['apartment', t('building.neighbors'), showNeighbors, setShowNeighbors],
+              ['building', t('building.solarOrbit'), showSunPath, setShowSunPath],
+              ['labels', t('apartment.labels'), showLabels, setShowLabels],
+              ['panels', copy.panels, showPanels, setShowPanels],
+            ] as const).map(([icon, text, checked, onChange]) => <label key={icon} title={text}>
+              <StudioIcon name={icon} size={19} /><span>{text}</span>
+              <input type="checkbox" checked={checked} aria-label={text} onChange={event => onChange(event.target.checked)} />
+            </label>)}
           </fieldset>
         </div>
         </>}
@@ -121,6 +138,7 @@ export function BuildingExplorer({ solar, energy, onOpenApartment }: { solar: So
       </section>
     </div>
     </section>
-    <footer className="app-footer building-footer"><span className="footer-label">{t('building.footerTitle')}</span><p>{t('building.footerDescription')}</p><a href={BUILDING_SITE.mapUrl} target="_blank" rel="noreferrer">{t('building.mapLink')}</a></footer>
+    <footer className="app-footer building-footer"><span className="studio-hint"><StudioIcon name="mouse" size={18} />{t('building.navigationHelp')}</span>
+      <p>{t('building.footerDescription')}</p><a href={BUILDING_SITE.mapUrl} target="_blank" rel="noreferrer">{t('building.mapLink')}</a></footer>
   </>
 }

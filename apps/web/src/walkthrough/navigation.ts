@@ -59,7 +59,7 @@ export type WalkWorld = {
   boundaries?: { polygon: Point2D[]; bottom: number; top: number; levelId?: string }[]
   activeLevelId?: string
 }
-export type WalkSpawn = { position: Point2D; yaw: number; feetOffset?: number; levelId?: string }
+export type WalkSpawn = { position: Point2D; yaw: number; pitch?: number; feetOffset?: number; levelId?: string }
 export type WalkVerticalState = { offset: number; velocity: number; grounded: boolean }
 export type WalkDoorStates = Record<string, number>
 export type WalkDoorPose = { x: number; z: number; yaw: number; pitch: number; eyeHeight: number; feetOffset: number }
@@ -573,4 +573,44 @@ export function findWalkSpawn(world: WalkWorld, roomId?: string, eyeHeight = WAL
     if (spawn) return spawn
   }
   return null
+}
+
+/** Frame a room across its longest clear sightline, biased towards real glazing.
+ * A blocked view or a small room keeps its regular clearance-checked start. */
+export function frameWalkRoom(world: WalkWorld, room: WalkRoom, snapshot: ProjectSnapshot, height: number, fallback: WalkSpawn): WalkSpawn {
+  const { min, width, depth } = polygonBounds(room.polygon)
+  if (Math.min(width, depth) < 1.6) return fallback
+  const center = polygonCentroid(room.polygon)
+  const windows: { point: Point2D; along: Point2D }[] = []
+  for (const opening of snapshot.apartment.windows) {
+    const wall = snapshot.apartment.walls.find(item => item.id === opening.wallId)
+    if (!wall) continue
+    const ratio = (opening.offset + opening.width / 2) / wallLength(wall)
+    const point: Point2D = [wall.from[0] + (wall.to[0] - wall.from[0]) * ratio, wall.from[1] + (wall.to[1] - wall.from[1]) * ratio]
+    if (room.polygon.some((a, i) => distanceToSegmentSquared(point, a, room.polygon[(i + 1) % room.polygon.length]) <= wall.thickness ** 2)) {
+      const length = wallLength(wall)
+      windows.push({ point, along: [(wall.to[0] - wall.from[0]) / length, (wall.to[1] - wall.from[1]) / length] })
+    }
+  }
+  if (!windows.length) return fallback
+  let view = fallback, best = 0
+  for (const fx of [.18, .32, .5, .68, .82]) for (const fz of [.18, .32, .5, .68, .82]) {
+    const position: Point2D = [min[0] + fx * width, min[1] + fz * depth]
+    if (!pointInEditorPolygon(position, room.polygon)) continue
+    const feetOffset = spawnFeet(world, position, room.levelId)
+    if (feetOffset === null || !isWalkPositionFree(world, position, height, feetOffset)) continue
+    for (const { point: [x, z], along } of windows) {
+      const dx = x - position[0], dz = z - position[1], distance = Math.hypot(dx, dz)
+      if (distance < 1.25 || distance <= best) continue
+      const origin: Vector3 = [position[0], world.floorElevation + feetOffset + height, position[1]]
+      const ray: Vector3 = [dx / distance, 0, dz / distance]
+      if (world.blockers.some(blocker => rayBlockerDistance(origin, ray, blocker, distance - .25, .075) !== null)) continue
+      // Leave room in the composition for the adjoining wall and doorway.
+      const offset = (dx * along[0] + dz * along[1]) * .26
+      const toward: Point2D = [(center[0] + x) / 2 - offset * along[0], (center[1] + z) / 2 - offset * along[1]]
+      view = { position, yaw: facing(position, toward), pitch: -.206, feetOffset, levelId: room.levelId }
+      best = distance
+    }
+  }
+  return view
 }

@@ -13,6 +13,8 @@ import { Wall } from '../components/Wall'
 import type { SolarPosition } from '../lib/solar'
 import { kelvinColor, lumensToCandela } from '../lib/design-lighting'
 import { projectModelUrl, siteDirectionInProject } from '../private/project-scene'
+import { WalkSky } from './WalkSky'
+import { InteriorLight } from './InteriorLight'
 import { resolveWalkDoorOpenness, walkEntityId, walkLevelOffset, type WalkFoundationContext } from './navigation'
 
 type SceneAsset = ProjectSnapshot['assets'][number]
@@ -47,7 +49,6 @@ function Volume({ polygon, holes, base, height, color }: {
   if (height <= 0 || polygon.length < 3) return null
   return <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, base, 0]} castShadow receiveShadow>
     <extrudeGeometry args={[shape, { depth: height, bevelEnabled: false }]} />
-    {/* The bottom face points down after rotation, so the ceiling is visible inside. */}
     <meshStandardMaterial color={color} roughness={.94} side={DoubleSide} />
   </mesh>
 }
@@ -57,7 +58,12 @@ function SiteContext({ snapshot, context }: { snapshot: ProjectSnapshot; context
   const { placement, geometry } = snapshot
   const sections = geometry.contextSections
   const below = context ? Math.min(...context.levels.map(level => level.scene.placement.position[1] + level.scene.geometry.floor.elevation - level.scene.geometry.floor.thickness)) : sections.belowTop
-  const above = context ? Math.max(...context.levels.map(level => level.scene.placement.position[1] + level.scene.geometry.ceiling.elevation + level.scene.geometry.ceiling.thickness)) : sections.ceilingBase
+  // Keep the surrounding building above the slab rather than coplanar with
+  // its underside. The architectural ceiling carries the level's light map.
+  const above = Math.max(...(context?.levels.map(level => level.scene) ?? [snapshot]).map(scene =>
+    scene.placement.position[1] + (scene.apartment.floorRegions?.length
+      ? Math.max(...scene.apartment.floorRegions.map(region => region.ceilingElevation))
+      : scene.geometry.ceiling.elevation) + scene.geometry.ceiling.thickness))
   const groundHoles = useMemo(() => context || snapshot.apartment.floorRegions?.length ? (context?.levels.map(level => level.scene) ?? [snapshot]).map(scene => {
     const placement = scene.placement, cos = Math.cos(placement.rotationY), sin = Math.sin(placement.rotationY)
     return scene.apartment.perimeter.map(([x, z]): Point2D => [placement.position[0] + cos * x + sin * z, placement.position[2] - sin * x + cos * z])
@@ -155,13 +161,23 @@ function ArtificialLighting({ snapshot, enabled, limit = 8 }: { snapshot: Projec
   </group>
 }
 
+function skyIntensity(snapshot: ProjectSnapshot, sun: SolarPosition) {
+  return snapshot.customization?.lighting.naturalEnabled === false ? 0 : Math.max(0, Math.min(1, (sun.altitude + 5) / 18))
+}
+
 function NaturalLighting({ snapshot, sun, context }: Pick<WalkthroughWorldProps, 'snapshot' | 'sun' | 'context'>) {
   const light = useRef<DirectionalLight>(null)
   const { gl, scene, invalidate } = useThree()
-  const bounds = useMemo(() => context ? polygonBounds(context.levels.flatMap(level => { const offset = walkLevelOffset(context, level.id); return level.scene.apartment.perimeter.map(([x, z]): Point2D => [x + offset[0], z + offset[2]]) })) : apartmentBounds(snapshot.apartment), [snapshot.apartment, context])
+  const bounds = useMemo(() => context ? polygonBounds(context.levels.flatMap(level => {
+    const [dx, , dz] = walkLevelOffset(context, level.id)
+    const rotation = level.scene.placement.rotationY - snapshot.placement.rotationY
+    const c = Math.cos(rotation), s = Math.sin(rotation)
+    return level.scene.apartment.perimeter.map(([x, z]): Point2D => [c * x + s * z + dx, -s * x + c * z + dz])
+  })) : apartmentBounds(snapshot.apartment), [snapshot.apartment, snapshot.placement, context])
   const minY = context ? Math.min(...context.levels.map(level => walkLevelOffset(context, level.id)[1] + level.scene.geometry.floor.elevation)) : snapshot.geometry.floor.elevation
   const maxY = context ? Math.max(...context.levels.map(level => walkLevelOffset(context, level.id)[1] + level.scene.geometry.ceiling.elevation)) : snapshot.geometry.ceiling.elevation
   const daylight = sun.isDaylight && snapshot.customization?.lighting.naturalEnabled !== false
+  const skyLight = skyIntensity(snapshot, sun)
   const target = useMemo(() => {
     const object = new Object3D()
     object.position.set(bounds.center[0], (minY + maxY) / 2, bounds.center[1])
@@ -183,10 +199,10 @@ function NaturalLighting({ snapshot, sun, context }: Pick<WalkthroughWorldProps,
 
   useLayoutEffect(() => {
     const previous = scene.environmentIntensity
-    scene.environmentIntensity = daylight ? .12 : .012
+    scene.environmentIntensity = .031 + skyLight * .127
     invalidate()
     return () => { scene.environmentIntensity = previous }
-  }, [daylight, scene, invalidate])
+  }, [skyLight, scene, invalidate])
 
   useLayoutEffect(() => {
     const source = light.current
@@ -212,15 +228,16 @@ function NaturalLighting({ snapshot, sun, context }: Pick<WalkthroughWorldProps,
     invalidate()
   }, [bounds, snapshot, sun, target, invalidate, minY, maxY])
 
-  const color = new Color('#ffce8e').lerp(new Color('#fff7e5'), Math.min(1, Math.max(0, sun.altitude / 22)))
+  const color = new Color('#ffaf63').lerp(new Color('#fff1d5'), Math.min(1, Math.max(0, sun.altitude / 35)))
   return <>
     <primitive object={target} />
-    <ambientLight intensity={daylight ? .17 : .025} />
-    <hemisphereLight args={['#dce8ff', '#bdb39b', daylight ? .3 : .035]} />
+    <WalkSky sun={sun} direction={direction} />
+    <ambientLight color={daylight ? '#fff5e8' : '#b0c7f5'} intensity={.07 + skyLight * .23} />
+    <hemisphereLight args={['#e0ecff', '#f7e3c9', .12 + skyLight * .48]} />
     <directionalLight ref={light} target={target} position={[target.position.x + direction[0] * 300, target.position.y + direction[1] * 300, target.position.z + direction[2] * 300]}
-      intensity={daylight ? 3.4 * Math.min(1, sun.altitude / 8) : 0} color={color} castShadow={daylight}
+      intensity={daylight ? 5.2 * Math.min(1, sun.altitude / 8) : 0} color={color} castShadow={daylight}
       shadow-mapSize={[2048, 2048]} shadow-camera-near={.1} shadow-camera-far={700}
-      shadow-bias={-.000015} shadow-normalBias={.006} shadow-radius={1} />
+      shadow-bias={-.000015} shadow-normalBias={.006} shadow-radius={1.7} />
   </>
 }
 
@@ -242,7 +259,7 @@ function useStaticShadows({ snapshot, sun, artificialLights, doorStates, context
 
 // Pose/minimap updates occur ten times per second in the parent. Stable scene
 // inputs should not rebuild the entire apartment's React mesh tree each time.
-function ApartmentInterior({ snapshot, doorStates, levelId }: Pick<WalkthroughWorldProps, 'snapshot' | 'doorStates'> & { levelId?: string }) {
+function ApartmentInterior({ snapshot, doorStates, levelId, sun }: Pick<WalkthroughWorldProps, 'snapshot' | 'doorStates' | 'sun'> & { levelId?: string }) {
   const { apartment, geometry, customization } = snapshot
   const assetMap = useMemo(() => new Map(snapshot.assets.map(asset => [asset.id, asset])), [snapshot.assets])
   const touringCustomization = useMemo<DesignCustomization>(() => ({
@@ -256,13 +273,16 @@ function ApartmentInterior({ snapshot, doorStates, levelId }: Pick<WalkthroughWo
       openness: resolveWalkDoorOpenness(doorStates, levelId ? walkEntityId(levelId, door.id) : door.id, customization?.doors[door.id]?.openness ?? 1),
     }])),
   }), [apartment.doors, customization, doorStates, levelId])
+  const doors = useMemo(() => Object.fromEntries(apartment.doors.map(door => [door.id, touringCustomization.doors[door.id].openness])), [apartment.doors, touringCustomization])
   return <>
-    <ApartmentSurfaces apartment={apartment} floor={geometry.floor} ceiling={geometry.ceiling} customization={customization} includeCeiling />
-    {apartment.balcony && <Floor polygon={apartment.balcony.polygon} color="#c1c3b6" elevation={geometry.floor.elevation}
-      thickness={geometry.floor.thickness} finish="balcony" />}
-    {apartment.walls.map(wall => <Wall key={wall.id} wall={wall} doors={apartment.doors.filter(door => door.wallId === wall.id)}
-      windows={apartment.windows.filter(window => window.wallId === wall.id)} cutaway={false} customization={touringCustomization} />)}
-    <ArchitecturalDetails apartment={apartment} cutaway={false} />
+    <InteriorLight snapshot={snapshot} doors={doors} daylight={skyIntensity(snapshot, sun)}>
+      <ApartmentSurfaces apartment={apartment} floor={geometry.floor} ceiling={geometry.ceiling} customization={customization} includeCeiling />
+      {apartment.balcony && <Floor polygon={apartment.balcony.polygon} color="#c1c3b6" elevation={geometry.floor.elevation}
+        thickness={geometry.floor.thickness} finish="balcony" />}
+      {apartment.walls.map(wall => <Wall key={wall.id} wall={wall} doors={apartment.doors.filter(door => door.wallId === wall.id)}
+        windows={apartment.windows.filter(window => window.wallId === wall.id)} cutaway={false} customization={touringCustomization} />)}
+      <ArchitecturalDetails apartment={apartment} cutaway={false} />
+    </InteriorLight>
     {snapshot.fixtures.map(fixture => {
       const asset = assetMap.get(fixture.assetId)
       return asset ? <PlacedObject key={fixture.id} fixture={fixture} asset={asset} projectId={snapshot.project.id} /> : null
@@ -274,14 +294,13 @@ export const WalkthroughWorld = memo(function WalkthroughWorld({ snapshot, sun, 
   useStaticShadows({ snapshot, sun, artificialLights, doorStates, context })
   const active = context?.levels.find(level => level.id === context.activeLevelId)
   return <>
-    <color attach="background" args={[sun.isDaylight ? '#dbe7eb' : '#101a2b']} />
-    <fog attach="fog" args={[sun.isDaylight ? '#dbe7eb' : '#101a2b', 100, 400]} />
     <NaturalLighting snapshot={snapshot} sun={sun} context={context} />
     <SiteContext snapshot={snapshot} context={context} />
-    {context ? context.levels.map((level, index) => <group key={level.id} name={`walk-level-${level.id}`} position={walkLevelOffset(context, level.id)}>
-      <ApartmentInterior snapshot={level.scene} doorStates={doorStates} levelId={level.id} />
+    {context ? context.levels.map((level, index) => <group key={level.id} name={`walk-level-${level.id}`} position={walkLevelOffset(context, level.id)}
+      rotation={[0, level.scene.placement.rotationY - snapshot.placement.rotationY, 0]}>
+      <ApartmentInterior sun={sun} snapshot={level.scene} doorStates={doorStates} levelId={level.id} />
       <ArtificialLighting snapshot={level.scene} enabled={artificialLights} limit={Math.floor(8 / context.levels.length) + (index < 8 % context.levels.length ? 1 : 0)} />
-    </group>) : <><ApartmentInterior snapshot={snapshot} doorStates={doorStates} /><ArtificialLighting snapshot={snapshot} enabled={artificialLights} /></>}
+    </group>) : <><ApartmentInterior sun={sun} snapshot={snapshot} doorStates={doorStates} /><ArtificialLighting snapshot={snapshot} enabled={artificialLights} /></>}
     {context?.connections.map((connection, index) => connection.geometry && <Staircase key={connection.id ?? index} geometry={connection.geometry} yOffset={-(active?.elevation ?? 0)} />)}
   </>
 })

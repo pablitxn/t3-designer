@@ -76,7 +76,7 @@ export function BuildingMap({ resetRevision }: { resetRevision: number }) {
         },
       })
       mapRef.current = map
-      marker = new maplibre.Marker({ color: '#7774a8', scale: .9 }).setLngLat(center).addTo(map)
+      marker = new maplibre.Marker({ color: '#124dff', scale: .9 }).setLngLat(center).addTo(map)
       const markerElement = marker.getElement()
       markerElement.classList.add('building-map-marker')
       markerElement.setAttribute('role', 'img')

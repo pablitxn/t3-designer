@@ -64,7 +64,7 @@ export function BuildingLabelOverlay({ labels, elements }: {
           else elements.current.delete(label.id)
         }}
         style={{ position: 'absolute', top: 0, left: 0, visibility: 'hidden', pointerEvents: 'none', userSelect: 'none' }}>
-        <span className={className}>{label.text}{label.subtitle && <small>{label.subtitle}</small>}</span>
+        <span className={className} data-anchor={label.id}>{label.text}{label.subtitle && <small className="sr-only"> {label.subtitle}</small>}</span>
       </div>
     })}
   </div>

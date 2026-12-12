@@ -9,6 +9,7 @@ import { Floor } from '../components/Floor'
 import { ApartmentSurfaces } from '../components/ApartmentSurfaces'
 import { Staircase } from '../components/Staircase'
 import { Wall } from '../components/Wall'
+import { FloorPlanFallback } from '../components/ApartmentFallback'
 import { WebGLGuard } from '../components/WebGLGuard'
 import { projectModelUrl } from '../private/project-scene'
 import { sceneCopy } from '../private/scene-copy'
@@ -87,11 +88,11 @@ function PlacedObject({ fixture, asset, selected, projectId, objects, lightActiv
     </mesh>
     {selected && <mesh position={[0, asset.dimensions[1] / 2, 0]} renderOrder={10} raycast={() => {}}>
       <boxGeometry args={asset.dimensions.map(value => value + .035) as [number, number, number]} />
-      <meshBasicMaterial color="#236747" wireframe depthTest={false} depthWrite={false} />
+      <meshBasicMaterial color="#124dff" wireframe depthTest={false} depthWrite={false} />
     </mesh>}
     {selected && <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, .008, 0]} renderOrder={9} raycast={() => {}}>
       <planeGeometry args={[asset.dimensions[0] + .06, asset.dimensions[2] + .06]} />
-      <meshBasicMaterial color="#5bbf84" transparent opacity={.25} depthWrite={false} />
+      <meshBasicMaterial color="#619aff" transparent opacity={.25} depthWrite={false} />
     </mesh>}
   </group>
 }
@@ -138,14 +139,14 @@ function EditorWorld(props: EditorSceneProps) {
   const regional = !!(scene.apartment.floorRegions?.length || scene.apartment.floorOpenings?.length)
   const gridSize = Math.max(20, Math.ceil(Math.max(bounds.width, bounds.depth) * 2))
   return <>
-    <color attach="background" args={['#e8ecdf']} />
+    <color attach="background" args={['#edf2fa']} />
     {props.lighting === 'studio' ? <>
       <ambientLight intensity={.7} />
       <hemisphereLight args={['#f4f8ff', '#c5bca4', 1.2]} />
       <directionalLight position={[bounds.center[0] + 4, 14, bounds.center[1] + 5]} intensity={2} castShadow shadow-mapSize={[1024, 1024]} shadow-camera-left={-12} shadow-camera-right={12} shadow-camera-top={12} shadow-camera-bottom={-12} shadow-normalBias={.025} />
     </> : <><DesignLighting scene={scene} /><DesignEnvelope scene={scene} cutaway={cutaway} /></>}
     <SceneCamera scene={scene} mode={props.mode} controls={controls} cutaway={cutaway} />
-    <gridHelper position={[bounds.center[0], floor.elevation - floor.thickness - .01, bounds.center[1]]} args={[gridSize, gridSize, '#bac8b4', '#d3dccb']} />
+    <gridHelper position={[bounds.center[0], floor.elevation - floor.thickness - .01, bounds.center[1]]} args={[gridSize, gridSize, '#b3c0d6', '#d5dfea']} />
     {regional ? <ApartmentSurfaces apartment={scene.apartment} floor={floor} ceiling={scene.geometry.ceiling} customization={scene.customization} /> : <><Floor polygon={floor.polygon} color="#c5c8b9" thickness={floor.thickness} elevation={floor.elevation} />
     {scene.apartment.rooms.map(room => {
       const finish = scene.customization?.floors[room.id]
@@ -166,7 +167,8 @@ export function EditorScene(props: EditorSceneProps) {
   const { t } = useTranslation('workspace')
   const fallback = <div className="canvas-fallback">{t('apartment.canvasFallback')}</div>
   return <div className="editor-scene" style={{ height: '100%', minHeight: 420, position: 'relative' }}>
-    <WebGLGuard fallback={fallback}>
+    <WebGLGuard fallback={<FloorPlanFallback scene={props.scene} mode={props.mode}
+      cutaway={props.cutaway} selectedId={props.selectedId} onSelect={props.onSelect} />}>
       <Canvas shadows={{ type: PCFShadowMap }} frameloop="demand" dpr={[1, 1.5]} camera={{ fov: 42, near: .05, far: 500 }}
         style={{ touchAction: 'none' }} fallback={fallback} aria-label={t('apartment.canvasAria')}>
         <EditorWorld {...props} />

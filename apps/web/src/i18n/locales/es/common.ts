@@ -7,11 +7,11 @@ export default {
     title: 'T3 Designer · {{workspace}}',
   },
   workspaces: {
-    walkthrough: { title: 'Recorrido en primera persona', badge: 'A escala humana', nav: 'Recorrido' },
-    apartment: { title: 'Luz en el departamento', badge: 'Medidas estimadas', nav: 'Departamento' },
-    building: { title: 'Edificio y entorno', badge: 'IGN + reconstrucción visual', nav: 'Edificio y sol' },
-    documentation: { title: 'Ficha del inmueble', badge: 'Datos con sus fuentes', nav: 'Ficha del inmueble' },
-    assets: { title: 'Biblioteca de objetos', badge: 'Taller 3D', nav: 'Objetos' },
+    walkthrough: { title: 'Recorrido en primera persona', badge: 'A escala humana', short: 'Recorrido', nav: 'Recorrido' },
+    apartment: { title: 'Luz en el departamento', badge: 'Medidas estimadas', short: 'Depto.', nav: 'Departamento' },
+    building: { title: 'Edificio y entorno', badge: 'IGN + reconstrucción visual', short: 'Edificio', nav: 'Edificio y sol' },
+    documentation: { title: 'Ficha del inmueble', badge: 'Datos con sus fuentes', short: 'Ficha', nav: 'Ficha del inmueble' },
+    assets: { title: 'Biblioteca de objetos', badge: 'Taller 3D', short: 'Objetos', nav: 'Objetos' },
   },
   settings: {
     title: 'Ajustes',

@@ -1,4 +1,5 @@
 const en = {
+  showPassword: 'Show password', hidePassword: 'Hide password', searchProjects: 'Search names and notes', noMatches: 'No projects match your search.', clearSearch: 'Clear search',
   buildingContext: 'Building and sunlight',
   recoverTitle: 'Choose a new password', recoverIntro: 'Use the personal recovery link provided by your administrator.', resetPassword: 'Save new password', recoveryFailed: 'This recovery link is invalid or has expired. Ask your administrator for a new one.', recoveryDone: 'Password updated. Sign in with your new password.', recoveryHelp: 'Forgot your password? Contact the person who invited you for a recovery link.',
   workspace: 'Your workspace', projects: 'My projects', assets: 'My assets', users: 'People & invitations', demo: 'Public demo', signOut: 'Sign out', signIn: 'Sign in', loading: 'Loading your workspace…', retry: 'Try again', unavailable: 'We could not reach the server. Your work has not been changed.', expired: 'Your session has ended. Sign in again to continue.',
@@ -10,6 +11,7 @@ const en = {
 } as const
 export type PrivateCopy = { [K in keyof typeof en]: string }
 const es: PrivateCopy = {
+  showPassword: 'Mostrar contraseña', hidePassword: 'Ocultar contraseña', searchProjects: 'Buscar por nombre o notas', noMatches: 'No hay proyectos que coincidan con tu búsqueda.', clearSearch: 'Limpiar búsqueda',
   buildingContext: 'Edificio y luz solar',
   recoverTitle: 'Elegí una nueva contraseña', recoverIntro: 'Usá el enlace personal de recuperación que te dio tu administrador.', resetPassword: 'Guardar nueva contraseña', recoveryFailed: 'El enlace de recuperación no es válido o venció. Pedile uno nuevo a tu administrador.', recoveryDone: 'Contraseña actualizada. Iniciá sesión con tu nueva contraseña.', recoveryHelp: '¿Olvidaste tu contraseña? Pedile un enlace de recuperación a quien te invitó.',
   workspace: 'Tu espacio', projects: 'Mis proyectos', assets: 'Mis assets', users: 'Personas e invitaciones', demo: 'Demo pública', signOut: 'Cerrar sesión', signIn: 'Iniciar sesión', loading: 'Cargando tu espacio…', retry: 'Reintentar', unavailable: 'No pudimos conectar con el servidor. Tu trabajo no se modificó.', expired: 'Tu sesión terminó. Iniciá sesión de nuevo para continuar.',
@@ -20,6 +22,7 @@ const es: PrivateCopy = {
   publicAssetsTitle: 'Tu propio taller de assets.', publicAssetsIntro: 'Creá y guardá assets en tu espacio personal. Iniciá sesión con tu invitación para usar el taller.', exploreDemo: 'Explorar la demo pública', privateLabel: 'Espacio privado', projectCount: 'proyectos', noUsers: 'No hay personas para mostrar.', serverUnavailable: 'El servicio de cuentas no está disponible. Volvé a intentar más tarde.', discard: 'Tenés cambios sin guardar. ¿Salir sin guardarlos?',
 }
 const fr: PrivateCopy = {
+  showPassword: 'Afficher le mot de passe', hidePassword: 'Masquer le mot de passe', searchProjects: 'Rechercher par nom ou notes', noMatches: 'Aucun projet ne correspond à votre recherche.', clearSearch: 'Effacer la recherche',
   buildingContext: 'Bâtiment et ensoleillement',
   recoverTitle: 'Choisissez un nouveau mot de passe', recoverIntro: 'Utilisez le lien personnel de récupération fourni par votre administrateur.', resetPassword: 'Enregistrer le mot de passe', recoveryFailed: 'Ce lien est invalide ou a expiré. Demandez un nouveau lien à votre administrateur.', recoveryDone: 'Mot de passe modifié. Connectez-vous avec votre nouveau mot de passe.', recoveryHelp: 'Mot de passe oublié ? Demandez un lien de récupération à la personne qui vous a invité.',
   workspace: 'Votre espace', projects: 'Mes projets', assets: 'Mes assets', users: 'Personnes et invitations', demo: 'Démo publique', signOut: 'Se déconnecter', signIn: 'Se connecter', loading: 'Chargement de votre espace…', retry: 'Réessayer', unavailable: 'Impossible de joindre le serveur. Votre travail n’a pas été modifié.', expired: 'Votre session a expiré. Reconnectez-vous pour continuer.',

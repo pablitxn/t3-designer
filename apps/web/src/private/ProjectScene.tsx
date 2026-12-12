@@ -1,3 +1,4 @@
+import { button, input } from './ui'
 import { useUnits } from '../lib/useUnits'
 import { Component, Suspense, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react'
 import { Canvas, useThree } from '@react-three/fiber'
@@ -22,8 +23,6 @@ import { contextBuildingVolumes, projectContextCutaways, type ContextCutaway } f
 
 type ProjectSceneProps = { snapshot: ProjectSnapshot; onChange: (snapshot: ProjectSnapshot) => void; readOnly: boolean; foundationModels?: FoundationModels | null }
 type SceneAsset = ProjectSnapshot['assets'][number]
-const button = 'tw:cursor-pointer tw:rounded-lg tw:border tw:border-solid tw:border-[var(--settings-border)] tw:bg-[var(--settings-bg)] tw:px-3 tw:py-2 tw:text-sm tw:text-[var(--settings-text)] tw:transition-colors tw:hover:bg-[var(--settings-accent-soft)] tw:disabled:cursor-not-allowed tw:disabled:opacity-50'
-const input = 'tw:box-border tw:w-full tw:rounded-lg tw:border tw:border-solid tw:border-[var(--settings-border)] tw:bg-[var(--settings-bg)] tw:px-3 tw:py-2 tw:text-sm tw:text-[var(--settings-text)] tw:disabled:opacity-60'
 
 function Surface({ polygon, elevation, color }: { polygon: Point2D[]; elevation: number; color: string }) {
   const shape = useMemo(() => projectContextShape(polygon), [polygon])
@@ -183,14 +182,14 @@ export function ProjectScene({ snapshot, onChange, readOnly, foundationModels }:
         <div className="tw:flex tw:flex-wrap tw:gap-x-5 tw:gap-y-2 tw:px-4 tw:py-3 tw:text-sm">
           {([{ text: copy.lowWalls, value: lowWalls, change: setLowWalls }, { text: copy.context, value: context, change: setContext }, { text: copy.labels, value: labels, change: setLabels }]).map(option => <label key={option.text} className="tw:flex tw:cursor-pointer tw:items-center tw:gap-2"><input type="checkbox" checked={option.value} onChange={event => option.change(event.target.checked)} />{option.text}</label>)}
         </div>
-        <div className="tw:relative tw:h-[480px] tw:min-h-80 tw:bg-[#e8ecdf]">
-          <WebGLGuard fallback={<p className="tw:m-0 tw:p-8 tw:text-center tw:text-[#354139]">{copy.fallback}</p>}>
+        <div className="tw:relative tw:h-[480px] tw:min-h-80 tw:bg-[var(--settings-surface)]">
+          <WebGLGuard fallback={<p className="tw:m-0 tw:p-8 tw:text-center tw:text-[color:var(--settings-muted)]">{copy.fallback}</p>}>
             <Canvas shadows={{ type: PCFShadowMap }} frameloop="demand" dpr={[1, 1.5]} camera={{ fov: 42, near: .1, far: 1000 }} onPointerMissed={() => setSelectedId(null)} aria-label={copy.title}>
-              <color attach="background" args={['#e8ecdf']} />
+              <color attach="background" args={['#edf2fa']} />
               <SceneCamera snapshot={snapshot} top={top} context={context} reset={reset} cutaway={lowWalls} />
               <DesignLighting scene={snapshot} />
               <DesignEnvelope scene={snapshot} cutaway={lowWalls} />
-              {!context && <gridHelper args={[Math.max(bounds.width, bounds.depth) * 3, 30, '#c1cbb6', '#d5dccb']} position={[bounds.center[0], -.15, bounds.center[1]]} />}
+              {!context && <gridHelper args={[Math.max(bounds.width, bounds.depth) * 3, 30, '#b3c0d6', '#d5dfea']} position={[bounds.center[0], -.15, bounds.center[1]]} />}
               {context && <ProjectContext snapshot={snapshot} />}
               {regional ? <ApartmentSurfaces apartment={snapshot.apartment} floor={snapshot.geometry.floor} ceiling={snapshot.geometry.ceiling} customization={snapshot.customization} /> : <Volume polygon={snapshot.geometry.floor.polygon} base={snapshot.geometry.floor.elevation - snapshot.geometry.floor.thickness} height={snapshot.geometry.floor.thickness} color="#c5c8b9" />}
               {dwelling?.target === 'dwelling' && dwelling.connections.filter(connection => connection.fromLevelId === foundationModels?.activeLevelId || connection.toLevelId === foundationModels?.activeLevelId).map((connection, index) => connection.geometry && <Staircase key={connection.id ?? index} geometry={connection.geometry} yOffset={-elevation} />)}
@@ -200,7 +199,7 @@ export function ProjectScene({ snapshot, onChange, readOnly, foundationModels }:
                 {!regional && <Floor polygon={room.polygon} elevation={snapshot.geometry.floor.elevation + .002} color={room.color}
                   tint={finish?.color ?? '#ffffff'}
                   finish={finish?.material === 'concrete' ? undefined : finish?.material ?? roomFinish(room.id)} />}
-                {labels && <Html position={[polygonCentroid(room.polygon)[0], .05, polygonCentroid(room.polygon)[1]]} center style={{ pointerEvents: 'none' }}><span className="tw:block tw:whitespace-nowrap tw:rounded-md tw:bg-[#fffffae8] tw:px-2 tw:py-1 tw:text-xs tw:text-[#354139]">{room.name}</span></Html>}
+                {labels && <Html position={[polygonCentroid(room.polygon)[0], .05, polygonCentroid(room.polygon)[1]]} center style={{ pointerEvents: 'none' }}><span className="tw:block tw:whitespace-nowrap tw:rounded-md tw:bg-[var(--settings-bg)] tw:px-2 tw:py-1 tw:text-xs tw:text-[color:var(--settings-text)] tw:shadow-sm">{room.name}</span></Html>}
                 </group>
               })}
               {snapshot.apartment.balcony && <Surface polygon={snapshot.apartment.balcony.polygon} elevation={.002} color="#c9c7ae" />}
@@ -211,7 +210,7 @@ export function ProjectScene({ snapshot, onChange, readOnly, foundationModels }:
               })}
             </Canvas>
           </WebGLGuard>
-          <p className="tw:pointer-events-none tw:absolute tw:bottom-3 tw:left-4 tw:right-4 tw:m-0 tw:text-center tw:text-xs tw:text-[#4f6243]">{copy.controls}</p>
+          <p className="tw:pointer-events-none tw:absolute tw:bottom-3 tw:left-4 tw:right-4 tw:m-0 tw:text-center tw:rounded-lg tw:bg-[var(--settings-bg)] tw:px-2 tw:py-1 tw:text-xs tw:text-[color:var(--settings-muted)]">{copy.controls}</p>
         </div>
         <p className="tw:m-0 tw:px-4 tw:py-3 tw:text-xs tw:text-[var(--settings-muted)]">{copy.source}: {snapshot.solar.date} · {String(Math.floor(snapshot.solar.selected.minutes / 60)).padStart(2, '0')}:{String(snapshot.solar.selected.minutes % 60).padStart(2, '0')} · {snapshot.solar.timeZone}. {copy.notice}</p>
       </div>

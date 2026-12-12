@@ -1,5 +1,7 @@
 import { ApartmentScene } from './ApartmentScene'
-import { SolarControls, SolarMomentTag } from './SolarControls'
+import { StudioIcon } from './StudioIcon'
+import { SolarTimeline } from './SolarTimeline'
+import { SolarControls } from './SolarControls'
 import { t3Apartment } from '../data/t3'
 import { APARTMENT_PLACEMENT } from '../data/apartment-placement'
 import { demoAssets } from '../data/demo-catalog'
@@ -65,14 +67,14 @@ export function ApartmentExplorer({ solar, state, layout }: { solar: SolarStudy;
           {activePanel === 'furniture' && <PublicArrangement layout={layout} onClose={() => setActivePanel(null)} selectedId={arrangement.selectedId} onSelect={arrangement.onSelect} error={arrangement.error} onClearError={arrangement.onClearError} />}
           <div className="viewer-toolbar apartment-viewer-toolbar">
             <div className="view-buttons" role="group" aria-label={t('apartment.cameraView')}>
-              <button aria-pressed={view.mode === '3d'} onClick={() => resetView('3d')}>{t('apartment.perspective')}</button>
-              <button aria-pressed={view.mode === 'top'} onClick={() => resetView('top')}>{t('apartment.plan')}</button>
-              <button className="camera-reset" aria-label={t('apartment.resetView')} title={t('apartment.resetView')} onClick={() => { setFocusRoomId(undefined); resetView(view.mode) }}>↺</button>
+              <button aria-pressed={view.mode === '3d'} onClick={() => resetView('3d')}><StudioIcon name="assets" /><span>{t('apartment.perspective')}</span></button>
+              <button aria-pressed={view.mode === 'top'} onClick={() => resetView('top')}><StudioIcon name="plan" /><span>{t('apartment.plan')}</span></button>
             </div>
+            <button className="viewer-action camera-reset" aria-label={t('apartment.resetView')} title={t('apartment.resetView')} onClick={() => { setFocusRoomId(undefined); resetView(view.mode) }}><ViewerIcon kind="reset" /></button>
             <div className="apartment-viewer-actions">
-              <button className="viewer-action" aria-label={demo.launch} title={demo.launch} aria-expanded={activePanel === 'furniture'} aria-controls="apartment-controls" onClick={() => togglePanel('furniture')}><ViewerIcon kind="furniture" /></button>
+              <button className="viewer-action" aria-label={demo.launch} title={demo.launch} aria-expanded={activePanel === 'furniture'} aria-controls="apartment-controls" onClick={() => togglePanel('furniture')}><ViewerIcon kind="furniture" /><span>{demo.launch}</span></button>
               <button className="viewer-action" aria-label={studio.solar} title={studio.solar} aria-expanded={activePanel === 'sun'} aria-controls="apartment-controls" onClick={() => togglePanel('sun')}><ViewerIcon kind="sun" /></button>
-              <button className="viewer-action" aria-label={studio.layers} title={studio.layers} aria-expanded={activePanel === 'settings'} aria-controls="apartment-controls" onClick={() => togglePanel('settings')}><ViewerIcon kind="settings" /></button>
+              <button className="viewer-action" aria-label={studio.layers} title={studio.layers} aria-expanded={activePanel === 'settings'} aria-controls="apartment-controls" onClick={() => togglePanel('settings')}><StudioIcon name="layers" /><span>{studio.layers}</span></button>
               <button ref={trigger} className="viewer-action" aria-label={expanded ? studio.collapse : studio.expand} title={expanded ? studio.collapse : studio.expand} aria-pressed={expanded} onClick={() => { setActivePanel(null); setExpanded(previous => !previous) }}><ViewerIcon kind={expanded ? 'collapse' : 'expand'} /></button>
             </div>
           </div>
@@ -82,7 +84,7 @@ export function ApartmentExplorer({ solar, state, layout }: { solar: SolarStudy;
             <button type="button" aria-label={demo.rotateRight} title={demo.rotateRight} onClick={() => arrangement.onRotate('right')}><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 10a9 9 0 1 0-2 8M21 4v6h-6" /></svg></button>
           </div>}
           {canRotate && arrangement.error && activePanel !== 'furniture' && <p className="arrangement-selection-error" role="alert">{demo.error}</p>}
-          <SolarMomentTag solar={solar} className="apartment-moment-tag" />
+          {!activePanel && !canRotate && <SolarTimeline solar={solar} />}
           {(activePanel === 'sun' || activePanel === 'settings') && <ViewerPanel id="apartment-controls" title={activePanel === 'sun' ? studio.solar : common('settings.title')} onClose={() => setActivePanel(null)} className="apartment-inspector">
           {activePanel === 'settings' && <>
             <fieldset className="apartment-viewer-layers">
@@ -126,7 +128,7 @@ export function ApartmentExplorer({ solar, state, layout }: { solar: SolarStudy;
         </div>
       </section>
       <footer className="app-footer">
-        <span className="footer-label">{t('apartment.footerTitle')}</span>
+        <span className="studio-hint"><StudioIcon name="mouse" size={18} />{t('apartment.navigationHelp')}</span>
         <p>{t('apartment.footerDescription')}</p>
         <span className="wall-height">{t('apartment.wallHeight', { height: formatLength(t3Apartment.walls[0]?.height ?? 0) })} <span>{t('apartment.estimated')}</span></span>
       </footer>

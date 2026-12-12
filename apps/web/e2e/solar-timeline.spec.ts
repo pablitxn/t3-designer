@@ -1,0 +1,51 @@
+import { expect, test } from '@playwright/test'
+
+test.use({ locale: 'en-GB' })
+
+test('the timeline follows the local day and shares its time with the apartment', async ({ page }) => {
+  await page.goto('/#building')
+  const timeline = page.locator('.studio-timeline')
+  const date = timeline.locator('input[type=date]')
+  const scrubber = timeline.getByRole('slider')
+  const sunrise = timeline.getByRole('button', { name: /Sunrise/ })
+  await date.fill('2026-12-21')
+  const winter = await sunrise.getAttribute('aria-label')
+  await date.fill('2026-06-21')
+  await expect(sunrise).not.toHaveAttribute('aria-label', winter!)
+  await scrubber.press('Home')
+  await expect(page.locator('.building-viewport')).toHaveClass(/is-night/)
+  await sunrise.click()
+  const clock = (await sunrise.getAttribute('aria-label'))!.split(' · ')[1]
+  await expect(timeline.locator('time')).toContainText(clock)
+  const minute = Number(await scrubber.inputValue())
+  await scrubber.press('ArrowRight')
+  await expect(scrubber).toHaveValue(String(minute + 1))
+  const play = timeline.locator('.timeline-play')
+  await play.click()
+  await expect(scrubber).not.toHaveValue(String(minute + 1))
+  await scrubber.press('End')
+  await expect(play).toHaveAttribute('aria-pressed', 'false')
+  await page.getByRole('button', { name: 'Apartment', exact: true }).click()
+  await expect(page.locator('.apartment-viewport')).toHaveClass(/is-night/)
+  await expect(date).toHaveValue('2026-06-21')
+  await expect(scrubber).toHaveValue('1439')
+})
+
+test('compact scene tools remain usable when resizing with the layers collapsed', async ({ page }) => {
+  await page.goto('/#building')
+  const neighbors = page.getByRole('checkbox', { name: 'Nearby buildings', exact: true })
+  const toggle = page.locator('.layer-toggle')
+  await toggle.click()
+  await expect(neighbors).toBeHidden()
+  await page.setViewportSize({ width: 320, height: 568 })
+  await neighbors.uncheck()
+  await expect(neighbors).not.toBeChecked()
+  await page.locator('.studio-timeline').getByRole('button', { name: /Sunset/ }).click()
+  for (const button of await page.locator('.workspace-switcher button, .viewer-toolbar button').all()) {
+    await expect(button).toBeInViewport({ ratio: 1 })
+  }
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await toggle.click()
+  await expect(neighbors).not.toBeChecked()
+})

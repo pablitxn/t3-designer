@@ -21,7 +21,7 @@ export function DossierIcon({ name, size = 18 }: { name: 'book' | 'home' | 'buil
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>
 }
 
-/** Real local IGN/cadastral geometry. North is up; this is not an aerial photo. */
+/** The demo plot and surrounding geometry use the same local coordinates as the viewer. */
 export function DossierSitePlan() {
   const { t } = useTranslation('dossier')
   const id = useId()
@@ -31,14 +31,14 @@ export function DossierSitePlan() {
   const width = Math.max(...points.map(point => point[0])) - xMin + 22
   const height = Math.max(...points.map(point => point[1])) - zMin + 12
   return <svg viewBox={`${xMin} ${zMin} ${width} ${height}`} role="img" aria-label={t('ui.sitePlanAlt')}>
-    <defs><pattern id={id} width="5" height="5" patternUnits="userSpaceOnUse"><circle cx="0.3" cy="0.3" r="0.17" fill="#b8c1b1" /></pattern></defs>
-    <rect x={xMin} y={zMin} width={width} height={height} fill={`url(#${id})`} />
-    {SITE_BUILDINGS.filter(building => !building.isTarget).map(building => <polygon key={building.id} points={building.footprint.map(point => point.join(',')).join(' ')} fill="#dee3d6" stroke="#ccd3c6" strokeWidth="0.3" />)}
-    <polygon points={points.map(point => point.join(',')).join(' ')} fill="#dce5b3" fillOpacity="0.5" stroke="#8b9c58" strokeWidth="0.4" strokeDasharray="1.2 0.9" />
-    {SITE_BUILDINGS.filter(building => building.isTarget).map(building => <polygon key={building.id} points={building.footprint.map(point => point.join(',')).join(' ')} fill="#69795e" stroke="#455841" strokeWidth="0.5" />)}
-    <circle cx="0" cy="0" r="1.5" fill="#fffef9" stroke="#526647" strokeWidth="0.6" />
-    <path d={`M${xMin + width - 7} ${zMin + 15}v-7m-2.2 3 2.2-3 2.2 3`} stroke="#526348" strokeWidth="0.6" fill="none" />
-    <text x={xMin + width - 7} y={zMin + 6} fontSize="2.5" textAnchor="middle" fill="#526348">N</text>
+    <defs><pattern id={id} width="5" height="5" patternUnits="userSpaceOnUse"><circle cx="0.3" cy="0.3" r="0.19" fill="#aab7cf" /></pattern></defs>
+    <rect x={xMin - width} y={zMin - height} width={3 * width} height={3 * height} fill={`url(#${id})`} />
+    {SITE_BUILDINGS.filter(building => !building.isTarget).map(building => <polygon key={building.id} points={building.footprint.map(point => point.join(',')).join(' ')} fill="#d8dfeb" stroke="#c3ccdd" strokeWidth="0.3" />)}
+    <polygon points={points.map(point => point.join(',')).join(' ')} fill="#bfd2ff" fillOpacity="0.55" stroke="#4774ed" strokeWidth="0.45" strokeDasharray="1.2 0.9" />
+    {SITE_BUILDINGS.filter(building => building.isTarget).map(building => <polygon key={building.id} points={building.footprint.map(point => point.join(',')).join(' ')} fill="#2860ff" stroke="#0f43cf" strokeWidth="0.5" />)}
+    <circle cx="0" cy="0" r="1.5" fill="#ffffff" stroke="#0f43cf" strokeWidth="0.6" />
+    <path d={`M${xMin + width - 7} ${zMin + 15}v-7m-2.2 3 2.2-3 2.2 3`} stroke="#344461" strokeWidth="0.6" fill="none" />
+    <text x={xMin + width - 7} y={zMin + 6} fontSize="3.3" textAnchor="middle" fill="#344461">N</text>
   </svg>
 }
 
@@ -49,9 +49,8 @@ export function DossierApartmentPlan() {
   const minZ = Math.min(...allPoints.map(point => point[1]))
   const width = Math.max(...allPoints.map(point => point[0])) - minX
   const height = Math.max(...allPoints.map(point => point[1])) - minZ
-  const colors = ['#e5e7d9', '#e8ddd0', '#d8dfd3', '#e8e2d5', '#deded0', '#e2d5c5', '#d5ddd4', '#dce1cd']
   return <svg viewBox={`${minX - 0.4} ${minZ - 0.4} ${width + 0.8} ${height + 0.8}`} role="img" aria-label={t('ui.apartmentPlanAlt')}>
-    {t3Apartment.rooms.map((room, index) => <polygon key={room.id} points={room.polygon.map(point => point.join(',')).join(' ')} fill={colors[index % colors.length]} stroke="#fafaf3" strokeWidth="0.05" />)}
-    {t3Apartment.walls.map(wall => <line key={wall.id} x1={wall.from[0]} y1={wall.from[1]} x2={wall.to[0]} y2={wall.to[1]} stroke="#62715c" strokeWidth={wall.kind === 'exterior' ? 0.09 : 0.055} />)}
+    {t3Apartment.rooms.map(room => <polygon key={room.id} points={room.polygon.map(point => point.join(',')).join(' ')} fill={room.color} stroke="#fff" strokeWidth="0.05" />)}
+    {t3Apartment.walls.map(wall => <line key={wall.id} x1={wall.from[0]} y1={wall.from[1]} x2={wall.to[0]} y2={wall.to[1]} stroke="#485671" strokeWidth={wall.kind === 'exterior' ? 0.09 : 0.055} />)}
   </svg>
 }

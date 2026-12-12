@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { Line } from '@react-three/drei'
-import { BufferGeometry, DoubleSide, ExtrudeGeometry, Float32BufferAttribute, InstancedMesh, Object3D, Path, Shape, ShapeGeometry } from 'three'
+import { BufferGeometry, DataTexture, DoubleSide, ExtrudeGeometry, Float32BufferAttribute, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, Object3D, Path, RepeatWrapping, Shape, ShapeGeometry } from 'three'
 import { SITE_BUILDINGS, SITE_PARCEL, SITE_ROADS, type BuildingFootprint, type SitePoint } from '../data/building-site'
 import { APARTMENT_PLACEMENT, siteToApartment, splitTargetBuildingFootprint } from '../data/apartment-placement'
 import { ShadowOnly } from './ShadowOnly'
@@ -71,8 +71,42 @@ function roofGeometry(building: BuildingFootprint, roofDatum = building) {
   })
   const geometry = new BufferGeometry()
   geometry.setAttribute('position', new Float32BufferAttribute(positions, 3))
+  if (building.isTarget) {
+    // Use the common ridge frame so the texture continues across cutaway seams.
+    const uv: number[] = []
+    for (let i = 0; i < positions.length; i += 3) {
+      const x = positions[i], z = positions[i + 2]
+      uv.push((x * axis[0] + z * axis[1]) / 2.8, (across([x, z]) - middle) / 2.2)
+    }
+    geometry.setAttribute('uv', new Float32BufferAttribute(uv, 2))
+  }
   geometry.computeVertexNormals()
   return geometry
+}
+
+// Illustrative surface finish only. The physical shadow mesh stays unchanged.
+function SlateFinish() {
+  const map = useMemo(() => {
+    const size = 128
+    const pixels = new Uint8Array(size * size * 4)
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      const row = Math.floor(y / 16)
+      const offset = x + (row % 2) * 8
+      const seam = offset % 16 < 2 || y % 16 < 2
+      const shade = seam ? 110 : 207 + (row * 17 + Math.floor(offset / 16) * 31) % 46
+      pixels.set([shade, shade, shade, 255], (y * size + x) * 4)
+    }
+    const texture = new DataTexture(pixels, size, size)
+    texture.wrapS = texture.wrapT = RepeatWrapping
+    texture.generateMipmaps = true
+    texture.minFilter = LinearMipmapLinearFilter
+    texture.magFilter = LinearFilter
+    texture.anisotropy = 4
+    texture.needsUpdate = true
+    return texture
+  }, [])
+  useEffect(() => () => map.dispose(), [map])
+  return <meshStandardMaterial map={map} color="#626d85" roughness={.78} side={DoubleSide} />
 }
 
 function Volume({ building, base = 0, height = building.height, roof = true, roofDatum = building, castShadow = true }: {
@@ -89,10 +123,10 @@ function Volume({ building, base = 0, height = building.height, roof = true, roo
   // but no terrain surface. It avoids inventing retaining walls or buried annexes.
   return <group>
     <mesh geometry={geometry} position={[0, base, 0]} castShadow={castShadow} receiveShadow>
-      <meshStandardMaterial color={building.isTarget ? '#e4dcc0' : building.height > 12 ? '#c6cec6' : '#d0d3c8'} roughness={0.92} />
+      <meshStandardMaterial color={building.isTarget ? '#fbe4cb' : building.height > 12 ? '#f2f4ff' : '#f8f8ff'} roughness={0.92} />
     </mesh>
     {roofMesh && <mesh geometry={roofMesh} castShadow={castShadow} receiveShadow>
-      <meshStandardMaterial color={building.isTarget ? '#94a3a0' : '#88938d'} roughness={0.8} side={DoubleSide} />
+      {building.isTarget && !castShadow ? <SlateFinish /> : <meshStandardMaterial color="#c7d0e0" roughness={0.8} side={DoubleSide} />}
     </mesh>}
   </group>
 }
@@ -132,6 +166,9 @@ function Facades({ cutaway = 'none', castShadow = true }: { cutaway?: BuildingCu
       const add = (collection: Box[], t: number, y: number, width: number, height: number, depth: number, offset = 0.06) => collection.push({ position: [a[0] + dx * t + nx * offset, y, a[1] + dz * t + nz * offset], scale: [width, height, depth], angle })
       add(trim, length / 2, 15.28, length + .12, .18, .27, .1)
       add(trim, length / 2, .45, length, .8, .08, .015)
+      if (!castShadow) for (let floor = 1; floor < 5; floor++) {
+        add(trim, length / 2, .54 + floor * 2.91, length, .085, .16)
+      }
       // Long elevations have five levels; the short gable is blind as in photos.
       if (length < 4 || (edge === 1)) return
       const columns = Math.max(1, Math.floor(length / (length > 20 ? 2.65 : 2.8)))
@@ -151,6 +188,9 @@ function Facades({ cutaway = 'none', castShadow = true }: { cutaway?: BuildingCu
           add(trim, t, y - height / 2, width + .3, .09, .28, .15)
           if (!staircase) {
             add(rails, t, y - .36, width + .28, .045, .055, .37)
+            if (!castShadow) for (let bar = -2; bar <= 2; bar++) {
+              add(rails, t + bar * width / 6, y - .57, .025, .42, .035, .37)
+            }
             add(rails, t - width / 2, y - .57, .035, .42, .045, .37)
             add(rails, t + width / 2, y - .57, .035, .42, .045, .37)
           }
@@ -174,13 +214,13 @@ function Facades({ cutaway = 'none', castShadow = true }: { cutaway?: BuildingCu
       return top <= 0 || bottom >= APARTMENT_PLACEMENT.wallHeight
     }
     return { glass: glass.filter(keep), frames: frames.filter(keep), rails: rails.filter(keep), shutters: shutters.filter(keep), trim: trim.filter(keep) }
-  }, [cutaway])
+  }, [cutaway, castShadow])
   return <>
-    <Boxes boxes={details.glass} color="#547071" roughness={.32} castShadow={false} />
-    <Boxes boxes={details.frames} color="#e8e6d6" castShadow={castShadow} />
-    <Boxes boxes={details.rails} color="#806d54" castShadow={castShadow} />
-    <Boxes boxes={details.shutters} color="#c8cbbf" castShadow={castShadow} />
-    <Boxes boxes={details.trim} color="#c1b594" castShadow={castShadow} />
+    <Boxes boxes={details.glass} color="#33476a" roughness={.32} castShadow={false} />
+    <Boxes boxes={details.frames} color="#fff9ef" castShadow={castShadow} />
+    <Boxes boxes={details.rails} color="#323d59" castShadow={castShadow} />
+    <Boxes boxes={details.shutters} color="#c9cfd9" castShadow={castShadow} />
+    <Boxes boxes={details.trim} color="#ddc8b6" castShadow={castShadow} />
   </>
 }
 
@@ -193,11 +233,11 @@ export function SiteGround() {
   useEffect(() => () => parcel.dispose(), [parcel])
   return <>
     <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -.04, 0]} receiveShadow>
-      <planeGeometry args={[1000, 1000]} /><meshStandardMaterial color="#dce1d5" roughness={1} />
+      <planeGeometry args={[1000, 1000]} /><meshStandardMaterial color="#e6eafa" roughness={1} />
     </mesh>
-    <mesh geometry={parcel} rotation={[-Math.PI / 2, 0, 0]} position={[0, .022, 0]} receiveShadow><meshStandardMaterial color="#c6d0b6" roughness={1} /></mesh>
-    <Boxes boxes={roads} color="#c4c7bf" castShadow={false} />
-    <Line points={[...SITE_PARCEL.footprint, SITE_PARCEL.footprint[0]].map(([x, z]) => [x, .09, z])} color="#a29b72" lineWidth={1} dashed dashSize={.6} gapSize={.4} />
+    <mesh geometry={parcel} rotation={[-Math.PI / 2, 0, 0]} position={[0, .022, 0]} receiveShadow><meshStandardMaterial color="#e4e6ed" roughness={1} /></mesh>
+    <Boxes boxes={roads} color="#c2cadc" castShadow={false} />
+    <Line points={[...SITE_PARCEL.footprint, SITE_PARCEL.footprint[0]].map(([x, z]) => [x, .09, z])} color="#929cb0" lineWidth={1} dashed dashSize={.6} gapSize={.4} />
   </>
 }
 

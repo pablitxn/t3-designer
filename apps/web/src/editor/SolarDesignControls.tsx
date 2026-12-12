@@ -1,3 +1,4 @@
+import { input } from '../private/ui'
 import { useState, type FormEvent } from 'react'
 import type { ProjectSnapshot } from '@t3-designer/scene-schema'
 import { useLocale } from '../i18n/useLocale'
@@ -8,7 +9,6 @@ const copy = {
   en: { title: 'Daylight · date and time', date: 'Study date', time: 'Building time', apply: 'Apply date and time', hint: 'The same date and time are used to compare all layouts.', error: 'Check the date and time. At a daylight-saving transition, choose a valid time and its first or second occurrence.', occurrence: 'Repeated clock-change time', reject: 'Require a choice if repeated', earlier: 'First occurrence', later: 'Second occurrence', walls: 'Show full walls' },
   fr: { title: 'Lumière naturelle · date et heure', date: 'Date de l’étude', time: 'Heure du bâtiment', apply: 'Appliquer la date et l’heure', hint: 'La même date et la même heure servent à comparer tous les agencements.', error: 'Vérifiez la date et l’heure. Lors du changement d’heure, choisissez une heure valide et sa première ou seconde occurrence.', occurrence: 'Heure répétée lors du changement d’heure', reject: 'Demander un choix si répétée', earlier: 'Première occurrence', later: 'Seconde occurrence', walls: 'Afficher les murs entiers' },
 }
-const input = 'tw:box-border tw:w-full tw:min-w-0 tw:rounded-lg tw:border tw:border-solid tw:border-[var(--settings-border)] tw:bg-[var(--settings-bg)] tw:px-3 tw:py-2 tw:text-xs tw:text-[color:var(--settings-text)] tw:disabled:opacity-50'
 
 export function FullWallsControl({ checked, onChange }: { checked: boolean; onChange: (value: boolean) => void }) {
   const { locale } = useLocale()

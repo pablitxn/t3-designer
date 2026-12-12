@@ -21,20 +21,15 @@ function SolarChart({ path, minutes, altitude, label }: { path: SolarPathPoint[]
   const currentY = 64 - Math.max(0, altitude) / 90 * 58
   return <div className="solar-chart">
     <svg viewBox="0 0 256 76" role="img" aria-label={label}>
-      <path d="M0 64H256" stroke="#dfe4d8" strokeWidth="1" />
-      <path d="M64 12V67M128 12V67M192 12V67" stroke="#e7ebdf" strokeWidth="1" strokeDasharray="2 4" />
-      <polygon points={`0,64 ${points.join(' ')} 256,64`} fill="#f1e4c9" fillOpacity="0.65" />
-      <polyline points={points.join(' ')} fill="none" stroke="#ad8748" strokeWidth="1.6" />
-      <path d={`M${currentX} ${currentY}V68`} stroke="#81906f" strokeWidth="1" strokeDasharray="2 3" />
-      <circle cx={currentX} cy={currentY} r="4" fill={altitude > 0 ? '#c19850' : '#81906f'} stroke="#fffefa" strokeWidth="2" />
+      <path d="M0 64H256" stroke="var(--settings-border)" strokeWidth="1" />
+      <path d="M64 12V67M128 12V67M192 12V67" stroke="var(--settings-border)" strokeWidth="1" strokeDasharray="2 4" />
+      <polygon points={`0,64 ${points.join(' ')} 256,64`} fill="#ffce65" fillOpacity="0.65" />
+      <polyline points={points.join(' ')} fill="none" stroke="#e9a225" strokeWidth="1.6" />
+      <path d={`M${currentX} ${currentY}V68`} stroke="var(--settings-accent)" strokeWidth="1" strokeDasharray="2 3" />
+      <circle cx={currentX} cy={currentY} r="4" fill={altitude > 0 ? '#cf7500' : 'var(--settings-accent)'} stroke="#fffefa" strokeWidth="2" />
     </svg>
     <div aria-hidden="true"><span>00 h</span><span>06 h</span><span>12 h</span><span>18 h</span><span>24 h</span></div>
   </div>
-}
-
-export function SolarMomentTag({ solar, className = '' }: { solar: SolarStudy; className?: string }) {
-  const { formatDate } = useLocale()
-  return <div className={`building-moment-tag ${className}`}><SunGlyph night={!solar.sun.isDaylight} /><span>{formatDate(solar.instant, { day: 'numeric', month: 'long' })}<b>{solar.time} <small>{solar.zone}</small></b></span></div>
 }
 
 export function SolarControls({ solar }: { solar: SolarStudy }) {

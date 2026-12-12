@@ -13,6 +13,7 @@ import { advanceCameraTransition, type CameraTransition } from '../lib/camera-tr
 import { useTranslation } from 'react-i18next'
 import { useUnits } from '../lib/useUnits'
 import { roomLabel } from '../i18n/workspace-labels'
+import { ApartmentFallback } from './ApartmentFallback'
 import { WebGLGuard } from './WebGLGuard'
 import { ObjectInteractions } from '../editor/ObjectInteractions'
 import { currentFixtures } from '../data/current-state'
@@ -20,7 +21,7 @@ import { demoAssets } from '../data/demo-catalog'
 
 type ViewRequest = { mode: '3d' | 'top'; revision: number }
 
-type ApartmentSceneProps = {
+export type ApartmentSceneProps = {
   apartment: ApartmentData
   cutaway: boolean
   showLabels: boolean
@@ -80,7 +81,14 @@ function SceneCamera({ apartment, view, focusRoomId, showContext, controlsRef, t
     const bounds = focusRoom ? polygonBounds(focusRoom.polygon) : apartmentBounds(apartment)
     const [x, z] = focusRoom ? polygonCentroid(focusRoom.polygon) : bounds.center
     const aspect = Math.max(width, 1) / Math.max(height, 1)
-    const span = Math.max(bounds.width, bounds.depth, bounds.width / aspect) * (showContext && !focusRoom ? 1.4 : 1)
+    // Keep the plan and the balcony clear of the timeline. Use the same
+    // framing with panels open so toggling controls never moves the camera.
+    const footer = width <= 635 ? 146 : 128
+    const header = width <= 770 ? 60 : 74
+    const available = Math.max(height - header - footer, height * .48)
+    const fit = Math.max(1, height * (view.mode === 'top' ? .88 : .67) / available)
+    const span = Math.max(bounds.width * fit, bounds.depth * fit, bounds.width / aspect) * (showContext && !focusRoom ? 1.4 : 1)
+    if (width > 0 && height > 0) camera.setViewOffset(width, height, 0, (footer - header) / 2, width, height)
     // Flush any remaining drag momentum before applying a deliberate view reset.
     controls.enableDamping = false
     controls.update()
@@ -97,7 +105,8 @@ function SceneCamera({ apartment, view, focusRoomId, showContext, controlsRef, t
     } else {
       position.set(x + span * 0.82, Math.max(3.1, span * 1.38), z + span * 1.13)
     }
-    if (!initialized.current) {
+    if (!initialized.current || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      transition.current = null
       camera.position.copy(position)
       controls.target.copy(target)
       initialized.current = true
@@ -162,7 +171,7 @@ export function ApartmentScene({ apartment, cutaway, showLabels, showFixtures = 
 
   return (
     <div className="scene-surface" tabIndex={editing?.enabled ? 0 : undefined} aria-label={editing?.enabled ? editing.label : undefined}>
-    <WebGLGuard fallback={<div className="canvas-fallback">{t('apartment.canvasFallback')}</div>}>
+    <WebGLGuard fallback={<ApartmentFallback {...{ apartment, cutaway, showLabels, showFixtures, focusRoomId, view, sun, showContext, fixtures, editing }} labels={labels} elements={labelElements} />}>
     <Canvas
       frameloop="demand"
       camera={camera}
@@ -172,7 +181,7 @@ export function ApartmentScene({ apartment, cutaway, showLabels, showFixtures = 
       aria-label={t('apartment.canvasAria')}
       style={{ touchAction: 'none' }}
     >
-      <color attach="background" args={[sun.isDaylight ? '#e8eae4' : '#687684']} />
+      <color attach="background" args={[sun.isDaylight ? '#f2f5fc' : '#354365']} />
       <InteriorSunlight apartment={apartment} sun={sun} />
       <group rotation={[0, -APARTMENT_PLACEMENT.rotationY, 0]}>
         <group position={APARTMENT_PLACEMENT.position.map(value => -value) as [number, number, number]}>
@@ -181,9 +190,9 @@ export function ApartmentScene({ apartment, cutaway, showLabels, showFixtures = 
       </group>
       <mesh position={[x, showContext ? -APARTMENT_PLACEMENT.position[1] - .15 : -.155, z]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow={showContext}>
         <planeGeometry args={[120, 120]} />
-        <meshStandardMaterial color="#e8eae4" roughness={1} />
+        <meshBasicMaterial color={sun.isDaylight ? '#ecf1f9' : '#354365'} toneMapped={false} />
       </mesh>
-      {!showContext && <gridHelper position={[x, -0.15, z]} args={[30, 30, '#dce0d6', '#e1e5db']} />}
+      {!showContext && <gridHelper position={[x, -0.15, z]} args={[30, 30, sun.isDaylight ? '#bcc9dc' : '#415072', sun.isDaylight ? '#d9e1ef' : '#3d4b68']} />}
       <Apartment apartment={apartment} fixtures={fixtures} cutaway={cutaway} showFixtures={showFixtures} solarStudy editing={editing ? { objects, enabled: editing.enabled, selectedId: editing.selectedId } : undefined} />
       <SceneCamera apartment={apartment} view={view} focusRoomId={focusRoomId} showContext={showContext} controlsRef={controlsRef} transition={transition} />
       {editing?.enabled && <ObjectInteractions scene={editableScene} editable onSelect={editing.onSelect} onMove={editing.onMove} onDragStart={() => { transition.current = null }} snap={.1} mode={view.mode} objects={objects} controls={controlsRef} />}
