@@ -6,7 +6,7 @@ import { createServer as createNetServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createServer } from 'vite'
+import { startQaServer } from '../../../apps/web/ci-browser-server.ts'
 import { ProjectSnapshotSchema } from '@t3-designer/scene-schema'
 import { createAccounts } from '../../../apps/api/src/accounts.ts'
 import { openAppDatabase } from '../../../apps/api/src/app-database.ts'
@@ -22,9 +22,8 @@ export async function startSharedEditorScenario() {
   if (!address || typeof address === 'string') throw new Error('No local API port')
   const apiPort = address.port
   available.close(); await once(available, 'close')
-  const vite = await createServer({ mode: 'full', cacheDir: join(directory, 'vite-cache'), configFile: join(root, 'apps/web/vite.config.ts'), root: join(root, 'apps/web'),
+  const vite = await startQaServer({ mode: 'full', cacheDir: join(directory, 'vite-cache'), configFile: join(root, 'apps/web/vite.config.ts'), root: join(root, 'apps/web'),
     server: { host: '127.0.0.1', port: 0, strictPort: true, proxy: { '/api': `http://127.0.0.1:${apiPort}` } } })
-  await vite.listen()
   const origin = vite.resolvedUrls!.local[0].replace(/\/$/, '')
   const secret = randomBytes(48).toString('hex')
   const database = openAppDatabase({ sqlitePath: join(directory, 'accounts/accounts.sqlite') })

@@ -13,8 +13,19 @@ const dataDirectory = process.env.T3_ANONYMOUS_DATA_DIR ?? mkdtempSync(join(tmpd
 const port = Number(process.env.T3_ANONYMOUS_WEB_PORT ?? 4190)
 const apiPort = Number(process.env.T3_ANONYMOUS_API_PORT ?? 8790)
 const baseURL = `http://127.0.0.1:${port}`
+// Compile before launching Chromium to keep the CI container within 2 GiB.
+const prebuilt = process.env.CI === 'true' && process.env.T3_CI_PREBUILT === 'true'
+const server = prebuilt
+  ? `./node_modules/.bin/vite preview --mode full --outDir ${webgl ? 'artifacts/ci-webgl' : 'dist/ci-full'}`
+  : 'pnpm exec vite --mode full'
 const browserName = process.env.T3_ANONYMOUS_BROWSER === 'webkit' ? 'webkit' : 'chromium'
 const executablePath = process.env.T3_ANONYMOUS_EXECUTABLE
+
+// Avoid continuous screen recording during software WebGL. Keep explicit
+// screenshots and retain DOM snapshots and sources for failed cases.
+const trace = prebuilt && webgl
+  ? { mode: 'retain-on-failure' as const, screenshots: false, snapshots: true, sources: true }
+  : 'on' as const
 
 export default defineConfig({
   testDir: '../../tests/e2e/web',
@@ -31,7 +42,7 @@ export default defineConfig({
   reporter: [['list'], ['json', { outputFile: join(directory, 'results.json') }], ['html', { outputFolder: join(directory, 'report'), open: 'never' }]],
   use: {
     baseURL, browserName, locale: 'en-GB', timezoneId: 'Europe/Paris',
-    trace: 'on', screenshot: 'only-on-failure',
+    trace, screenshot: 'only-on-failure',
     launchOptions: {
       ...(executablePath ? { executablePath } : {}),
       ...(browserName === 'chromium' ? { args: webgl
@@ -53,7 +64,7 @@ export default defineConfig({
         T3_AUTH_SECRET: '', OTEL_EXPORTER_OTLP_ENDPOINT: '', OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: '' },
     },
     {
-      command: `pnpm exec vite --mode full --host 127.0.0.1 --port ${port} --strictPort`, url: baseURL, reuseExistingServer: false,
+      command: `${server} --host 127.0.0.1 --port ${port} --strictPort`, url: baseURL, reuseExistingServer: false,
       env: { T3_VITE_CACHE_DIR: join(dataDirectory, 'vite-cache'), T3_API_PROXY_URL: `http://127.0.0.1:${apiPort}` },
     },
   ],

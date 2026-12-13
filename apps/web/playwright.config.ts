@@ -2,6 +2,10 @@ import { defineConfig } from '@playwright/test'
 
 const port = Number(process.env.T3_E2E_PORT ?? 4173)
 const baseURL = `http://127.0.0.1:${port}`
+// Compile before launching Chromium to keep the CI container within 2 GiB.
+const server = process.env.CI === 'true' && process.env.T3_CI_PREBUILT === 'true'
+  ? './node_modules/.bin/vite preview --mode full --outDir dist/ci-full'
+  : 'pnpm dev:full'
 
 export default defineConfig({
   testDir: '../../tests/e2e/web',
@@ -25,7 +29,7 @@ export default defineConfig({
     launchOptions: { args: ['--disable-webgl'], ...(process.env.T3_PLAYWRIGHT_CHANNEL ? { channel: process.env.T3_PLAYWRIGHT_CHANNEL } : {}), ...(process.env.T3_PLAYWRIGHT_EXECUTABLE_PATH ? { executablePath: process.env.T3_PLAYWRIGHT_EXECUTABLE_PATH } : {}) },
   },
   webServer: {
-    command: `pnpm dev:full --host 127.0.0.1 --port ${port} --strictPort`,
+    command: `${server} --host 127.0.0.1 --port ${port} --strictPort`,
     url: baseURL,
     reuseExistingServer: false,
   },

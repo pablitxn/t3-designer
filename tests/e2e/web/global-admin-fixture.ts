@@ -6,7 +6,7 @@ import { createServer as netServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createServer } from 'vite'
+import { startQaServer } from '../../../apps/web/ci-browser-server.ts'
 import { expect, type Page } from '@playwright/test'
 import { openAppDatabase } from '../../../apps/api/src/app-database.ts'
 import { createAccounts, type User } from '../../../apps/api/src/accounts.ts'
@@ -22,9 +22,8 @@ export async function globalAdminFixture(mode: 'disabled' | 'mock' = 'mock') {
   if (!address || typeof address === 'string') throw new Error('No local port')
   const apiPort = address.port
   socket.close(); await once(socket, 'close')
-  const vite = await createServer({ mode: 'full', cacheDir: join(directory, 'vite-cache'), root: join(root, 'apps/web'), configFile: join(root, 'apps/web/vite.config.ts'),
+  const vite = await startQaServer({ mode: 'full', cacheDir: join(directory, 'vite-cache'), root: join(root, 'apps/web'), configFile: join(root, 'apps/web/vite.config.ts'),
     server: { host: '127.0.0.1', port: 0, strictPort: true, proxy: { '/api': `http://127.0.0.1:${apiPort}` } } })
-  await vite.listen()
   const origin = vite.resolvedUrls!.local[0].replace(/\/$/, '')
   const password = randomBytes(24).toString('base64url')
   const secret = randomBytes(48).toString('base64url')

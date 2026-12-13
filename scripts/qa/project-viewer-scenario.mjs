@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { fileURLToPath } from 'node:url'
-import { createServer } from '../../apps/web/node_modules/vite/dist/node/index.js'
+import { startQaServer } from '../../apps/web/ci-browser-server.ts'
 import { openAppDatabase } from '../../apps/api/src/app-database.ts'
 import { createAccounts } from '../../apps/api/src/accounts.ts'
 import { createProjects } from '../../apps/api/src/projects.ts'
@@ -33,9 +33,8 @@ export async function startViewerScenario({ webPort = 0 } = {}) {
   const worker = new AssetWorker({ store, directory, planner: neverGenerate, renderer: neverGenerate })
   let origin
   // Vite's proxy target is assigned before the first browser request.
-  const vite = await createServer({ mode: 'full', cacheDir: join(directory, 'vite-cache'), configFile: join(root, 'apps/web/vite.config.ts'), root: join(root, 'apps/web'),
+  const vite = await startQaServer({ mode: 'full', cacheDir: join(directory, 'vite-cache'), configFile: join(root, 'apps/web/vite.config.ts'), root: join(root, 'apps/web'),
     server: { host: '127.0.0.1', port: webPort, strictPort: true, proxy: {} } })
-  await vite.listen()
   origin = vite.resolvedUrls.local[0].replace(/\/$/, '')
   const accounts = await createAccounts({ database, baseURL: origin, secret: randomBytes(48).toString('hex') })
   const usage = new UsageStore(join(directory, 'usage.sqlite'))
@@ -79,9 +78,8 @@ export async function startViewerScenario({ webPort = 0 } = {}) {
   const apiPort = api.address().port
   // Vite config resolved the default proxy. Recreate it with this isolated API.
   await vite.close()
-  const web = await createServer({ mode: 'full', cacheDir: join(directory, 'vite-cache'), configFile: join(root, 'apps/web/vite.config.ts'), root: join(root, 'apps/web'),
+  const web = await startQaServer({ mode: 'full', cacheDir: join(directory, 'vite-cache'), configFile: join(root, 'apps/web/vite.config.ts'), root: join(root, 'apps/web'),
     server: { host: '127.0.0.1', port: Number(new URL(origin).port), strictPort: true, proxy: { '/api': `http://127.0.0.1:${apiPort}` } } })
-  await web.listen()
   const users = {}
   for (const [key, name] of [['owner', 'Owner QA'], ['viewer', 'Viewer QA'], ['outsider', 'Other account QA']]) {
     const email = `${key}@example.test`

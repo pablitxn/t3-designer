@@ -28,8 +28,11 @@ test('building energy works without WebGL, shares the solar clock and saves only
   await page.getByRole('button', { name: 'Guardar escenario en este navegador', exact: true }).click()
   await expect(page.getByText('Escenario guardado en este navegador.', { exact: true })).toBeVisible()
   await page.reload()
-  await openSolarControls(page)
-  await page.getByRole('button', { name: 'Energía solar', exact: true }).click()
+  // The saved energy mode restores the solar controls in a closed disclosure.
+  await page.getByRole('button', { name: 'Mostrar controles', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Energía solar', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await page.locator('.studio-solar-controls > summary').click()
+  await expect(page.locator('#solar-date')).toBeVisible()
   await page.getByRole('tab', { name: 'Paneles', exact: true }).click()
   await expect(page.getByLabel(/^Cantidad de paneles/)).toHaveValue('4')
   await page.getByLabel(/^Cantidad de paneles/).fill('0'); await page.getByLabel(/^Cantidad de paneles/).press('Tab')

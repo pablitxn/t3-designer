@@ -200,7 +200,11 @@ test('walkthrough settings validate time, name sliders and recover from denied f
   await settings.getByRole('combobox', { name: 'Starting point', exact: true }).selectOption('living')
   await settings.getByLabel('Help flashlight', { exact: true }).check()
   await settings.getByLabel('Design lights', { exact: true }).uncheck()
-  for (const [label, value] of [['Eye height', '1.7'], ['Field of view', '71'], ['Mouse sensitivity', '1.1']]) {
+  // The public walkthrough starts at 60 degrees in landscape and 70 in portrait.
+  const viewport = page.viewportSize()!
+  const initialFov = viewport.width > viewport.height ? 60 : 70
+  await expect(settings.getByRole('slider', { name: /^Field of view/ })).toHaveValue(String(initialFov))
+  for (const [label, value] of [['Eye height', '1.7'], ['Field of view', String(initialFov + 1)], ['Mouse sensitivity', '1.1']]) {
     const slider = settings.getByRole('slider', { name: new RegExp(`^${label}`) })
     await slider.press('ArrowRight'); await expect(slider).toHaveValue(value)
   }
