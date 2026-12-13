@@ -84,7 +84,9 @@ browser:
   extends: .browser
   script:
     - ./node_modules/.bin/vite build --mode full --outDir dist/ci-full
-    - T3_CI_PREBUILT=true run_shards fast 8 --grep-invert @webgl
+    - T3_CI_PREBUILT=true run_shards fast 8 --grep-invert '@webgl|workspace-loading[.]spec[.]ts'
+    # These two tests intercept individual .tsx requests from the dev server.
+    - T3_CI_PREBUILT=false ./node_modules/.bin/playwright test --workers=1 --grep-invert @webgl --output=test-results/i18n/modules workspace-loading.spec.ts
 
 browser:public:
   extends: .browser
