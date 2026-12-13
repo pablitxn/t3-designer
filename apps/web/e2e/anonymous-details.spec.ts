@@ -115,7 +115,11 @@ test('walkthrough sliders have accessible names and accept keyboard changes', as
   await page.goto('/#walkthrough')
   await page.getByRole('button', { name: 'Set up your visit', exact: true }).click()
   const settings = page.locator('#walk-settings')
-  for (const [label, value] of [['Eye height', '1.7'], ['Field of view', '71'], ['Mouse sensitivity', '1.1']]) {
+  // The public walkthrough starts at 60 degrees in landscape and 70 in portrait.
+  const viewport = page.viewportSize()!
+  const initialFov = viewport.width > viewport.height ? 60 : 70
+  await expect(settings.getByRole('slider', { name: /^Field of view/ })).toHaveValue(String(initialFov))
+  for (const [label, value] of [['Eye height', '1.7'], ['Field of view', String(initialFov + 1)], ['Mouse sensitivity', '1.1']]) {
     const slider = settings.getByRole('slider', { name: new RegExp(`^${label}`) })
     await expect(slider).toBeVisible()
     await slider.press('ArrowRight'); await expect(slider).toHaveValue(value)
