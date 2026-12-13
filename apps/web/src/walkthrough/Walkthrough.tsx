@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react'
-import { Canvas, useFrame } from '@react-three/fiber'
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type ComponentProps, type RefObject } from 'react'
+import { Canvas, useFrame, type RootState } from '@react-three/fiber'
 import { useTranslation } from 'react-i18next'
 import { PCFShadowMap, PerspectiveCamera, PointLight } from 'three'
 import { polygonArea } from '@t3-designer/geometry'
@@ -8,10 +8,15 @@ import { useLocale } from '../i18n/useLocale'
 import { useUnits } from '../lib/useUnits'
 import { roomLabel } from '../i18n/workspace-labels'
 import { WebGLGuard } from '../components/WebGLGuard'
+import { PrepareShaders } from '../components/PrepareShaders'
+import { DemoLampButton } from '../components/DemoLampButton'
+import { useDemoLamp } from '../lib/demo-lamp'
 import { ViewerIcon, ViewerPanel } from '../components/ViewerPanel'
 import { getSolarPosition, resolveLocalDateTime } from '../lib/solar'
-import { walkCopy } from './copy'
-import { captureWalkPointer } from './walk-motion'
+import { demoServiceView } from './demo-service-view'
+import { demoLampLabel, walkCopy } from './copy'
+import { aimsAtDemoSwitch, withDemoPendant } from './demo-switches'
+import { captureWalkPointer, type WalkRouteEnd } from './walk-motion'
 import { buildWalkWorld, canSetWalkDoorOpenness, findWalkDoorTarget, findWalkSpawn, initialWalkDoorStates, frameWalkRoom, withWalkDoorStates, type WalkWorld, type WalkFoundationContext } from './navigation'
 import { WalkController, type WalkInput, type WalkPose } from './WalkController'
 import { WalkthroughWorld } from './WalkthroughWorld'
@@ -29,18 +34,41 @@ function CameraSettings({ fov, torch }: { fov: number; torch: boolean }) {
   const light = useRef<PointLight>(null)
   useFrame(({ camera }) => {
     if (camera instanceof PerspectiveCamera && camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix() }
-    light.current?.position.copy(camera.position)
+    if (torch) light.current?.position.copy(camera.position)
   })
   return <pointLight ref={light} visible={torch} intensity={7} distance={8} decay={2} color="#fff3df" />
 }
 
+// The minimap tracks pose at 10 Hz. Those DOM updates must not reconfigure
+// the renderer or reconcile the separate R3F root during a walk.
+type WalkCanvasProps = ComponentProps<typeof WalkthroughWorld> & ComponentProps<typeof WalkController> & {
+  fov: number; torch: boolean; title: string; onCreated: (state: RootState) => void
+}
+const WalkCanvas = memo(function WalkCanvas({
+  fov, torch, title, onCreated, snapshot, sun, artificialLights, doorStates, context, reference, ...controller
+}: WalkCanvasProps) {
+  const destination = controller.route?.at(-1)
+  return <Canvas frameloop="demand" shadows={{ type: PCFShadowMap }} dpr={[1, 1.5]} camera={{ fov, near: .04, far: 600 }} fallback={title} onCreated={onCreated}>
+    {reference && <PrepareShaders />}
+    <WalkthroughWorld snapshot={snapshot} sun={sun} artificialLights={artificialLights} doorStates={doorStates} context={context} reference={reference} />
+    <WalkController {...controller} />
+    {destination && <mesh position={[destination.x, controller.collisionWorld.floorElevation + destination.feetOffset + .022, destination.z]}
+      rotation={[-Math.PI / 2, 0, 0]} userData={{ ignoreFloorPick: true }}>
+      <ringGeometry args={[.114, .14, 48]} /><meshBasicMaterial color="#eefff1" transparent opacity={.95} toneMapped={false} />
+    </mesh>}
+    <CameraSettings fov={fov} torch={torch} />
+  </Canvas>
+})
+
 function HoldButton({ label, children, field, value, input }: { label: string; children: React.ReactNode; field: 'forward' | 'right' | 'turn'; value: number; input: RefObject<WalkInput> }) {
+  const press = () => { input.current[field] = value; input.current.requestFrame?.() }
+  const release = () => { input.current[field] = 0; input.current.requestFrame?.() }
   return <button type="button" aria-label={label} title={label} onPointerDown={event => {
     event.preventDefault()
-    if (captureWalkPointer(event.currentTarget, event.pointerId)) input.current[field] = value
-  }} onPointerUp={() => { input.current[field] = 0 }} onPointerCancel={() => { input.current[field] = 0 }} onLostPointerCapture={() => { input.current[field] = 0 }}
-    onKeyDown={event => { if (event.key === ' ' || event.key === 'Enter') { event.preventDefault(); input.current[field] = value } }}
-    onKeyUp={() => { input.current[field] = 0 }} onBlur={() => { input.current[field] = 0 }}>{children}</button>
+    if (captureWalkPointer(event.currentTarget, event.pointerId)) press()
+  }} onPointerUp={release} onPointerCancel={release} onLostPointerCapture={release}
+    onKeyDown={event => { if (event.key === ' ' || event.key === 'Enter') { event.preventDefault(); press() } }}
+    onKeyUp={release} onBlur={release}>{children}</button>
 }
 
 export type WalkMemory = { projectId: string; levelId?: string; pose: WalkPose }
@@ -68,7 +96,16 @@ export function Walkthrough({ snapshot: source, onClose, initialMoment, referenc
   const roomName = (room: ProjectSnapshot['apartment']['rooms'][number]) => reference ? roomLabel(t, room.id) : room.name
   const root = useRef<HTMLElement>(null), canvas = useRef<HTMLCanvasElement | null>(null)
   const input = useRef<WalkInput>(emptyInput())
-  const initialDoors = useMemo(() => initialWalkDoorStates(snapshot, context), [snapshot, context])
+  function requestAction(action: 'jump' | 'interact') {
+    input.current[action] = true
+    input.current.requestFrame?.()
+  }
+  const initialDoors = useMemo(() => {
+    const doors = initialWalkDoorStates(snapshot, context)
+    // Keep the entry hall clear beside the outward-opening WC leaf.
+    if (reference) doors['main-entry'] = 0
+    return doors
+  }, [snapshot, context, reference])
   const [visitDoors, setVisitDoors] = useState(() => ({ initialDoors, entry: initialDoors, values: initialDoors }))
   const doorStates = useMemo(() => {
     if (visitDoors.initialDoors === initialDoors) return visitDoors.values
@@ -80,7 +117,10 @@ export function Walkthrough({ snapshot: source, onClose, initialMoment, referenc
   // occupy a different spot from the door in the original snapshot.
   const [reset, setReset] = useState(0)
   const entryDoors = visitDoors.initialDoors === initialDoors ? visitDoors.entry : doorStates
-  const initialWorld = useMemo(() => buildWalkWorld(snapshot, entryDoors, context), [snapshot, entryDoors, context])
+  const initialWorld = useMemo(() => {
+    const world = buildWalkWorld(snapshot, entryDoors, context)
+    return reference ? withDemoPendant(world) : world
+  }, [snapshot, entryDoors, context, reference])
   const world = useMemo(() => withWalkDoorStates(initialWorld, doorStates), [initialWorld, doorStates])
   const [roomId, setRoomId] = useState(() => {
     if (!reference || initialPose) return ''
@@ -88,27 +128,42 @@ export function Walkthrough({ snapshot: source, onClose, initialMoment, referenc
     const rooms = [...initialWorld.rooms].sort((a, b) => polygonArea(b.polygon) - polygonArea(a.polygon))
     return rooms.find(room => findWalkSpawn(initialWorld, room.id))?.id ?? ''
   })
-  const [eyeHeight, setEyeHeight] = useState(1.65), [sensitivity, setSensitivity] = useState(1), [fov, setFov] = useState(70)
+  const [eyeHeight, setEyeHeight] = useState(1.65), [sensitivity, setSensitivity] = useState(1)
+  // Three uses vertical degrees. A wide viewport otherwise exaggerates depth
+  // in the demo. Retain the visitor's adjustment through changes of orientation.
+  const [fov, setFov] = useState(() => reference && window.matchMedia('(orientation: landscape)').matches ? 60 : 70)
   // Once a visit begins, changing eye height must animate in place, not search
   // for a new spawn in the initial door configuration and teleport the visitor.
   const [spawnHeight, setSpawnHeight] = useState(1.65)
   const spawn = useMemo(() => {
     const room = initialWorld.rooms.find(room => room.id === roomId)
     const start = findWalkSpawn(initialWorld, room?.id, spawnHeight)
-    return room && start && room.levelId === initialWorld.activeLevelId ? frameWalkRoom(initialWorld, room, snapshot, spawnHeight, start) : start
-  }, [snapshot, initialWorld, roomId, spawnHeight])
+    if (!room || !start || room.levelId !== initialWorld.activeLevelId) return start
+    const serviceView = reference && demoServiceView(initialWorld, room.id, spawnHeight)
+    if (serviceView) return serviceView
+    const view = frameWalkRoom(initialWorld, room, snapshot, spawnHeight, start)
+    // Keep the balcony, floor and suspended shade in the opening view.
+    return reference && room.id === 'living' ? { ...view, pitch: -.045 } : view
+  }, [snapshot, initialWorld, roomId, spawnHeight, reference])
   const [active, setActive] = useState(false), [entered, setEntered] = useState(false)
   const [ready, setReady] = useState(false), [pose, setPose] = useState<WalkPose | null>(null)
+  const onCreated = useCallback(({ gl, invalidate }: RootState) => {
+    input.current.requestFrame = invalidate
+    canvas.current = gl.domElement
+    gl.domElement.tabIndex = 0
+    setReady(true)
+  }, [])
   useEffect(() => {
     if (ready) canvas.current?.setAttribute('aria-label', c.title)
   }, [ready, c.title])
   const [guide, setGuide] = useState<Guide | null>(null)
   const route = guide?.world === world ? guide : null
-  const destination = route?.steps.at(-1)
   const destinationRoom = world.rooms.find(room => room.id === route?.roomId)
   const [panel, setPanel] = useState<Panel | null>(null)
   const [lightOverride, setLightOverride] = useState<boolean>()
-  const artificialLights = lightOverride ?? (snapshot.customization?.lighting.artificialEnabled !== false)
+  const [lampOn, setLampOn] = useDemoLamp()
+  const artificialLights = reference ? lampOn : lightOverride ?? (snapshot.customization?.lighting.artificialEnabled !== false)
+  const setArtificialLights = reference ? setLampOn : setLightOverride
   const [torch, setTorch] = useState(false)
   const coarse = window.matchMedia('(pointer: coarse)').matches
   const [screenControls, setScreenControls] = useState(coarse)
@@ -127,18 +182,23 @@ export function Walkthrough({ snapshot: source, onClose, initialMoment, referenc
   const layout = architecture?.layouts.find(item => item.id === architecture.activeLayoutId)
   const currentRoom = world.rooms.find(room => room.id === pose?.roomId)
   const currentLevel = context?.levels.find(level => level.id === (pose?.levelId ?? context.activeLevelId))
-  const interaction = active && pose ? findWalkDoorTarget(world, doorStates, pose) : null
+  const switchTarget = reference && active && pose && aimsAtDemoSwitch(world, pose)
+  const interaction = active && pose && !switchTarget ? findWalkDoorTarget(world, doorStates, pose) : null
   const doorBlocked = interaction && pose && !canSetWalkDoorOpenness(world, doorStates, interaction.id, interaction.open ? 0 : 1, pose)
   const interact = useCallback((currentPose: WalkPose) => {
+    if (reference && aimsAtDemoSwitch(world, currentPose)) {
+      setLampOn(!artificialLights)
+      return
+    }
     const target = findWalkDoorTarget(world, doorStates, currentPose)
     if (!target) return
     const openness = target.open ? 0 : 1
     if (!canSetWalkDoorOpenness(world, doorStates, target.id, openness, currentPose)) return
     setVisitDoors({ initialDoors, entry: entryDoors, values: { ...doorStates, [target.id]: openness } })
     setPose(currentPose)
-  }, [world, doorStates, initialDoors, entryDoors])
+  }, [world, doorStates, initialDoors, entryDoors, reference, artificialLights, setLampOn])
   const pause = useCallback(() => {
-    setGuide(null); setActive(false); input.current = emptyInput()
+    setGuide(null); setActive(false); Object.assign(input.current, emptyInput())
     if (document.pointerLockElement === canvas.current && document.pointerLockElement) document.exitPointerLock()
   }, [])
   const mapProps = { snapshot, world, doorStates, pose, levelId: currentLevel?.id, context }
@@ -169,6 +229,11 @@ export function Walkthrough({ snapshot: source, onClose, initialMoment, referenc
   useEffect(() => {
     function shortcuts(event: KeyboardEvent) {
       if (!active || event.defaultPrevented || event.repeat || event.metaKey || event.altKey || event.ctrlKey) return
+      if (reference && event.code === 'KeyL') {
+        if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable="true"], dialog')) return
+        event.preventDefault()
+        setLampOn(current => !current)
+      }
       if (event.code === 'KeyM' || event.code === 'KeyH') {
         event.preventDefault()
         pause()
@@ -177,7 +242,7 @@ export function Walkthrough({ snapshot: source, onClose, initialMoment, referenc
     }
     window.addEventListener('keydown', shortcuts)
     return () => window.removeEventListener('keydown', shortcuts)
-  }, [active, pause])
+  }, [active, pause, reference, setLampOn])
   useEffect(() => {
     function changed() { setFullscreen(document.fullscreenElement === root.current) }
     document.addEventListener('fullscreenchange', changed)
@@ -194,17 +259,17 @@ export function Walkthrough({ snapshot: source, onClose, initialMoment, referenc
     return () => document.removeEventListener('pointerlockchange', changed)
   }, [])
 
-  function start() {
+  const start = useCallback(() => {
     if (!ready || !spawn || !validMoment) return
     setPanel(null); setMessage(coarse && !entered ? c.touchPoint : '')
-    input.current = emptyInput(); setActive(true); setEntered(true)
+    Object.assign(input.current, emptyInput()); setActive(true); setEntered(true)
     canvas.current?.focus({ preventScroll: true })
     if (!coarse) {
       // Browsers require the initial entry gesture to capture the mouse. The
       // embedded browser may omit this API; hover look works there immediately.
       try { const request = canvas.current?.requestPointerLock?.(); if (request) void request.catch(() => undefined) } catch { /* browser denied capture */ }
     }
-  }
+  }, [ready, spawn, validMoment, coarse, entered, c])
   function restart() {
     pause(); setMessage(''); setPose(null); setEntered(false); setSpawnHeight(eyeHeight)
     setVisitDoors({ initialDoors, entry: initialDoors, values: initialDoors }); setReset(value => value + 1)
@@ -212,7 +277,7 @@ export function Walkthrough({ snapshot: source, onClose, initialMoment, referenc
   function toggle(next: Panel) {
     pause(); setMessage(''); setPanel(previous => previous === next ? null : next)
   }
-  function navigate(target: WalkDestination | null, from: WalkPose) {
+  const navigate = useCallback((target: WalkDestination | null, from: WalkPose) => {
     if (!target) { setGuide(null); setMessage(c.floor); return }
     const steps = planWalkRoute(world, from, target)
     if (!steps) { setGuide(null); setMessage(c.noRoute); return }
@@ -220,7 +285,12 @@ export function Walkthrough({ snapshot: source, onClose, initialMoment, referenc
     if (!active) start()
     setMessage('')
     setGuide({ world, steps, line: [from, ...steps], roomId: 'roomId' in target ? target.roomId : undefined })
-  }
+  }, [world, active, start, c])
+  const onRelocate = useCallback(() => setMessage(c.relocated), [c])
+  const onRouteEnd = useCallback((reason: WalkRouteEnd) => {
+    setGuide(null)
+    if (reason !== 'cancelled') setMessage(reason === 'blocked' ? c.noRoute : c.arrived)
+  }, [c])
   async function toggleFullscreen() {
     pause(); setMessage('')
     try {
@@ -239,21 +309,10 @@ export function Walkthrough({ snapshot: source, onClose, initialMoment, referenc
     <div className="walk-layout">
       <div className="walk-stage" data-testid="walk-stage">
         <WebGLGuard fallback={fallback}>
-          <Canvas frameloop={active ? 'always' : 'demand'} shadows={{ type: PCFShadowMap }} dpr={[1, 1.5]} camera={{ fov, near: .04, far: 600 }} fallback={c.title}
-            onCreated={({ gl }) => { canvas.current = gl.domElement; gl.domElement.tabIndex = 0; setReady(true) }}>
-            <WalkthroughWorld snapshot={snapshot} sun={solar.sun} artificialLights={artificialLights} doorStates={doorStates} context={context} />
-            <WalkController world={initialWorld} collisionWorld={world} spawn={spawn} resetKey={reset} active={active} input={input} eyeHeight={eyeHeight} sensitivity={sensitivity} initialPose={initialPose}
-              onPose={publishPose} onPause={pause} onInteract={interact} onRelocate={() => setMessage(c.relocated)}
-              route={route?.steps} onFloorPick={navigate} onRouteEnd={reason => {
-                setGuide(null)
-                if (reason !== 'cancelled') setMessage(reason === 'blocked' ? c.noRoute : c.arrived)
-              }} />
-            {destination && <mesh position={[destination.x, world.floorElevation + destination.feetOffset + .022, destination.z]}
-              rotation={[-Math.PI / 2, 0, 0]} userData={{ ignoreFloorPick: true }}>
-              <ringGeometry args={[.114, .14, 48]} /><meshBasicMaterial color="#eefff1" transparent opacity={.95} toneMapped={false} />
-            </mesh>}
-            <CameraSettings fov={fov} torch={torch} />
-          </Canvas>
+          <WalkCanvas fov={fov} torch={torch} title={c.title} onCreated={onCreated}
+            snapshot={snapshot} sun={solar.sun} artificialLights={artificialLights} doorStates={doorStates} context={context} reference={reference}
+            world={initialWorld} collisionWorld={world} spawn={spawn} resetKey={reset} active={active} input={input} eyeHeight={eyeHeight} sensitivity={sensitivity} initialPose={initialPose}
+            onPose={publishPose} onPause={pause} onInteract={interact} onRelocate={onRelocate} route={route?.steps} onFloorPick={navigate} onRouteEnd={onRouteEnd} />
         </WebGLGuard>
         {ready && <button type="button" className="walk-location" aria-haspopup="dialog" aria-expanded={panel === 'rooms'} aria-controls="walk-rooms"
           title={c.rooms + ' · M'} onClick={() => toggle('rooms')}><WalkIcon kind="pin" />
@@ -261,6 +320,7 @@ export function Walkthrough({ snapshot: source, onClose, initialMoment, referenc
         </button>}
         <div className="walk-viewer-toolbar" role="group" aria-label={c.viewerControls}>
           {active && <button type="button" aria-label={c.pause} title={c.pause + ' · Esc'} onClick={pause}><WalkIcon kind="pause" /></button>}
+          {reference && ready && <DemoLampButton walkthrough label={demoLampLabel[locale]} on={lampOn} onChange={setLampOn} />}
           <button type="button" className="walk-clock" title={c.light} aria-label={c.light + ' · ' + clockValue(moment.minutes)} aria-expanded={panel === 'light'} onClick={() => toggle('light')}>
             {solar.sun.isDaylight ? <ViewerIcon kind="sun" /> : <WalkIcon kind="moon" />}<span>{clockValue(moment.minutes)}</span>
           </button>
@@ -269,10 +329,14 @@ export function Walkthrough({ snapshot: source, onClose, initialMoment, referenc
           <button type="button" aria-label={fullscreen ? c.exitFullscreen : c.fullscreen} title={fullscreen ? c.exitFullscreen : c.fullscreen} aria-pressed={fullscreen} onClick={() => { void toggleFullscreen() }}><ViewerIcon kind={fullscreen ? 'collapse' : 'expand'} /></button>
         </div>
         {message && !panel && <p className="walk-message" role="status">{message}</p>}
-        {active && <div className={`walk-crosshair${interaction ? ' walk-crosshair-target' : ''}`} aria-hidden="true" />}
+        {active && <div className={`walk-crosshair${switchTarget || interaction ? ' walk-crosshair-target' : ''}`} aria-hidden="true" />}
+        {switchTarget && <div className="walk-interaction">
+          <button type="button" className="walk-button" data-testid="walk-switch" aria-keyshortcuts="E"
+            onClick={() => requestAction('interact')}><kbd aria-hidden="true">E</kbd> {lampOn ? c.lightOff : c.lightOn}</button>
+        </div>}
         {interaction && <div className="walk-interaction">
           <button type="button" className="walk-button" data-testid="walk-interact" data-door-id={interaction.id} data-door-open={interaction.open}
-            onClick={() => { input.current.interact = true }}><kbd>E</kbd> {interaction.open ? c.closeDoor : c.openDoor}</button>
+            onClick={() => requestAction('interact')}><kbd>E</kbd> {interaction.open ? c.closeDoor : c.openDoor}</button>
           {doorBlocked && <span role="status">{c.doorBlocked}</span>}
         </div>}
         {!active && ready && !panel && <div className="walk-overlay"><div className="walk-start-card">
@@ -284,7 +348,7 @@ export function Walkthrough({ snapshot: source, onClose, initialMoment, referenc
         {active && screenControls && <div className="walk-screen-controls" aria-label={c.controls}>
           <div><HoldButton label={c.turnLeft} field="turn" value={-1} input={input}><span style={{ transform: 'rotate(0deg)' }}><WalkIcon kind="turn" /></span></HoldButton><HoldButton label={c.forward} field="forward" value={1} input={input}><span style={{ transform: 'rotate(-90deg)' }}><WalkIcon kind="arrow" /></span></HoldButton><HoldButton label={c.turnRight} field="turn" value={1} input={input}><span style={{ transform: 'rotate(180deg)' }}><WalkIcon kind="turn" /></span></HoldButton>
           <HoldButton label={c.left} field="right" value={-1} input={input}><span style={{ transform: 'rotate(180deg)' }}><WalkIcon kind="arrow" /></span></HoldButton><HoldButton label={c.backward} field="forward" value={-1} input={input}><span style={{ transform: 'rotate(90deg)' }}><WalkIcon kind="arrow" /></span></HoldButton><HoldButton label={c.right} field="right" value={1} input={input}><span style={{ transform: 'rotate(0deg)' }}><WalkIcon kind="arrow" /></span></HoldButton>
-          <button type="button" className="walk-jump" aria-label={c.jump} onClick={() => { input.current.jump = true }}>{c.jump}</button></div>
+          <button type="button" className="walk-jump" aria-label={c.jump} onClick={() => requestAction('jump')}>{c.jump}</button></div>
         </div>}
         {ready && <div className={`walk-map-wrap${active && screenControls ? ' walk-map-right' : ''}`}>
           {currentLevel && <span className="walk-level-label" data-testid="walk-current-level">{currentLevel.name}</span>}
@@ -297,12 +361,13 @@ export function Walkthrough({ snapshot: source, onClose, initialMoment, referenc
         {active && !route && !screenControls && <span className="walk-bottom-hint">
           {mouseCaptured ? c.mouse : c.mouseFree} · WASD {c.move} · M {c.rooms} · Esc {c.pause}
         </span>}
-        {panel === 'rooms' && <RoomPicker {...mapProps} roomName={roomName} notice={message}
+        {panel === 'rooms' && <RoomPicker {...mapProps} reference={reference} roomName={roomName} notice={message}
           onClose={closePanel} canWalk={!!pose?.grounded && !!spawn && validMoment}
           onWalk={id => pose && navigate({ roomId: id }, pose)}
           onStart={id => { setRoomId(id); restart(); closePanel() }} />}
         {panel === 'help' && <ViewerPanel id="walk-help" title={c.guide} onClose={closePanel}>
           <div className="walk-key-guide">
+            {reference && ready && <span><kbd>L</kbd>{demoLampLabel[locale]}</span>}
             {[[c.move, 'W A S D'], [c.look, '↑ ↓ ← →'], [c.rooms, 'M'], [c.interact, 'E'], [c.run, 'Shift'],
               [c.crouch, 'C'], [c.jump, c.space], [c.release, 'Esc']].map(([label, key]) => <span key={key}><kbd>{key}</kbd>{label}</span>)}
           </div>
@@ -338,7 +403,7 @@ export function Walkthrough({ snapshot: source, onClose, initialMoment, referenc
           <small>{snapshot.site.timeZone}</small>
           {!validMoment && <p role="alert">{c.invalidTime}</p>}{solar.resolution?.status === 'ambiguous' && <small>{c.repeatedTime}</small>}
           <button className="walk-text-button" onClick={() => setMoment(undefined)}>{c.savedSun}</button>
-          <label className="walk-check"><input type="checkbox" checked={artificialLights} onChange={event => setLightOverride(event.target.checked)} />{c.artificial}</label>
+          <label className="walk-check"><input type="checkbox" checked={artificialLights} onChange={event => setArtificialLights(event.target.checked)} />{c.artificial}</label>
           <label className="walk-check"><input type="checkbox" checked={torch} onChange={event => setTorch(event.target.checked)} />{c.torch}</label>
           {panel === 'settings' && <>
           <label htmlFor={`${settingsId}-height`}>{c.height} <output htmlFor={`${settingsId}-height`}>{formatLength(eyeHeight)}</output><input id={`${settingsId}-height`} type="range" min="1.2" max="1.9" step=".05" value={eyeHeight} onChange={event => { const height = Number(event.target.value); setEyeHeight(height); if (!entered) setSpawnHeight(height) }} /></label>
@@ -351,6 +416,6 @@ export function Walkthrough({ snapshot: source, onClose, initialMoment, referenc
         </ViewerPanel>}
       </div>
     </div>
-    <footer className="walk-footer">{c.notice}{context && ` ${locale === 'es' ? 'Las escaleras modeladas conectan las plantas durante el recorrido. La geometría y las barandas son aproximadas.' : locale === 'fr' ? 'Les escaliers modélisés relient les niveaux pendant la visite. Géométrie et garde-corps approximatifs.' : 'Modeled stairs connect floors during the visit. Geometry and guards are approximate.'}`}</footer>
+    <footer className="walk-footer">{reference && <>{t('apartment.previewScale')} </>}{c.notice}{context && ` ${locale === 'es' ? 'Las escaleras modeladas conectan las plantas durante el recorrido. La geometría y las barandas son aproximadas.' : locale === 'fr' ? 'Les escaliers modélisés relient les niveaux pendant la visite. Géométrie et garde-corps approximatifs.' : 'Modeled stairs connect floors during the visit. Geometry and guards are approximate.'}`}</footer>
   </section>
 }

@@ -1,5 +1,6 @@
 import { useId, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { FamilyIcon } from './FamilyIcon'
 import './viewer-controls.css'
 
 /** A dialog contained by the viewer. Keep the scene available for live editing. */
@@ -49,7 +50,7 @@ export function ViewerPanel({ title, onClose, children, className = '', id, hide
 }
 
 export function ViewerIcon({ kind }: { kind: 'settings' | 'sun' | 'furniture' | 'expand' | 'collapse' | 'panels' | 'close' | 'undo' | 'redo' | 'reset' }) {
-  return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+  return <FamilyIcon name={kind}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     {kind === 'settings' && <><path d="M4 7h16M4 17h16" /><circle cx="8" cy="7" r="2.5" fill="currentColor" /><circle cx="16" cy="17" r="2.5" fill="currentColor" /></>}
     {kind === 'sun' && <><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" /></>}
     {kind === 'furniture' && <><path d="M6 11V7a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v4M4 10a2 2 0 0 1 2 2v2h12v-2a2 2 0 0 1 4 0v6H2v-6a2 2 0 0 1 2-2Zm0 8v2m16-2v2" /></>}
@@ -60,5 +61,5 @@ export function ViewerIcon({ kind }: { kind: 'settings' | 'sun' | 'furniture' | 
     {kind === 'undo' && <><path d="M9 5 4 10l5 5" /><path d="M4 10h10a6 6 0 0 1 6 6v3" /></>}
     {kind === 'redo' && <><path d="m15 5 5 5-5 5" /><path d="M20 10H10a6 6 0 0 0-6 6v3" /></>}
     {kind === 'reset' && <><path d="M3 10a9 9 0 1 1 2 8" /><path d="M3 4v6h6" /></>}
-  </svg>
+  </svg></FamilyIcon>
 }

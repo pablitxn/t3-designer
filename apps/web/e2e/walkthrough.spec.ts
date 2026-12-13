@@ -664,6 +664,10 @@ test.describe('software WebGL walkthrough', { tag: '@webgl' }, () => {
     await visit.getByRole('button', { name: /Entrar al departamento/ }).click()
     await expect(visit).toHaveAttribute('data-active', 'true')
     await expect(page.locator('.walk-map > g')).toHaveCount(1, { timeout: 30_000 })
+    const lamp = visit.getByRole('button', { name: 'Luz del living', exact: true })
+    await expect(lamp).toHaveAttribute('aria-pressed', 'false')
+    await page.keyboard.press('l')
+    await expect(lamp).toHaveAttribute('aria-pressed', 'true')
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     const desktop = '/tmp/t3-walkthrough-preview.png'
     await visit.screenshot({ path: desktop })
@@ -672,6 +676,8 @@ test.describe('software WebGL walkthrough', { tag: '@webgl' }, () => {
     await page.setViewportSize({ width: 390, height: 844 })
     await expect(visit).toHaveAttribute('data-active', 'false')
     await expect(visit.getByRole('button', { name: /Continuar recorrido/ })).toBeVisible()
+    await lamp.click()
+    await expect(lamp).toHaveAttribute('aria-pressed', 'false')
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     const mobile = '/tmp/t3-walkthrough-mobile.png'
     await visit.screenshot({ path: mobile })

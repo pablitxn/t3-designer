@@ -1,5 +1,8 @@
+export const demoLampLabel = { en: 'Living room light', es: 'Luz del living', fr: 'Lumière du salon' } as const
+
 export const walkCopy = {
   es: {
+    lightOn: 'Encender luz', lightOff: 'Apagar luz',
     rooms: 'Ambientes', go: 'Caminar hasta ahí', startHere: 'Empezar acá', level: 'Planta',
     guide: 'Cómo moverte', touchHint: 'Usá las flechas para caminar y arrastrá para mirar.',
     stop: 'Detener', walking: 'En camino', arrived: 'Llegaste', noRoute: 'No encontré un paso libre. Revisá las puertas y los muebles, o elegí otro destino.',
@@ -27,6 +30,7 @@ export const walkCopy = {
     savedSun: 'Restaurar hora del diseño', fullscreenError: 'El navegador no pudo abrir la pantalla completa.',
   },
   en: {
+    lightOn: 'Turn on light', lightOff: 'Turn off light',
     rooms: 'Rooms', go: 'Walk there', startHere: 'Start here', level: 'Floor',
     guide: 'How to move', touchHint: 'Use the arrows to walk and drag to look around.',
     stop: 'Stop', walking: 'On the way', arrived: 'You’ve arrived', noRoute: 'No clear path found. Check doors and furniture or choose another destination.',
@@ -54,6 +58,7 @@ export const walkCopy = {
     savedSun: 'Restore design time', fullscreenError: 'The browser could not open fullscreen.',
   },
   fr: {
+    lightOn: 'Allumer la lumière', lightOff: 'Éteindre la lumière',
     rooms: 'Pièces', go: 'Y aller à pied', startHere: 'Partir d’ici', level: 'Étage',
     guide: 'Commandes de visite', touchHint: 'Utilisez les flèches pour marcher et faites glisser pour regarder autour de vous.',
     stop: 'Arrêter', walking: 'En chemin', arrived: 'Vous êtes arrivé', noRoute: 'Aucun passage libre trouvé. Vérifiez les portes et les meubles ou choisissez une autre destination.',

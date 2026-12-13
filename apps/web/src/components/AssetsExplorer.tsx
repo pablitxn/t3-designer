@@ -1,4 +1,5 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { AssetModelPreview } from './DeferredAssetPreview'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CreateJobInputSchema, type AnswersInput, type Asset, type Health, type Job, type ReferenceImage, type RevisionInput } from '@t3-designer/asset-schema'
 import { assetApi, AssetApiError, dimensionsFromCentimetres } from '../lib/asset-api'
@@ -14,7 +15,6 @@ import { getAccountCopy } from '../private/account-copy'
 import { request } from '../private/api'
 import type { CreditSummary } from '../private/account-api'
 
-const AssetModelPreview = lazy(() => import('./AssetModelPreview').then(module => ({ default: module.AssetModelPreview })))
 type DimensionFields = [string, string, string]
 type WorkshopSnapshot = { connection: 'checking' | 'online' | 'offline'; health: Health | null; jobs: Job[]; assets: Asset[] }
 const activeStatuses = new Set<Job['status']>(['queued', 'analyzing', 'needs_input', 'generating'])
@@ -94,13 +94,13 @@ function AssetDetails({ asset, versions, job, draft, disabled, creditNote, onSel
       <div><span className="eyebrow">{t('library.selected')} · {t('revision.version', { count: asset.revision ?? 1 })}</span><h3>{asset.label}</h3></div>
       <div className="workshop-preview-tabs" aria-label={t('library.preview')}>
         <button aria-pressed={mode === 'image'} onClick={() => setMode('image')}>{t('library.preview')}</button>
-        <button aria-pressed={mode === 'model'} onClick={() => setMode('model')}>{t('library.model')}</button>
+        <button aria-pressed={mode === 'model'} onPointerEnter={AssetModelPreview.preload} onFocus={AssetModelPreview.preload} onClick={() => setMode('model')}>{t('library.model')}</button>
       </div>
     </div>
     {versions.length > 1 && <div className="workshop-version-navigation"><label htmlFor="asset-version">{t('revision.history')}</label><select id="asset-version" value={asset.id} onChange={event => onSelect(event.target.value)}>{versions.map(version => <option key={version.id} value={version.id}>{t('revision.version', { count: version.revision ?? 1 })} · {version.label}</option>)}</select>{versions.some(version => version.id === asset.parentAssetId) && <button type="button" onClick={() => { if (asset.parentAssetId) onSelect(asset.parentAssetId) }}>{t('revision.previous')} ↗</button>}</div>}
     <div className="workshop-detail-body">
       <div className="workshop-preview">
-        {mode === 'image' ? <img src={asset.files.preview} alt={asset.label} /> : <Suspense fallback={<p className="workshop-canvas-message" role="status">{t('library.loading')}</p>}><AssetModelPreview url={asset.files.model} /></Suspense>}
+        {mode === 'image' ? <img src={asset.files.preview} alt={asset.label} /> : <AssetModelPreview url={asset.files.model} />}
       </div>
       <div className="workshop-specs">
         <span className="workshop-draft">{t('library.draft')}</span>

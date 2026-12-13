@@ -61,7 +61,8 @@
   letter-spacing: -.02em;
 }
 .layer-toggle:hover { color: var(--settings-accent); }
-.layer-toggle svg:last-child { margin-left: auto; }
+.layer-palette svg { width: var(--studio-icon-size); height: var(--studio-icon-size); }
+.layer-toggle svg:last-child { margin-left: auto; width: 14px; height: 14px; }
 .layer-toggle[aria-expanded=true] svg:last-child { transform: rotate(180deg); }
 .layer-toggle[aria-expanded=false] + .building-layers { display: none; }
 .building-layers {
@@ -79,7 +80,7 @@
   margin: 0;
   display: grid;
   align-items: center;
-  background: #858fa5;
+  background: #767983;
   border-radius: 12px;
   width: 35px;
   height: 20px;
@@ -92,10 +93,10 @@
   height: 14px;
   border-radius: 50%;
   background: white;
-  box-shadow: 0 1px 3px #1228491f;
+  box-shadow: 0 1px 3px #191b201f;
 }
 .building-layers input:checked, .apartment-viewer-layers input:checked { background: var(--studio-primary); }
-.building-layers input:checked::before, .apartment-viewer-layers input:checked::before { transform: translateX(15px); }
+.building-layers input:checked::before, .apartment-viewer-layers input:checked::before { transform: translateX(15px); background: var(--studio-on-primary); }
 @media (prefers-reduced-motion: no-preference) {
   .building-layers input::before, .apartment-viewer-layers input::before { transition: transform .18s; }
 }
@@ -103,7 +104,8 @@
 .building-legend span { gap: 9px; }
 .building-legend i { width: 12px; height: 12px; border-radius: 50%; margin: 0; }
 .building-legend .target-key { background: #ffe0af; }
-.building-legend .apartment-key { background: var(--studio-primary); }
+/* Match the apartment outline in both building renderers. */
+.building-legend .apartment-key { background: #124dff; }
 .building-legend .neighbor-key { background: #c9cfdd; }
 
 .building-labels-overlay .building-model-label {
@@ -113,7 +115,7 @@
   transform: translate(22px, calc(-100% - var(--leader)));
   background: var(--settings-bg);
   color: var(--settings-text);
-  border: 1px solid white;
+  border: 1px solid var(--settings-border);
   border-radius: 14px;
   box-shadow: var(--studio-float);
   padding: 7px 12px;
@@ -125,7 +127,8 @@
   --pin-color: var(--studio-primary);
   transform: translate(-22px, calc(-100% - var(--leader)));
   background: var(--studio-primary);
-  color: white;
+  border-color: var(--studio-primary);
+  color: var(--studio-on-primary);
 }
 .building-model-label::before, .building-model-label::after {
   content: "";
@@ -133,7 +136,7 @@
   left: calc(50% - 22px);
   top: calc(150% + var(--leader));
   transform-origin: top;
-  box-shadow: 0 0 4px #071b4933;
+  box-shadow: 0 0 4px #191b2033;
 }
 .building-model-label::before {
   height: calc(var(--leader) + 21px);
@@ -151,7 +154,7 @@
 }
 .building-model-label[data-anchor=apartment]::before, .building-model-label[data-anchor=apartment]::after { left: calc(50% + 22px); }
 .building-model-label[data-anchor=apartment]::before { transform: rotate(166deg); }
-.building-labels-overlay .cardinal-label { color: white; text-shadow: 0 1px 5px #263559a3; font-size: 18px; font-weight: 750; }
+.building-labels-overlay .cardinal-label { color: white; text-shadow: 0 1px 5px #191b20a3; font-size: 18px; font-weight: 750; }
 .building-labels-overlay .sun-position-label {
   transform: translateY(-44px);
   color: #aa5700;
@@ -208,4 +211,28 @@
   .building-labels-overlay .building-model-label { --leader: 45px; font-size: 13px; }
   .building-labels-overlay .sun-position-label { font-size: 15px; transform: translateY(-35px); }
   .sun-position-label::before { width: 30px; height: 30px; top: calc(50% + 35px); }
+}
+
+.building-labels-overlay .river-label {
+  font: italic 600 18px/1.1 Georgia, serif;
+  letter-spacing: .07em;
+  color: #fff;
+  text-shadow: 0 1px 3px #142b39, 0 0 8px #18394a;
+}
+@media (max-width: 1030px) {
+  .designer .building-studio-toolbar .view-buttons button { padding-inline: 8px; gap: 5px; font-size: 13px; }
+  .designer .building-studio-toolbar .view-buttons svg { display: none; }
+}
+@media (max-width: 530px) {
+  .designer .building-studio-toolbar .view-buttons button { padding-inline: 6px; font-size: 12px; }
+  .designer .building-studio-toolbar .view-buttons button:is(:first-child, :last-child) svg { display: block; }
+  .designer .building-studio-toolbar .view-buttons button:is(:first-child, :last-child) span {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+  }
+}
+@media (max-width: 375px) {
+  .designer .building-studio-toolbar .view-buttons button:nth-child(2) svg { display: block; }
+  .designer .building-studio-toolbar .view-buttons button:nth-child(2) span {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+  }
 }

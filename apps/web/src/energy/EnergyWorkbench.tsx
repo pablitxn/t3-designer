@@ -1,9 +1,9 @@
-import { useId, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { memo, useId, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useLocale } from '../i18n/useLocale'
 import { formattingLocales } from '../i18n/locale'
 import { energyCopy } from './copy'
 import { type BuildingEnergy, type EnergySite, type FinanceAssumptions, type SolarInstallation, REGIONAL_DEMO_CLIMATE, getEffectiveClimateSource } from './model'
-import { getAnnualGeneration, getDailyGeneration } from './generation'
+import { getAnnualGeneration, getDailyGeneration, type DailyGeneration } from './generation'
 import { calculateFinance } from './finance'
 import './energy.css'
 
@@ -53,6 +53,14 @@ function DataTable({ title, headers, rows }: { title: string; headers: string[];
   return <details className="energy-data"><summary>{title}</summary><div className="energy-table-scroll" tabIndex={0}><table><caption className="sr-only">{title}</caption><thead><tr>{headers.map((header, index) => <th key={index} scope="col">{header}</th>)}</tr></thead><tbody>{rows.map((row, index) => <tr key={index}>{row.map((value, cell) => cell === 0 ? <th key={cell} scope="row">{value}</th> : <td key={cell}>{value}</td>)}</tr>)}</tbody></table></div></details>
 }
 
+// Scrubbing moves the chart marker without changing the 138–150 daily rows.
+const DailyTable = memo(function DailyTable({ samples }: Pick<DailyGeneration, 'samples'>) {
+  const { locale, formatNumber } = useLocale()
+  const c = energyCopy[locale]
+  return <DataTable title={c.chartData} headers={[c.hour, `${c.scenario} (kW)`, `${c.clearSky} (kW)`]}
+    rows={samples.map(sample => [clockLabel(sample.minutes), formatNumber(sample.powerKw, 2), formatNumber(sample.clearSkyPowerKw, 2)])} />
+})
+
 /** SVG is decorative: title, summary figures and the complete data table carry the accessible information. */
 function LineChart({ points, reference, marker, xMax, yMin = 0, yMax, xTicks, formatY, area = false }: {
   points: { x: number; y: number }[]; reference?: { x: number; y: number }[]; marker?: number; xMax: number; yMin?: number; yMax: number; xTicks: { value: number; label: string }[]; formatY: (value: number) => string; area?: boolean
@@ -83,8 +91,12 @@ export function EnergyWorkbench({ value, onChange, site, date, minutes, onTimeCh
   const annual = useMemo(() => getAnnualGeneration(site, installation, year), [site, installation, year])
   const daily = useMemo(() => getDailyGeneration(site, installation, date), [site, installation, date])
   const finance = useMemo(() => calculateFinance(annual.annualKwh, value.finance), [annual.annualKwh, value.finance])
-  const money = (amount: number) => new Intl.NumberFormat(formattingLocales[locale], { style: 'currency', currency: value.currency, maximumFractionDigits: 0 }).format(amount)
-  const month = (index: number, style: 'short' | 'long' = 'short') => new Intl.DateTimeFormat(formattingLocales[locale], { month: style, timeZone: 'UTC' }).format(new Date(Date.UTC(year, index - 1, 15)))
+  const money = useMemo(() => new Intl.NumberFormat(formattingLocales[locale], { style: 'currency', currency: value.currency, maximumFractionDigits: 0 }).format, [locale, value.currency])
+  const monthFormats = useMemo(() => ({
+    short: new Intl.DateTimeFormat(formattingLocales[locale], { month: 'short', timeZone: 'UTC' }),
+    long: new Intl.DateTimeFormat(formattingLocales[locale], { month: 'long', timeZone: 'UTC' }),
+  }), [locale])
+  const month = (index: number, style: 'short' | 'long' = 'short') => monthFormats[style].format(new Date(Date.UTC(year, index - 1, 15)))
   const current = daily.samples.reduce((nearest, sample) => Math.abs(sample.minutes - minutes) < Math.abs(nearest.minutes - minutes) ? sample : nearest, daily.samples[0])
   const payback = finance.paybackYears === null ? c.noPayback : finance.paybackYears === 0 ? c.noInvestment : `${formatNumber(finance.paybackYears, 1)} ${c.years}`
   const title = { day: c.dayTitle, year: c.yearTitle, panels: c.panelsTitle, bill: c.billTitle, investment: c.investmentTitle }[tab]
@@ -132,7 +144,7 @@ export function EnergyWorkbench({ value, onChange, site, date, minutes, onTimeCh
         <div className="energy-legend"><span><i />{c.scenario}</span><span><i className="energy-legend-clear" />{c.clearSky}</span><span>kW</span></div>
         <LineChart points={daily.samples.map(sample => ({ x: sample.minutes, y: sample.powerKw }))} reference={daily.samples.map(sample => ({ x: sample.minutes, y: sample.clearSkyPowerKw }))} marker={minutes} xMax={1440} yMax={dailyYMax} xTicks={[0, 360, 720, 1080, 1440].map(value => ({ value, label: clockLabel(value) }))} formatY={value => formatNumber(value, 1)} area />
         <p className="energy-chart-note">{c.climateLimits}</p>
-        <DataTable title={c.chartData} headers={[c.hour, `${c.scenario} (kW)`, `${c.clearSky} (kW)`]} rows={daily.samples.map(sample => [clockLabel(sample.minutes), formatNumber(sample.powerKw, 2), formatNumber(sample.clearSkyPowerKw, 2)])} />
+        <DailyTable samples={daily.samples} />
       </>}
       {tab === 'year' && <>
         <div className="energy-inline-metrics"><Metric label={c.generation} value={formatNumber(annual.annualKwh)} unit="kWh" /><Metric label={c.specificYield} value={formatNumber(annual.specificYieldKwhPerKwp)} unit="kWh/kWp" /></div>

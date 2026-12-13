@@ -290,7 +290,7 @@ const dossier = {
     "apartment-area-sum": {
       "label": "Somme des huit pièces",
       "value": "{{value}}",
-      "note": "Valeur conservée comme exemple du modèle. Ce n’est ni une caractéristique vérifiée d’un bien identifié ni une mesure indépendante."
+      "note": "Les huit surfaces sont modélisées entre les faces intérieures des murs, hors seuils de porte. Les dimensions sont estimées."
     },
     "balcony-area": {
       "label": "Balcon",

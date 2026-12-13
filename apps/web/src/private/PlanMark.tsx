@@ -1,9 +1,9 @@
 import { apartmentBounds, segmentWall } from '@t3-designer/geometry'
-import { t3Apartment } from '../data/t3'
+import { demoGeometry } from '../data/t3-geometry'
 
 // Use only the public demo geometry for this illustration, including on sign-in.
-const { rooms, perimeter, walls, doors } = t3Apartment
-const { center, width, depth } = apartmentBounds(t3Apartment)
+const { rooms, perimeter, walls, doors } = demoGeometry
+const { center, width, depth } = apartmentBounds(demoGeometry)
 const span = (width + depth) / 2 + 1
 const transform = `matrix(1 .5 -1 .5 0 0) translate(${-center[0]} ${-center[1]})`
 const segments = walls.flatMap(wall => {

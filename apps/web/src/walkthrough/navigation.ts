@@ -1,6 +1,9 @@
 import { polygonBounds, polygonCentroid, segmentWall, wallLength, wallRotation } from '@t3-designer/geometry'
 import { pointInEditorPolygon, type FoundationCandidate, type Point2D, type ProjectSnapshot, type Room } from '@t3-designer/scene-schema'
 import { stairGuardSegments } from './stair-guards.ts'
+import { publicAssets } from '../data/public-assets.ts'
+
+const demoRugs = new Set<string>(publicAssets.filter(item => item.category === 'rugs').map(item => item.revisions[0].id))
 
 export const WALK_RADIUS = .2
 export const WALK_EYE_HEIGHT = 1.65
@@ -123,6 +126,7 @@ export function buildWalkWorld(snapshot: ProjectSnapshot, doorStates = initialWa
   for (const fixture of snapshot.fixtures) {
     const asset = assets.get(fixture.assetId)
     if (!asset) continue
+    if (demoRugs.has(asset.id) && asset.url === `/demo-assets/${asset.id}/model.glb` && fixture.id === `demo-${asset.id}`) continue
     blockers.push({ center: [fixture.position[0], fixture.position[2]],
       halfWidth: asset.dimensions[0] / 2, halfDepth: asset.dimensions[2] / 2,
       cos: Math.cos(fixture.rotation), sin: Math.sin(fixture.rotation),
@@ -203,6 +207,14 @@ function distanceToSegmentSquared(point: Point2D, from: Point2D, to: Point2D) {
   return (point[0] - from[0] - t * dx) ** 2 + (point[1] - from[1] - t * dz) ** 2
 }
 
+function fitsInside(point: Point2D, polygon: Point2D[]) {
+  if (!pointInEditorPolygon(point, polygon)) return false
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    if (distanceToSegmentSquared(point, polygon[j], polygon[i]) < WALK_RADIUS ** 2 - epsilon) return false
+  }
+  return true
+}
+
 export function roomAtPosition(world: WalkWorld, point: Point2D, feetOffset = 0): WalkRoom | undefined {
   if (!finitePoint(point)) return undefined
   const feet = world.floorElevation + feetOffset
@@ -243,7 +255,7 @@ export function withWalkDoorStates(world: WalkWorld, states: WalkDoorStates): Wa
 
 type Vector3 = [number, number, number]
 
-function rayBlockerDistance(origin: Vector3, direction: Vector3, blocker: WalkBlocker, limit: number, padding = 0): number | null {
+export function rayBlockerDistance(origin: Vector3, direction: Vector3, blocker: WalkBlocker, limit: number, padding = 0): number | null {
   const dx = origin[0] - blocker.center[0], dz = origin[2] - blocker.center[1]
   const localOrigin = [blocker.cos * dx - blocker.sin * dz, origin[1], blocker.sin * dx + blocker.cos * dz]
   const localDirection = [blocker.cos * direction[0] - blocker.sin * direction[2], direction[1], blocker.sin * direction[0] + blocker.cos * direction[2]]
@@ -279,8 +291,7 @@ function validDoorPose(pose: WalkDoorPose): boolean {
 
 function onSurface(surface: WalkSurface, point: Point2D, head = false): boolean {
   if (!pointInEditorPolygon(point, surface.polygon)) return false
-  return !surface.holes.some(hole => pointInEditorPolygon(point, hole)
-    && (!head || hole.every((from, index) => distanceToSegmentSquared(point, from, hole[(index + 1) % hole.length]) >= WALK_RADIUS ** 2 - epsilon)))
+  return !surface.holes.some(hole => head ? fitsInside(point, hole) : pointInEditorPolygon(point, hole))
 }
 
 function rampHeight(ramp: WalkRamp, point: Point2D): number | null {
@@ -294,13 +305,16 @@ function rampHeight(ramp: WalkRamp, point: Point2D): number | null {
 
 /** Only surfaces reachable from the current height count; an overlapping upper
  * floor never pulls a visitor upwards through its slab. */
-function supportHeight(world: WalkWorld, point: Point2D, maximum: number, levelId?: string): number | null {
-  const heights = (world.floors ?? []).filter(surface => (levelId === undefined || surface.levelId === levelId) && surface.elevation <= maximum + epsilon && onSurface(surface, point)).map(surface => surface.elevation)
-  if (levelId === undefined) for (const ramp of world.ramps ?? []) {
-    const height = rampHeight(ramp, point)
-    if (height !== null && height <= maximum + epsilon) heights.push(height)
+function supportHeight(world: WalkWorld, point: Point2D, maximum: number): number | null {
+  let highest = -Infinity
+  for (const surface of world.floors ?? []) {
+    if (surface.elevation > highest && surface.elevation <= maximum + epsilon && onSurface(surface, point)) highest = surface.elevation
   }
-  return heights.length ? Math.max(...heights) : world.floors ? null : world.floorElevation
+  for (const ramp of world.ramps ?? []) {
+    const height = rampHeight(ramp, point)
+    if (height !== null && height <= maximum + epsilon) highest = Math.max(highest, height)
+  }
+  return highest !== -Infinity ? highest : world.floors ? null : world.floorElevation
 }
 
 export function walkLevelAtPosition(world: WalkWorld, point: Point2D, feetOffset = 0): string | undefined {
@@ -368,7 +382,7 @@ export function isWalkPositionFree(world: WalkWorld, point: Point2D, eyeHeight =
   const onConnection = (world.ramps ?? []).some(ramp => { const y = rampHeight(ramp, point); return y !== null && feet >= y - stepHeight && feet <= y + .5 })
     || (world.floors ?? []).some(floor => floor.landing && onSurface(floor, point) && feet >= floor.elevation - stepHeight && feet <= floor.elevation + .5)
   const withinBoundary = boundaries.some(boundary => (onConnection || feet >= boundary.bottom - stepHeight - epsilon && feet < boundary.top + epsilon)
-    && pointInEditorPolygon(point, boundary.polygon) && boundary.polygon.every((from, index) => distanceToSegmentSquared(point, from, boundary.polygon[(index + 1) % boundary.polygon.length]) >= WALK_RADIUS ** 2 - epsilon))
+    && fitsInside(point, boundary.polygon))
   if (!withinBoundary) return false
   for (const floor of world.floors ?? []) {
     if (feet < floor.elevation - epsilon && head > floor.elevation - floor.thickness + epsilon && onSurface(floor, point, feet < floor.elevation - stepHeight)) return false
@@ -380,23 +394,35 @@ export function isWalkPositionFree(world: WalkWorld, point: Point2D, eyeHeight =
     const height = rampHeight(ramp, point)
     if (height !== null && feet < height - .09 && head > height - .08 + epsilon) return false
   }
-  return !world.blockers.some(blocker => {
-    if (blocker.top <= feet + epsilon || blocker.bottom >= head - epsilon) return false
-    return overlapsFootprint(blocker, point)
-  })
+  for (const blocker of world.blockers) {
+    if (blocker.top > feet + epsilon && blocker.bottom < head - epsilon && overlapsFootprint(blocker, point)) return false
+  }
+  return true
 }
 
 /** Follow a supported ramp or a small source-level threshold in bounded steps.
  * Airborne motion keeps its ballistic height, and furniture is never an
  * automatic step. Return height with XZ so a long frame cannot tunnel upstairs. */
-export function moveWalkBody(world: WalkWorld, position: Point2D, displacement: Point2D, eyeHeight: number, state: WalkVerticalState): { position: Point2D; vertical: WalkVerticalState } {
+export function moveWalkBody(world: WalkWorld, position: Point2D, displacement: Point2D, eyeHeight: number, state: WalkVerticalState, mode: 'walk' | 'trace' = 'walk'): { position: Point2D; vertical: WalkVerticalState } {
   let next: Point2D = [...position], vertical = { ...state }
   if (!finitePoint(position) || !finitePoint(displacement) || !isWalkPositionFree(world, position, eyeHeight, state.offset)) return { position: next, vertical }
   const distance = Math.hypot(...displacement)
   if (distance < epsilon) return { position: next, vertical }
   const bounded = Math.min(distance, maxMovement), steps = Math.ceil(bounded / movementStep)
   const dx = displacement[0] / distance * bounded / steps, dz = displacement[1] / distance * bounded / steps
+  // On a single uninterrupted slab the perimeter check in isWalkPositionFree
+  // already proves support. Retain the full solver for holes, stairs and steps.
+  const flat = state.grounded && state.offset === 0 && world.floors?.length === 1 && !world.ramps?.length
+    && world.floors[0].elevation === world.floorElevation && !world.floors[0].holes.length && world.boundaries?.length === 1
+    && world.floors[0].polygon === world.boundaries[0].polygon
+    && !world.blockers.some(blocker => blocker.threshold)
   const attempt = (candidate: Point2D) => {
+    if (flat) {
+      if (!isWalkPositionFree(world, candidate, eyeHeight)) return false
+      next = candidate
+      vertical.velocity = 0
+      return true
+    }
     const feet = world.floorElevation + vertical.offset
     let support = supportHeight(world, candidate, feet + (vertical.grounded ? stepHeight : 0))
     if (vertical.grounded) for (const blocker of world.blockers) {
@@ -428,6 +454,9 @@ export function moveWalkBody(world: WalkWorld, position: Point2D, displacement: 
   }
   for (let step = 0; step < steps; step++) {
     if (attempt([next[0] + dx, next[1] + dz])) continue
+    // On a flat slab any slide loses progress the straight trace cannot
+    // regain. Free walking still accepts lateral movement along walls.
+    if (flat && mode === 'trace') break
     attempt([next[0] + dx, next[1]])
     attempt([next[0], next[1] + dz])
   }
@@ -470,14 +499,15 @@ export function stepWalkVertical(world: WalkWorld, point: Point2D, eyeHeight: nu
   // interval. Landing uses exactly the same footprint as lateral collision.
   let support = (supportHeight(world, point, world.floorElevation + offset) ?? world.floorElevation) - world.floorElevation
   let upper = world.ceilingElevation - world.floorElevation - eyeHeight - headClearance
+  for (const floor of world.floors ?? []) {
+    const underside = floor.elevation - floor.thickness - world.floorElevation - eyeHeight - headClearance
+    if (underside >= offset - epsilon && onSurface(floor, point, true)) upper = Math.min(upper, underside)
+  }
   for (const ceiling of world.ceilings ?? []) {
     const top = ceiling.elevation + ceiling.thickness - world.floorElevation
     if (top <= offset + epsilon && onSurface(ceiling, point)) support = Math.max(support, top)
-  }
-  for (const surface of [...(world.floors ?? []).map(floor => ({ ...floor, underside: floor.elevation - floor.thickness })), ...(world.ceilings ?? []).map(ceiling => ({ ...ceiling, underside: ceiling.elevation }))]) {
-    if (!onSurface(surface, point, true)) continue
-    const underside = surface.underside - world.floorElevation - eyeHeight - headClearance
-    if (underside >= offset - epsilon) upper = Math.min(upper, underside)
+    const underside = ceiling.elevation - world.floorElevation - eyeHeight - headClearance
+    if (underside >= offset - epsilon && onSurface(ceiling, point, true)) upper = Math.min(upper, underside)
   }
   for (const ramp of world.ramps ?? []) {
     const height = rampHeight(ramp, point)
@@ -531,21 +561,27 @@ function spawnFeet(world: WalkWorld, point: Point2D, levelId?: string): number |
 
 function roomSpawn(world: WalkWorld, room: WalkRoom, eyeHeight: number): WalkSpawn | null {
   const center = polygonCentroid(room.polygon)
-  const bounds = polygonBounds(room.polygon)
-  // Include the centroid, then a bounded regular search for furnished/concave rooms.
-  // No free point means no teleport: we never silently select another room.
-  const candidates: Point2D[] = [center]
-  const columns = Math.min(100, Math.max(1, Math.ceil(bounds.width / .16)))
-  const rows = Math.min(100, Math.max(1, Math.ceil(bounds.depth / .16)))
-  for (let x = 0; x < columns; x++) for (let z = 0; z < rows; z++) {
-    candidates.push([bounds.min[0] + bounds.width * (x + .5) / columns, bounds.min[1] + bounds.depth * (z + .5) / rows])
-  }
-  candidates.sort((a, b) => Math.hypot(a[0] - center[0], a[1] - center[1]) - Math.hypot(b[0] - center[0], b[1] - center[1]))
-  const position = candidates.find(point => {
+  const canStand = (point: Point2D) => {
     const feet = spawnFeet(world, point, room.levelId)
     return feet !== null && pointInEditorPolygon(point, room.polygon) && isWalkPositionFree(world, point, eyeHeight, feet)
-  })
-  if (!position) return null
+  }
+  // Only build the search grid for an obstructed or concave room. Preserve
+  // the original x-then-z tie order for equally distant standing positions.
+  let position = center
+  if (!canStand(center)) {
+    const bounds = polygonBounds(room.polygon)
+    const candidates: { point: Point2D; distance: number }[] = []
+    const columns = Math.min(100, Math.max(1, Math.ceil(bounds.width / .16)))
+    const rows = Math.min(100, Math.max(1, Math.ceil(bounds.depth / .16)))
+    for (let x = 0; x < columns; x++) for (let z = 0; z < rows; z++) {
+      const point: Point2D = [bounds.min[0] + bounds.width * (x + .5) / columns, bounds.min[1] + bounds.depth * (z + .5) / rows]
+      candidates.push({ point, distance: Math.hypot(point[0] - center[0], point[1] - center[1]) })
+    }
+    candidates.sort((a, b) => a.distance - b.distance)
+    const candidate = candidates.find(({ point }) => canStand(point))
+    if (!candidate) return null
+    position = candidate.point
+  }
   const nearestDoor = world.doors.filter(door => !door.exterior && door.levelId === room.levelId).sort((a, b) =>
     Math.hypot(a.center[0] - position[0], a.center[1] - position[1]) - Math.hypot(b.center[0] - position[0], b.center[1] - position[1]))[0]
   return { position, yaw: nearestDoor ? facing(position, nearestDoor.center) : 0, feetOffset: spawnFeet(world, position, room.levelId)!, levelId: room.levelId }

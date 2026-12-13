@@ -1,10 +1,10 @@
 .building-workspace { grid-template-columns: minmax(0, 1fr) 304px; }
 .building-workspace .building-viewport { min-height: 620px; height: calc(100dvh - 208px); }
 .building-workspace .solar-inspector { min-height: 620px; height: calc(100dvh - 208px); max-height: calc(100dvh - 208px); padding: 24px 22px; }
-.building-location { display: flex; flex-direction: column; gap: 7px; color: #4a5c45; text-shadow: 0 1px 8px #f9faf6; }
+.building-location { display: flex; flex-direction: column; gap: 7px; color: var(--settings-text); text-shadow: 0 1px 8px #f9faf6; }
 .building-location .eyebrow { font-size: 11px; }
 .building-location strong { font-size: 17px; letter-spacing: -.025em; font-weight: 580; }
-.building-location small { font-size: 12px; color: #6e7d67; }
+.building-location small { font-size: 12px; color: var(--settings-muted); }
 .building-viewport-top { align-items: flex-start; }
 .view-buttons .camera-reset { font-size: 17px; padding: 3px 8px; border-left: 1px solid var(--settings-border); border-radius: 0; }
 .building-viewport .scene-guide > span { display: flex; align-items: center; gap: 6px; font-size: 12px; }
@@ -16,29 +16,29 @@
 .solar-inspector .solar-heading h2 { font-size: 25px; letter-spacing: -.04em; line-height: 1.18; font-weight: 530; text-transform: none; margin: 10px 0; color: var(--settings-text); }
 .solar-heading p { margin: 0; font-size: 13px; line-height: 1.7; color: var(--settings-muted); }
 .sun-status { margin: 20px 0; display: flex; gap: 9px; align-items: center; padding: 10px 11px; border-radius: 6px; background: var(--ui-warm-surface); color: var(--ui-warm); }
-.sun-status-icon { width: 25px; height: 25px; display: block; flex-shrink: 0; }
+.sun-status-icon { width: var(--studio-icon-size); height: var(--studio-icon-size); display: block; flex-shrink: 0; }
 .sun-status-icon svg { width: 100%; height: 100%; }
 .sun-status > div { display: flex; flex-direction: column; gap: 4px; }
 .sun-status strong { font-size: 12px; font-weight: 550; }
 .sun-status span:not(.sun-status-icon) { font-size: 11px; color: var(--ui-warm); }
-.sun-status-night { background: #eef0ed; color: #727f7a; }
-.sun-status-night span:not(.sun-status-icon) { color: #8a948f; }
+.sun-status-night { background: var(--settings-surface); color: var(--settings-text); }
+.sun-status-night span:not(.sun-status-icon) { color: var(--settings-muted); }
 .solar-date-control { display: flex; flex-direction: column; gap: 9px; }
 .solar-date-control label, .solar-time-heading label { font-size: 12px; font-weight: 550; color: var(--settings-text); }
-.solar-date-control input { background: var(--settings-bg); color: var(--settings-text); border: 1px solid #dce2d5; width: 100%; min-height: 41px; padding: 9px 10px; border-radius: 5px; font-size: 12px; color-scheme: light; }
+.solar-date-control input { background: var(--settings-bg); color: var(--settings-text); border: 1px solid var(--settings-border); width: 100%; min-height: 41px; padding: 9px 10px; border-radius: 5px; font-size: 12px; color-scheme: light; }
 .season-presets { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; margin: 9px 0 23px; }
-.season-presets button { background: var(--settings-surface); border: 1px solid transparent; border-radius: 5px; color: #6e7b63; padding: 8px 0; font-size: 10px; min-height: 41px; }
+.season-presets button { background: var(--settings-surface); border: 1px solid transparent; border-radius: 5px; color: var(--settings-muted); padding: 8px 0; font-size: 10px; min-height: 41px; }
 .season-presets button small { display: block; color: var(--settings-muted); font-size: 10px; margin-top: 4px; }
 .season-presets button:hover { background: var(--settings-accent-soft); }
-.season-presets button[aria-pressed=true] { border-color: #cbd6bd; background: var(--settings-accent-soft); color: #526945; }
+.season-presets button[aria-pressed=true] { border-color: var(--settings-accent); background: var(--settings-accent-soft); color: var(--settings-accent); }
 .solar-time-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .solar-time-heading > span { font-size: 10px; color: var(--settings-muted); }
 .solar-clock-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 7px 0 5px; }
 .solar-clock-row input { width: 177px; max-width: calc(100% - 50px); padding: 0; background: transparent; border: 0; font-size: 34px; font-weight: 430; letter-spacing: -.055em; color: var(--settings-text); font-variant-numeric: tabular-nums; color-scheme: light; }
 .solar-clock-row input::-webkit-calendar-picker-indicator { width: 14px; margin: 0; padding: 0; opacity: .35; }
-.day-play { display: grid; place-items: center; width: 39px; height: 39px; border: 1px solid var(--settings-accent); border-radius: 50%; background: var(--studio-primary); color: white; flex-shrink: 0; }
-.day-play:hover { background: #0a3ace; }
-.day-play.playing { background: #eee8d8; border-color: #dacaa8; color: #8a7140; }
+.day-play { display: grid; place-items: center; width: 39px; height: 39px; border: 1px solid var(--settings-accent); border-radius: 50%; background: var(--studio-primary); color: var(--studio-on-primary); flex-shrink: 0; }
+.day-play:hover { background: var(--studio-primary-hover); }
+.day-play.playing { background: var(--ui-warm-surface); border-color: var(--ui-warm); color: var(--ui-warm); }
 .day-play svg { width: 13px; height: 13px; fill: currentColor; }
 .solar-time-slider { display: block; width: 100%; accent-color: var(--settings-accent); height: 23px; margin: 0; cursor: ew-resize; }
 .time-scale { display: flex; justify-content: space-between; font-size: 10px; color: var(--settings-muted); margin-top: 1px; font-variant-numeric: tabular-nums; }
@@ -70,7 +70,7 @@
 .building-evidence p { color: var(--settings-muted); }
 .building-footer { gap: 16px; }
 .building-footer p { max-width: none; }
-.building-footer > a { margin-left: auto; color: #7d8c6f; font-size: 12px; text-decoration: none; white-space: nowrap; }
+.building-footer > a { margin-left: auto; color: var(--settings-muted); font-size: 12px; text-decoration: none; white-space: nowrap; }
 .building-footer > a:hover { text-decoration: underline; }
 .building-viewport.is-night .building-location { text-shadow: 0 1px 8px #fff; }
 
@@ -112,8 +112,8 @@
 }
 
 .building-scene-surface { width: 100%; height: 100%; }
-.building-model-label { display: block; text-align: center; font-size: 10px; font-weight: 650; white-space: nowrap; padding: 7px 10px; border-radius: 5px; background: #fffdf4e8; box-shadow: 0 2px 10px #37472c12; border: 1px solid #d7d6be; color: #536447; }
-.building-model-label small { display: block; font-size: 8px; font-weight: 400; margin-top: 3px; color: #899178; }
+.building-model-label { display: block; text-align: center; font-size: 10px; font-weight: 650; white-space: nowrap; padding: 7px 10px; border-radius: 5px; background: var(--settings-bg); box-shadow: var(--studio-float); border: 1px solid var(--settings-border); color: var(--settings-text); }
+.building-model-label small { display: block; font-size: 8px; font-weight: 400; margin-top: 3px; color: var(--settings-muted); }
 .cardinal-label { font-size: 12px; color: #7d8877; font-weight: 550; text-shadow: 0 1px 5px #fff; }
 .cardinal-north { color: #a16e51; font-weight: 750; }
 .sun-position-label { display: block; transform: translateY(-25px); font-size: 10px; white-space: nowrap; background: #fff8de; color: #9a7738; padding: 4px 7px; border-radius: 4px; }
@@ -121,9 +121,9 @@
 /* The same solar controls drive the exterior and the apartment. */
 .apartment-workspace { grid-template-columns: minmax(0, 1fr) 304px; }
 .apartment-workspace .apartment-inspector { padding: 22px 20px; }
-.apartment-context-toggle { position: absolute; top: 81px; right: 22px; z-index: 30; display: flex; align-items: center; gap: 7px; min-height: 37px; padding: 8px 11px; border: 1px solid #d7dfce; border-radius: 5px; background: #fffef7eb; color: #637457; font-size: 12px; }
+.apartment-context-toggle { position: absolute; top: 81px; right: 22px; z-index: 30; display: flex; align-items: center; gap: 7px; min-height: 37px; padding: 8px 11px; border: 1px solid var(--settings-border); border-radius: 5px; background: var(--settings-bg); color: var(--settings-text); font-size: 12px; }
 .apartment-context-toggle > span { font-size: 17px; line-height: 1; }
-.apartment-context-toggle[aria-pressed=true] { background: var(--settings-accent-soft); border-color: #b9c8aa; color: #49613b; }
+.apartment-context-toggle[aria-pressed=true] { background: var(--settings-accent-soft); border-color: var(--settings-accent); color: var(--settings-accent); }
 .apartment-context-toggle:hover { background: var(--settings-accent-soft); }
 .apartment-location-card { padding-bottom: 23px; margin-bottom: 22px; border-bottom: 1px solid var(--settings-border); }
 .apartment-location-card .eyebrow { font-size: 10px; color: var(--ui-warm); }
@@ -132,18 +132,18 @@
 .apartment-location-card p small { font-size: 11px; color: var(--ui-warm); }
 .building-section-options { display: grid; grid-template-columns: .9fr 1.1fr 1fr; gap: 3px; padding: 3px; border-radius: 5px; background: var(--settings-surface); }
 .building-section-options button { padding: 9px 3px; border: 0; border-radius: 4px; color: var(--settings-muted); font-size: 11px; background: transparent; }
-.building-section-options button[aria-pressed=true] { background: var(--settings-bg); color: var(--settings-text); box-shadow: 0 1px 5px #3541390c; }
+.building-section-options button[aria-pressed=true] { background: var(--settings-bg); color: var(--settings-text); box-shadow: 0 1px 5px #191b200c; }
 .apartment-locate { display: block; padding: 10px 0; margin: 2px 0 5px; border: 0; background: transparent; color: var(--settings-accent); font-size: 12px; text-align: left; }
 .apartment-locate:hover { color: var(--settings-accent); }
-.apartment-enter { display: flex; width: 100%; justify-content: space-between; align-items: center; padding: 11px 12px; border: 1px solid var(--studio-primary); border-radius: 5px; background: var(--studio-primary); color: white; font-size: 13px; font-weight: 560; text-align: left; gap: 7px; }
-.apartment-enter:hover { background: #0a3ace; }
+.apartment-enter { display: flex; width: 100%; justify-content: space-between; align-items: center; padding: 11px 12px; border: 1px solid var(--studio-primary); border-radius: 5px; background: var(--studio-primary); color: var(--studio-on-primary); font-size: 13px; font-weight: 560; text-align: left; gap: 7px; }
+.apartment-enter:hover { background: var(--studio-primary-hover); }
 .apartment-enter span { font-size: 15px; }
 .apartment-key { width: 7px; height: 7px; display: inline-block; border-radius: 2px; background: #e7a552; margin-left: 8px; }
 .solar-room-focus h2 { font-size: 11px; margin-bottom: 10px; }
 .solar-room-focus > div { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
 .solar-room-focus button { border: 1px solid var(--settings-border); border-radius: 5px; background: var(--settings-surface); color: var(--settings-muted); font-size: 12px; padding: 9px 5px; }
 .solar-room-focus button:hover { background: var(--settings-accent-soft); }
-.solar-room-focus button[aria-pressed=true] { border-color: #becfb0; background: var(--settings-accent-soft); color: var(--settings-text); }
+.solar-room-focus button[aria-pressed=true] { border-color: var(--settings-accent); background: var(--settings-accent-soft); color: var(--settings-text); }
 .solar-room-focus p { color: var(--settings-muted); font-size: 12px; line-height: 1.6; margin: 10px 0 0; }
 .solar-interior-note { background: var(--settings-surface); border-radius: 5px; padding: 12px; margin-top: 21px; }
 .solar-interior-note strong { color: var(--settings-muted); font-size: 12px; font-weight: 550; }
@@ -173,9 +173,9 @@
   .apartment-viewport .scene-guide > span { font-size: 12px; }
 }
 .solar-room-focus .apartment-orientation { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 10px; padding-top: 10px; }
-.apartment-orientation span { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: #929b84; }
-.apartment-orientation b { font-size: 12px; font-weight: 550; color: #778568; }
-.apartment-orientation small { display: block; width: 100%; color: #a4967b; font-size: 10px; margin-top: 1px; }
+.apartment-orientation span { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: var(--settings-muted); }
+.apartment-orientation b { font-size: 12px; font-weight: 550; color: var(--settings-text); }
+.apartment-orientation small { display: block; width: 100%; color: var(--ui-warm); font-size: 10px; margin-top: 1px; }
 
 .viewer-panel :is(.season-presets, .solar-room-focus, .building-section-options) button { min-height: 38px; border-radius: 8px; }
 .viewer-panel :is(.season-presets, .solar-room-focus, .building-section-options) button[aria-pressed=true] {
@@ -190,7 +190,6 @@
 .viewer-panel .solar-heading p { margin: 8px 0 0; }
 .viewer-panel .season-presets button { font-size: 11px; }
 .viewer-panel .season-presets small { font-size: 10px; color: var(--settings-muted); }
-.viewer-panel .solar-time-slider { accent-color: #e58b00; }
 @media (max-width: 390px) {
   .viewer-panel .season-presets { grid-template-columns: repeat(2, 1fr); }
 }

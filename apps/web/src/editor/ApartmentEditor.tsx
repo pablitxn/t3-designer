@@ -1,5 +1,6 @@
 import { button, input } from '../private/ui'
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { pageWithFallback } from '../lib/route-page'
+import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { getAssetMobility, isFixtureMovable, type Fixture, type FoundationModels, type ProjectSnapshot } from '@t3-designer/scene-schema'
 import { polygonCentroid } from '@t3-designer/geometry'
 import { useLocale } from '../i18n/useLocale'
@@ -21,7 +22,13 @@ const label = 'tw:grid tw:gap-1.5 tw:text-xs tw:font-medium'
 const muted = 'tw:text-[color:var(--settings-muted)] tw:text-xs tw:leading-5'
 const heading = 'tw:m-0 tw:text-xs tw:font-semibold tw:uppercase tw:tracking-wide'
 type History = { past: ProjectSnapshot[]; future: ProjectSnapshot[] }
-const Walkthrough = lazy(() => import('../walkthrough/Walkthrough').then(module => ({ default: module.Walkthrough })))
+const Walkthrough = pageWithFallback(
+  () => import('../walkthrough/Walkthrough').then(module => module.Walkthrough),
+  function Loading() {
+    const { locale } = useLocale()
+    return <p role="status">{walkCopy[locale].loading}</p>
+  },
+)
 
 function NumberField({ name, value, disabled, onChange, minimum = -1000, maximum = 1000, step = .05, length = false }: { name: string; value: number; disabled: boolean; onChange: (value: number) => void; minimum?: number; maximum?: number; step?: number; length?: boolean }) {
   const units = useUnits()
@@ -160,7 +167,7 @@ export function ApartmentEditor({ snapshot, onChange, readOnly, foundationModels
     const data = new FormData(event.currentTarget), number = (key: string) => units.toMeters(Number(data.get(key)))
     apply(current => addPartition(current, { id: `partition-${crypto.randomUUID()}`, from: [number('fromX'), number('fromZ')], to: [number('toX'), number('toZ')], height: number('height'), thickness: number('thickness') }))
   }
-  if (walking) return <Suspense fallback={<p role="status">{walkCopy[locale].loading}</p>}><Walkthrough memory={visit} snapshot={scene} context={walkContext} onClose={() => { window.location.hash = 'editor'; setWalking(false) }} /></Suspense>
+  if (walking) return <Walkthrough memory={visit} snapshot={scene} context={walkContext} onClose={() => { window.location.hash = 'editor'; setWalking(false) }} />
   return <section className="design-editor" aria-label={c.title} onKeyDown={keyDown}>
     <header className="design-editor-heading">
       <div>
@@ -168,7 +175,8 @@ export function ApartmentEditor({ snapshot, onChange, readOnly, foundationModels
         <p className={`${muted} tw:mb-0 tw:mt-1`}>{readOnly ? c.readonly : c.subtitle}</p>
       </div>
       <div className="design-editor-history">
-        <button className={button} onClick={() => { window.location.hash = 'walkthrough'; setWalking(true) }}>
+        <button className={button} onPointerEnter={Walkthrough.preload} onFocus={Walkthrough.preload}
+          onClick={() => { window.location.hash = 'walkthrough'; setWalking(true) }}>
           <StudioIcon name="walkthrough" />{walkCopy[locale].launch}
         </button>
         <button className={button} disabled={readOnly || !history.past.length} onClick={() => travel('past')}

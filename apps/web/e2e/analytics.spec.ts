@@ -1,3 +1,4 @@
+import { openSettings } from './settings-helpers'
 import { openApartmentDetails, openSolarControls } from './viewer-helpers'
 import { creditFixture } from './credit-fixture'
 import { createHash } from 'node:crypto'
@@ -8,6 +9,8 @@ import type { Job } from '@t3-designer/asset-schema'
 import { ProjectSnapshotSchema } from '@t3-designer/scene-schema'
 import { CONSENT_KEY as consentKey, POLICY_VERSION } from '../src/lib/analytics-policy.ts'
 import { siteConfigFixture } from './site-config-fixture'
+import { currentFixtures } from '../src/data/current-state'
+import { previewFixture } from '../src/data/demo-preview'
 
 // This suite must run against the isolated production build, not Vite's dev server.
 test.skip(process.env.T3_ANALYTICS_E2E !== '1', 'Run with playwright.analytics.config.ts')
@@ -57,7 +60,7 @@ async function interceptAnalytics(page: Page, options: {
 }
 
 async function preferences(page: Page) {
-  await page.locator('.settings-trigger').click()
+  await openSettings(page)
   await page.locator('.settings-dialog').getByRole('button', { name: /^(Privacy|Privacidad|Confidentialité)$/ }).click()
   await expect(page.getByTestId('settings-analytics-status')).toBeVisible()
 }
@@ -91,7 +94,7 @@ test('first visit and rejection make no analytics requests, including after relo
   await idle(page)
   expect(capture.scripts).toHaveLength(0)
   expect(capture.posts).toHaveLength(0)
-  await expect(page.locator('.settings-trigger')).toBeVisible()
+  await expect(page.locator('.user-options-trigger')).toBeVisible()
 })
 
 test('acceptance loads the real tracker once and sends only sanitized, deduplicated SPA payloads to the prefixed collector', async ({ page }) => {
@@ -118,7 +121,13 @@ test('acceptance loads the real tracker once and sends only sanitized, deduplica
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('t3-designer.demo-layout.v1')!).placements)
   expect(saved).toHaveLength(1)
   expect(saved[0].id).toBe('living-table')
-  expect(saved[0].position[0]).toBeCloseTo(saved[0].baseline.position[0] - .1, 4)
+  // Keyboard steps are measured in the displayed apartment. Storage uses
+  // the reference plan so a preview change can leave saved layouts intact.
+  const table = currentFixtures.find(fixture => fixture.id === 'living-table')!
+  expect(saved[0].baseline.position).toEqual(table.position)
+  const moved = previewFixture({ ...table, position: saved[0].position })
+  expect(moved.position[0]).toBeCloseTo(previewFixture(table).position[0] - .1, 4)
+  expect(moved.position.slice(1)).toEqual(previewFixture(table).position.slice(1))
   expect(saved[0].rotation).toBeCloseTo(Math.PI / 2)
   await idle(page)
   expect(capture.posts).toHaveLength(beforeArrangement)
@@ -592,7 +601,7 @@ test('mobile choices and privacy controls remain keyboard accessible', async ({ 
   await page.screenshot({ path: '/tmp/t3-analytics-mobile-dialog.png' })
   await page.keyboard.press('Escape')
   await expect(page.locator('.settings-dialog')).not.toBeVisible()
-  await expect(page.locator('.settings-trigger')).toBeFocused()
+  await expect(page.locator('.user-options-trigger')).toBeFocused()
 })
 
 const privacyLanguages = [

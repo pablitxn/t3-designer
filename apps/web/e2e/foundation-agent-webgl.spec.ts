@@ -20,6 +20,7 @@ test('both agent candidates render actual WebGL geometry and allow inspection of
     await expect(canvas).toBeVisible({ timeout: 30_000 })
     await canvas.scrollIntoViewIfNeeded()
     expect(await canvas.evaluate(element => !!(element as HTMLCanvasElement).getContext('webgl2'))).toBe(true)
+    const initialCanvas = await canvas.elementHandle()
     await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
     const bounds = await canvas.boundingBox()
     expect(bounds!.width).toBeGreaterThan(400)
@@ -54,6 +55,8 @@ test('both agent candidates render actual WebGL geometry and allow inspection of
       await workshop.evaluate(element => element.scrollIntoView({ block: 'start' }))
       await page.screenshot({ path: '/tmp/t3-foundation-agent-desktop.png', animations: 'disabled' })
     }
+    // View and floor changes should only refit the camera, keeping the renderer alive.
+    expect(await canvas.evaluate((current, initial) => current === initial, initialCanvas)).toBe(true)
   }
   expect(errors).toEqual([])
   expect(server.starts).toHaveLength(0)

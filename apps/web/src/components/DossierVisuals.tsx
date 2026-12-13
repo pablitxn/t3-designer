@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { SITE_BUILDINGS, SITE_PARCEL } from '../data/building-site'
 import { t3Apartment } from '../data/t3'
 
-export function DossierIcon({ name, size = 18 }: { name: 'book' | 'home' | 'building' | 'sun' | 'source' | 'question' | 'search' | 'arrow' | 'close' | 'download' | 'print' | 'check'; size?: number }) {
+export function DossierIcon({ name, size = 16 }: { name: 'book' | 'home' | 'building' | 'sun' | 'source' | 'question' | 'search' | 'arrow' | 'close' | 'download' | 'print' | 'check'; size?: number }) {
   const paths = {
     book: <><path d="M12 5c-3-2-7-2-9-1v15c3-1 6-1 9 1 3-2 6-2 9-1V4c-2-1-6-1-9 1Z" /><path d="M12 5v15M6 8h3M6 11h3M15 8h3M15 11h3" /></>,
     home: <><path d="m3 10 9-7 9 7M5 9v12h14V9M9 21v-8h6v8" /></>,
@@ -18,7 +18,7 @@ export function DossierIcon({ name, size = 18 }: { name: 'book' | 'home' | 'buil
     print: <><path d="M6 8V3h12v5M6 17H3V8h18v9h-3M6 14h12v7H6ZM17 11h1" /></>,
     check: <path d="m5 12 4 4L19 6" />,
   }
-  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>
 }
 
 /** The demo plot and surrounding geometry use the same local coordinates as the viewer. */
@@ -31,14 +31,14 @@ export function DossierSitePlan() {
   const width = Math.max(...points.map(point => point[0])) - xMin + 22
   const height = Math.max(...points.map(point => point[1])) - zMin + 12
   return <svg viewBox={`${xMin} ${zMin} ${width} ${height}`} role="img" aria-label={t('ui.sitePlanAlt')}>
-    <defs><pattern id={id} width="5" height="5" patternUnits="userSpaceOnUse"><circle cx="0.3" cy="0.3" r="0.19" fill="#aab7cf" /></pattern></defs>
+    <defs><pattern id={id} width="5" height="5" patternUnits="userSpaceOnUse"><circle cx="0.3" cy="0.3" r="0.19" fill="var(--settings-muted)" fillOpacity=".45" /></pattern></defs>
     <rect x={xMin - width} y={zMin - height} width={3 * width} height={3 * height} fill={`url(#${id})`} />
-    {SITE_BUILDINGS.filter(building => !building.isTarget).map(building => <polygon key={building.id} points={building.footprint.map(point => point.join(',')).join(' ')} fill="#d8dfeb" stroke="#c3ccdd" strokeWidth="0.3" />)}
-    <polygon points={points.map(point => point.join(',')).join(' ')} fill="#bfd2ff" fillOpacity="0.55" stroke="#4774ed" strokeWidth="0.45" strokeDasharray="1.2 0.9" />
-    {SITE_BUILDINGS.filter(building => building.isTarget).map(building => <polygon key={building.id} points={building.footprint.map(point => point.join(',')).join(' ')} fill="#2860ff" stroke="#0f43cf" strokeWidth="0.5" />)}
-    <circle cx="0" cy="0" r="1.5" fill="#ffffff" stroke="#0f43cf" strokeWidth="0.6" />
-    <path d={`M${xMin + width - 7} ${zMin + 15}v-7m-2.2 3 2.2-3 2.2 3`} stroke="#344461" strokeWidth="0.6" fill="none" />
-    <text x={xMin + width - 7} y={zMin + 6} fontSize="3.3" textAnchor="middle" fill="#344461">N</text>
+    {SITE_BUILDINGS.filter(building => !building.isTarget).map(building => <polygon key={building.id} points={building.footprint.map(point => point.join(',')).join(' ')} fill="var(--settings-border)" stroke="var(--settings-muted)" strokeOpacity=".4" strokeWidth="0.3" />)}
+    <polygon points={points.map(point => point.join(',')).join(' ')} fill="var(--settings-accent)" fillOpacity=".16" stroke="var(--settings-accent)" strokeWidth="0.45" strokeDasharray="1.2 0.9" />
+    {SITE_BUILDINGS.filter(building => building.isTarget).map(building => <polygon key={building.id} points={building.footprint.map(point => point.join(',')).join(' ')} fill="var(--studio-primary)" stroke="var(--settings-accent)" strokeWidth="0.5" />)}
+    <circle cx="0" cy="0" r="1.5" fill="var(--studio-on-primary)" stroke="var(--settings-accent)" strokeWidth="0.6" />
+    <path d={`M${xMin + width - 7} ${zMin + 15}v-7m-2.2 3 2.2-3 2.2 3`} stroke="var(--settings-text)" strokeWidth="0.6" fill="none" />
+    <text x={xMin + width - 7} y={zMin + 6} fontSize="3.3" textAnchor="middle" fill="var(--settings-text)">N</text>
   </svg>
 }
 

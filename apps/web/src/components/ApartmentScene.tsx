@@ -1,20 +1,28 @@
-import { useEffect, useMemo, useRef, type ComponentRef, type RefObject } from 'react'
+import { useEffect, useId, useMemo, useRef, type ComponentRef, type RefObject } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { OrbitControls } from '@react-three/drei'
 import { Vector3, PerspectiveCamera, Group } from 'three'
 import { apartmentBounds, polygonBounds, polygonCentroid } from '@t3-designer/geometry'
 import type { Apartment as ApartmentData, Fixture, Point2D } from '@t3-designer/scene-schema'
 import { Apartment } from './Apartment'
+import { ApartmentPendant } from './DemoPendant'
+import { DemoBalcony } from './DemoBalcony'
 import { InteriorSunlight } from './InteriorSunlight'
-import { BuildingContext } from './BuildingContext'
+import { WalkSky } from '../walkthrough/WalkSky'
+import { BuildingContext, SiteGround } from './BuildingContext'
 import { APARTMENT_PLACEMENT } from '../data/apartment-placement'
 import type { SolarPosition } from '../lib/solar'
 import { advanceCameraTransition, type CameraTransition } from '../lib/camera-transition'
 import { useTranslation } from 'react-i18next'
+import { useResolvedTheme } from '../lib/theme'
 import { useUnits } from '../lib/useUnits'
 import { roomLabel } from '../i18n/workspace-labels'
 import { ApartmentFallback } from './ApartmentFallback'
+import { apartmentBackdrop } from './apartment-backdrop'
 import { WebGLGuard } from './WebGLGuard'
+import { ViewerShadows } from './ViewerShadows'
+import { PublicCanvas } from './PublicCanvases'
+import { PrepareShaders } from './PrepareShaders'
 import { ObjectInteractions } from '../editor/ObjectInteractions'
 import { currentFixtures } from '../data/current-state'
 import { demoAssets } from '../data/demo-catalog'
@@ -87,7 +95,9 @@ function SceneCamera({ apartment, view, focusRoomId, showContext, controlsRef, t
     const header = width <= 770 ? 60 : 74
     const available = Math.max(height - header - footer, height * .48)
     const fit = Math.max(1, height * (view.mode === 'top' ? .88 : .67) / available)
-    const span = Math.max(bounds.width * fit, bounds.depth * fit, bounds.width / aspect) * (showContext && !focusRoom ? 1.4 : 1)
+    // The oblique view projects opposite corners beyond the plan width on phones.
+    const projectedWidth = bounds.width * (view.mode === '3d' && !focusRoom ? 1.18 : 1)
+    const span = Math.max(bounds.width * fit, bounds.depth * fit, projectedWidth / aspect) * (showContext && !focusRoom ? 1.4 : 1)
     if (width > 0 && height > 0) camera.setViewOffset(width, height, 0, (footer - header) / 2, width, height)
     // Flush any remaining drag momentum before applying a deliberate view reset.
     controls.enableDamping = false
@@ -148,6 +158,20 @@ function SceneCamera({ apartment, view, focusRoomId, showContext, controlsRef, t
   )
 }
 
+// A theme change only redraws the backdrop, leaving the camera and sun alone.
+function Backdrop({ x, z, daylight, showContext }: { x: number; z: number; daylight: boolean; showContext: boolean }) {
+  const theme = useResolvedTheme()
+  const { background, axis, grid } = apartmentBackdrop[daylight ? theme : 'night']
+  return <>
+    <color attach="background" args={[background]} />
+    {!showContext && <mesh position={[x, -.155, z]} rotation={[-Math.PI / 2, 0, 0]}>
+      <planeGeometry args={[120, 120]} />
+      <meshBasicMaterial color={background} toneMapped={false} />
+    </mesh>}
+    {!showContext && <gridHelper position={[x, -.15, z]} args={[30, 30, axis, grid]} material-toneMapped={false} />}
+  </>
+}
+
 export function ApartmentScene({ apartment, cutaway, showLabels, showFixtures = true, focusRoomId, view, sun, showContext, fixtures = currentFixtures, editing }: ApartmentSceneProps) {
   const { t } = useTranslation('workspace')
   const { formatArea } = useUnits()
@@ -160,10 +184,14 @@ export function ApartmentScene({ apartment, cutaway, showLabels, showFixtures = 
     return perspective
   }, [])
   const labelElements = useRef(new Map<string, HTMLDivElement>())
+  const visit = useId()
   const controlsRef = useRef<ComponentRef<typeof OrbitControls>>(null)
   const transition = useRef<CameraTransition | null>(null)
   const objects = useRef(new Map<string, Group>())
   const editableScene = useMemo(() => ({ fixtures, assets: demoAssets }), [fixtures])
+  const fixtureEditing = useMemo(() => editing?.enabled
+    ? { objects, enabled: true, selectedId: editing.selectedId }
+    : undefined, [editing?.enabled, editing?.selectedId])
   const labels = useMemo<RoomLabel[]>(() => [
     ...apartment.rooms.map((room) => ({ id: room.id, area: room.reportedArea, position: polygonCentroid(room.polygon), extra: false })),
     ...(apartment.balcony ? [{ id: apartment.balcony.id, area: apartment.balcony.reportedArea, position: polygonCentroid(apartment.balcony.polygon), extra: true }] : []),
@@ -172,6 +200,7 @@ export function ApartmentScene({ apartment, cutaway, showLabels, showFixtures = 
   return (
     <div className="scene-surface" tabIndex={editing?.enabled ? 0 : undefined} aria-label={editing?.enabled ? editing.label : undefined}>
     <WebGLGuard fallback={<ApartmentFallback {...{ apartment, cutaway, showLabels, showFixtures, focusRoomId, view, sun, showContext, fixtures, editing }} labels={labels} elements={labelElements} />}>
+    <PublicCanvas viewer="apartment" editing={editing?.enabled}>
     <Canvas
       frameloop="demand"
       camera={camera}
@@ -181,23 +210,26 @@ export function ApartmentScene({ apartment, cutaway, showLabels, showFixtures = 
       aria-label={t('apartment.canvasAria')}
       style={{ touchAction: 'none' }}
     >
-      <color attach="background" args={[sun.isDaylight ? '#f2f5fc' : '#354365']} />
+      <PrepareShaders />
+      <Backdrop x={x} z={z} daylight={sun.isDaylight} showContext={showContext} />
+      {showContext && <WalkSky sun={sun} rotationY={APARTMENT_PLACEMENT.rotationY} />}
       <InteriorSunlight apartment={apartment} sun={sun} />
+      <ViewerShadows sun={sun} apartment={apartment} fixtures={fixtures} showFixtures={showFixtures}
+        cutaway={cutaway} showContext={showContext} editing={editing?.enabled} />
       <group rotation={[0, -APARTMENT_PLACEMENT.rotationY, 0]}>
         <group position={APARTMENT_PLACEMENT.position.map(value => -value) as [number, number, number]}>
-          <BuildingContext visible={showContext} cutaway="floor" showNeighbors />
+          {showContext && <SiteGround sun={sun} />}
+          <BuildingContext altitude={sun.altitude} visible={showContext} cutaway="floor" showNeighbors />
         </group>
       </group>
-      <mesh position={[x, showContext ? -APARTMENT_PLACEMENT.position[1] - .15 : -.155, z]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow={showContext}>
-        <planeGeometry args={[120, 120]} />
-        <meshBasicMaterial color={sun.isDaylight ? '#ecf1f9' : '#354365'} toneMapped={false} />
-      </mesh>
-      {!showContext && <gridHelper position={[x, -0.15, z]} args={[30, 30, sun.isDaylight ? '#bcc9dc' : '#415072', sun.isDaylight ? '#d9e1ef' : '#3d4b68']} />}
-      <Apartment apartment={apartment} fixtures={fixtures} cutaway={cutaway} showFixtures={showFixtures} solarStudy editing={editing ? { objects, enabled: editing.enabled, selectedId: editing.selectedId } : undefined} />
-      <SceneCamera apartment={apartment} view={view} focusRoomId={focusRoomId} showContext={showContext} controlsRef={controlsRef} transition={transition} />
+      <Apartment apartment={apartment} fixtures={fixtures} cutaway={cutaway} showFixtures={showFixtures} solarStudy editing={fixtureEditing} />
+      <ApartmentPendant cutaway={cutaway} />
+      {showFixtures && <DemoBalcony cutaway={cutaway} />}
+      <SceneCamera key={visit} apartment={apartment} view={view} focusRoomId={focusRoomId} showContext={showContext} controlsRef={controlsRef} transition={transition} />
       {editing?.enabled && <ObjectInteractions scene={editableScene} editable onSelect={editing.onSelect} onMove={editing.onMove} onDragStart={() => { transition.current = null }} snap={.1} mode={view.mode} objects={objects} controls={controlsRef} />}
       <LabelProjection labels={labels} elements={labelElements} enabled={showLabels} />
     </Canvas>
+    </PublicCanvas>
     </WebGLGuard>
     {showLabels && (
       <div className="labels-overlay" aria-label={t('apartment.roomLabelsAria')}>

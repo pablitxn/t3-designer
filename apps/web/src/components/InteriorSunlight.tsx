@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useThree } from '@react-three/fiber'
-import { Color, DirectionalLight, Object3D, PMREMGenerator, Vector3 } from 'three'
+import { Color, DirectionalLight, Object3D, PMREMGenerator, Vector3, type WebGLRenderTarget } from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { apartmentBounds } from '@t3-designer/geometry'
 import type { Apartment } from '@t3-designer/scene-schema'
@@ -19,15 +19,25 @@ export function InteriorSunlight({ apartment, sun }: { apartment: Apartment; sun
   const direction = siteDirectionToApartment(sun.direction)
 
   useEffect(() => {
-    const environment = new RoomEnvironment()
-    const generator = new PMREMGenerator(gl)
-    const output = generator.fromScene(environment, .04)
     const previous = scene.environment
-    scene.environment = output.texture
-    invalidate()
-    environment.dispose()
-    generator.dispose()
-    return () => { scene.environment = previous; output.dispose() }
+    let output: WebGLRenderTarget
+    const rebuild = () => {
+      output?.dispose()
+      const environment = new RoomEnvironment()
+      const generator = new PMREMGenerator(gl)
+      output = generator.fromScene(environment, .04)
+      scene.environment = output.texture
+      environment.dispose()
+      generator.dispose()
+      invalidate()
+    }
+    rebuild()
+    gl.domElement.addEventListener('webglcontextrestored', rebuild)
+    return () => {
+      gl.domElement.removeEventListener('webglcontextrestored', rebuild)
+      scene.environment = previous
+      output.dispose()
+    }
   }, [gl, scene, invalidate])
 
   useLayoutEffect(() => {

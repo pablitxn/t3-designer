@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 from pathlib import Path
 import sys
 
@@ -31,7 +32,56 @@ def digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def render_asset(source: Path, output: Path, resolution: int, samples: int, *, view_name=None) -> dict:
+def studio_floor(height: float, size: float) -> None:
+    """Render contact on transparent film without cutting off a long cast shadow."""
+    bpy.ops.mesh.primitive_plane_add(size=size * 12, location=(0, 0, height - .0001))
+    floor = bpy.context.object
+    floor.visible_shadow = floor.visible_diffuse = floor.visible_glossy = False
+    mat = bpy.data.materials.new('Studio contact')
+    mat.use_nodes = True
+    floor.data.materials.append(mat)
+    nodes, links = mat.node_tree.nodes, mat.node_tree.links
+
+    def math_node(operation, a, b):
+        node = nodes.new('ShaderNodeMath')
+        node.operation = operation
+        for socket, value in zip(node.inputs, (a, b)):
+            if isinstance(value, (int, float)):
+                socket.default_value = value
+            else:
+                links.new(value, socket)
+        return node.outputs[0]
+
+    # Short rays resolve individual glides. Longer rays soften the open
+    # space under the seat. The floor never contributes to the GLB material.
+    def contact(distance, weight):
+        ao = nodes.new('ShaderNodeAmbientOcclusion')
+        ao.samples = 6
+        ao.inputs['Distance'].default_value = distance * size
+        return math_node('MULTIPLY', weight, math_node('SUBTRACT', 1, ao.outputs['AO']))
+
+    occlusion = math_node('ADD', contact(.05, .48), contact(.42, .49))
+    coords = nodes.new('ShaderNodeSeparateXYZ')
+    links.new(nodes.new('ShaderNodeTexCoord').outputs['Window'], coords.inputs[0])
+    u, v = coords.outputs[:2]
+    def edge(t):
+        return math_node('MINIMUM', t, math_node('SUBTRACT', 1, t))
+
+    feather = nodes.new('ShaderNodeMapRange')
+    feather.interpolation_type = 'SMOOTHSTEP'
+    feather.inputs['From Max'].default_value = .085
+    links.new(math_node('MINIMUM', edge(u), edge(v)), feather.inputs[0])
+    shadow = nodes.new('ShaderNodeEmission')
+    shadow.inputs['Color'].default_value = (.014, .011, .009, 1)
+    mix = nodes.new('ShaderNodeMixShader')
+    links.new(math_node('MULTIPLY', occlusion, feather.outputs[0]), mix.inputs[0])
+    links.new(nodes.new('ShaderNodeBsdfTransparent').outputs[0], mix.inputs[1])
+    links.new(shadow.outputs[0], mix.inputs[2])
+    links.new(mix.outputs[0], nodes.get('Material Output').inputs['Surface'])
+
+
+def render_asset(source: Path, output: Path, resolution: int, samples: int, *, view_name=None,
+                 studio_angle: tuple[float, float] | None = None) -> dict:
     before = digest(source)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.gltf(filepath=str(source))
@@ -62,8 +112,13 @@ def render_asset(source: Path, output: Path, resolution: int, samples: int, *, v
     }.get(source.stem, 1.18)
     angles = {'front': (0, -1, 0), 'side': (1, 0, 0), 'preview': (1.95, -2.9, 1.53)}
     direction = angles[view_name] if view_name else (1.38, -2.9, elevation)
+    if studio_angle:
+        azimuth, altitude = map(math.radians, studio_angle)
+        direction = (math.sin(azimuth), -math.cos(azimuth), math.tan(altitude))
     camera.location = target + Vector(direction).normalized() * size * 4
     camera.rotation_euler = (target - camera.location).to_track_quat('-Z', 'Y').to_euler()
+    if studio_angle == (0, 90):
+        camera.rotation_euler = (0, 0, 0)
     rotation = camera.rotation_euler.to_quaternion()
     view = rotation.inverted()
     projected = [view @ (obj.matrix_world @ v.co - target) for obj in meshes for v in obj.data.vertices]
@@ -75,6 +130,20 @@ def render_asset(source: Path, output: Path, resolution: int, samples: int, *, v
     if view_name in ('front', 'side'):
         # Match the orthographic measurement overlay in PublicAssetsExplorer.
         camera_data.ortho_scale = size * 1.3
+    if studio_angle and view_name == 'preview':
+        # Long-lens product shot. Frame the projected mesh at its true depth
+        # and reserve room for the contact shadow below the nearest foot.
+        distance = 4 * size
+        frame = [p * (distance / (distance - p.z)) for p in projected]
+        x0, x1 = min(p.x for p in frame), max(p.x for p in frame)
+        y0, y1 = min(p.y for p in frame), max(p.y for p in frame)
+        span = max(x1 - x0, y1 - y0) * 1.17
+        camera.location = target + Vector(direction).normalized() * distance
+        camera_data.type = 'PERSP'
+        camera_data.lens = camera_data.sensor_width * distance / span
+        camera_data.shift_x = (x0 + x1) / (2 * span)
+        camera_data.shift_y = (y0 + y1) / (2 * span) - .024
+        studio_floor(lower.z, size)
     camera_data.clip_start = .001
     camera_data.clip_end = size * 20
     scene.camera = camera

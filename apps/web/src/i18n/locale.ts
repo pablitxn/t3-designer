@@ -31,13 +31,32 @@ export function resolveLocale(preference: LanguagePreference, languages: readonl
   return preference === 'auto' ? detectLocale(languages) : preference
 }
 
+// Timeline updates and chart tables repeatedly use a small set of display formats.
+const numbers = new Map<string, Intl.NumberFormat>()
+const dates = new Map<string, Intl.DateTimeFormat>()
+
 export function numberFormatter(locale: Locale, digits = 0) {
-  return new Intl.NumberFormat(formattingLocales[locale], { minimumFractionDigits: digits, maximumFractionDigits: digits })
+  const key = `${locale}/${digits}`
+  let formatter = numbers.get(key)
+  if (!formatter) {
+    formatter = new Intl.NumberFormat(formattingLocales[locale], { minimumFractionDigits: digits, maximumFractionDigits: digits })
+    if (numbers.size >= 32) numbers.delete(numbers.keys().next().value!)
+    numbers.set(key, formatter)
+  }
+  return formatter
 }
 
 /** UI language never changes the geographic study's civil timezone. */
 export function dateFormatter(locale: Locale, options: Intl.DateTimeFormatOptions) {
-  return new Intl.DateTimeFormat(formattingLocales[locale], { ...options, timeZone: 'Europe/Paris' })
+  const settings = { ...options, timeZone: 'Europe/Paris' }
+  const key = `${locale}/${JSON.stringify(settings)}`
+  let formatter = dates.get(key)
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat(formattingLocales[locale], settings)
+    if (dates.size >= 32) dates.delete(dates.keys().next().value!)
+    dates.set(key, formatter)
+  }
+  return formatter
 }
 
 export function compassBearing(locale: Locale, azimuth: number) {

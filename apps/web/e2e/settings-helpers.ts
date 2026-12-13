@@ -4,6 +4,10 @@ export const languageLabel = /^(Language|Idioma|Langue)$/
 export const appearanceLabel = /^(Appearance|Apariencia|Apparence)$/
 
 export async function openSettings(page: Page) {
+  // Private pages keep a direct settings button.
+  await page.locator('.user-options-trigger, .settings-trigger:visible').first().waitFor()
+  const options = page.locator('.user-options-trigger')
+  if (await options.isVisible() && !await page.locator('.settings-trigger').isVisible()) await options.click()
   await page.locator('.settings-trigger').click()
   const dialog = page.locator('.settings-dialog')
   await expect(dialog).toBeVisible()

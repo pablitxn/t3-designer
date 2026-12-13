@@ -59,12 +59,33 @@ export function assembleFoundationScenes(projectId: string, name: string, dwelli
   })
 }
 
-/** Update one floor while sharing the building's solar moment and installation. */
+/** Keep each floor independently editable. Only the direction tuples are
+ * nested inside the selected position and quarter-hour samples. */
+function copySolarDay(solar: ProjectSnapshot['solar']): ProjectSnapshot['solar'] {
+  return {
+    ...solar,
+    selected: { ...solar.selected, direction: [...solar.selected.direction] },
+    samples: solar.samples.map(sample => ({ ...sample, direction: [...sample.direction] })),
+  }
+}
+
 export function updateFoundationFloor(models: FoundationModels, scene: ProjectSnapshot): FoundationModels {
-  return { ...models, levels: models.levels.map(level => ({
-    ...level,
-    scene: { ...(level.id === models.activeLevelId ? scene : level.scene), solar: structuredClone(scene.solar), buildingEnergy: scene.buildingEnergy ? structuredClone(scene.buildingEnergy) : undefined },
-  })) }
+  const active = models.levels.find(level => level.id === models.activeLevelId)?.scene
+  // A new solar study needs independent snapshots. Layout and energy edits
+  // at the same instant can keep the existing immutable timeline.
+  const newStudy = active?.solar.selected.utc !== scene.solar.selected.utc
+    || active.solar.timeZone !== scene.solar.timeZone
+    || active.site.latitude !== scene.site.latitude || active.site.longitude !== scene.site.longitude
+  const { buildingEnergy } = scene
+  const levels = models.levels.map(level => {
+    const current = level.id === models.activeLevelId ? scene : level.scene
+    const solar = newStudy ? copySolarDay(scene.solar) : scene.solar
+    if (current.solar === solar && current.buildingEnergy === buildingEnergy) {
+      return current === level.scene ? level : { ...level, scene: current }
+    }
+    return { ...level, scene: { ...current, solar, buildingEnergy } }
+  })
+  return { ...models, levels }
 }
 
 /** Building corrections update geographic context without rebuilding a floor's

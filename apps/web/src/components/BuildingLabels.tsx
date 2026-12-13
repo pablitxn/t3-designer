@@ -11,7 +11,7 @@ export type BuildingLabelAnchor = {
 export type BuildingLabel = BuildingLabelAnchor & {
   text: string
   subtitle?: string
-  kind: 'building' | 'cardinal' | 'sun'
+  kind: 'building' | 'cardinal' | 'sun' | 'river'
 }
 
 type LabelElements = RefObject<Map<string, HTMLDivElement>>
@@ -56,6 +56,7 @@ export function BuildingLabelOverlay({ labels, elements }: {
     style={{ position: 'absolute', inset: 0, overflow: 'hidden', pointerEvents: 'none', zIndex: 20 }}>
     {labels.map(label => {
       const className = label.kind === 'building' ? 'building-model-label'
+        : label.kind === 'river' ? 'river-label'
         : label.kind === 'sun' ? 'sun-position-label'
           : `cardinal-label${label.text === 'N' ? ' cardinal-north' : ''}`
       return <div key={label.id}

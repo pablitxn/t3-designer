@@ -9,6 +9,8 @@ import { Mesh, PCFShadowMap, PerspectiveCamera } from 'three'
 import { useTranslation } from 'react-i18next'
 import { Wall } from '../components/Wall'
 import { WebGLGuard } from '../components/WebGLGuard'
+import { SiteLandscape } from '../components/SiteLandscape'
+import { WalkSky } from '../walkthrough/WalkSky'
 import { addProjectFixture, projectModelUrl, removeProjectFixture, updateProjectFixture } from './project-scene'
 import { sceneCopy } from './scene-copy'
 import { editorCopy } from '../editor/copy'
@@ -53,7 +55,7 @@ function ProjectContext({ snapshot }: { snapshot: ProjectSnapshot }) {
   const hole = useMemo(() => snapshot.apartment.floorRegions?.length ? [snapshot.apartment.perimeter.map(([x, z]): Point2D => [placement.position[0] + Math.cos(placement.rotationY) * x + Math.sin(placement.rotationY) * z, placement.position[2] - Math.sin(placement.rotationY) * x + Math.cos(placement.rotationY) * z])] : undefined, [snapshot.apartment, placement])
   return <group rotation={[0, -placement.rotationY, 0]}>
     <group position={[-placement.position[0], -placement.position[1], -placement.position[2]]}>
-      <Floor polygon={snapshot.parcel.footprint} holes={hole} elevation={-.04} color="#dce1cf" />
+      <SiteLandscape sun={snapshot.solar.selected} buildings={buildings} roads={snapshot.roads} parcel={snapshot.parcel} holes={hole} />
       {buildings.map(building => building.isTarget ? <group key={building.id}>
         <Volume polygon={building.footprint} holes={building.holes} base={building.groundOffset} height={section.belowTop - building.groundOffset} color="#ddd7c5" />
         {[section.before, section.after].map((polygon, index) => <Volume key={index} polygon={polygon} base={section.belowTop} height={section.ceilingBase - section.belowTop} color="#ddd7c5" />)}
@@ -190,7 +192,10 @@ export function ProjectScene({ snapshot, onChange, readOnly, foundationModels }:
               <DesignLighting scene={snapshot} />
               <DesignEnvelope scene={snapshot} cutaway={lowWalls} />
               {!context && <gridHelper args={[Math.max(bounds.width, bounds.depth) * 3, 30, '#b3c0d6', '#d5dfea']} position={[bounds.center[0], -.15, bounds.center[1]]} />}
-              {context && <ProjectContext snapshot={snapshot} />}
+              {context && <>
+                <WalkSky sun={snapshot.solar.selected} rotationY={snapshot.placement.rotationY} />
+                <ProjectContext snapshot={snapshot} />
+              </>}
               {regional ? <ApartmentSurfaces apartment={snapshot.apartment} floor={snapshot.geometry.floor} ceiling={snapshot.geometry.ceiling} customization={snapshot.customization} /> : <Volume polygon={snapshot.geometry.floor.polygon} base={snapshot.geometry.floor.elevation - snapshot.geometry.floor.thickness} height={snapshot.geometry.floor.thickness} color="#c5c8b9" />}
               {dwelling?.target === 'dwelling' && dwelling.connections.filter(connection => connection.fromLevelId === foundationModels?.activeLevelId || connection.toLevelId === foundationModels?.activeLevelId).map((connection, index) => connection.geometry && <Staircase key={connection.id ?? index} geometry={connection.geometry} yOffset={-elevation} />)}
               {snapshot.apartment.rooms.map(room => {

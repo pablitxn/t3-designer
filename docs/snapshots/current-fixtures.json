@@ -242,9 +242,9 @@
       "roomId": "kitchen",
       "label": "Heladera / freezer",
       "position": [
-        1.7700000000000002,
+        1.9100000000000004,
         0.015,
-        7.888181818181817
+        8.468456251305623
       ],
       "rotation": 3.141592653589793,
       "evidence": "P06 / P11 · acero inoxidable, dos puertas",
@@ -259,7 +259,7 @@
       "position": [
         0.4,
         0.015,
-        7.35
+        7.860274433123806
       ],
       "rotation": 1.5707963267948966,
       "evidence": "P06 / P11 · una pileta de acero",
@@ -274,7 +274,7 @@
       "position": [
         1.06,
         0.015,
-        6.741818181818182
+        7.182092614941988
       ],
       "rotation": 0,
       "evidence": "P08 / V02 · horno negro y placa de cuatro zonas",
@@ -289,7 +289,7 @@
       "position": [
         1.67,
         0.015,
-        6.741818181818182
+        7.182092614941988
       ],
       "rotation": 0,
       "evidence": "P06 / P08 / V02 · roble, frentes enmarcados",
@@ -304,7 +304,7 @@
       "position": [
         1.02,
         0.015,
-        7.928181818181817
+        8.508456251305622
       ],
       "rotation": 3.141592653589793,
       "evidence": "P06 / P08 / V02 · roble, frentes enmarcados",
@@ -319,7 +319,7 @@
       "position": [
         1.67,
         0.925,
-        6.741818181818182
+        7.182092614941988
       ],
       "rotation": 0,
       "evidence": "P08 / P11 · negro, sobre mesada",
@@ -334,7 +334,7 @@
       "position": [
         1.06,
         1.52,
-        6.681818181818182
+        7.122092614941987
       ],
       "rotation": 0,
       "evidence": "P08 · campana y chimenea de acero",
@@ -349,7 +349,7 @@
       "position": [
         0.49,
         1.2,
-        6.601818181818182
+        7.042092614941987
       ],
       "rotation": 0,
       "evidence": "P06 / P11 · carcasa blanca",
@@ -364,7 +364,7 @@
       "position": [
         0.25,
         1.48,
-        7.35
+        7.860274433123806
       ],
       "rotation": 1.5707963267948966,
       "evidence": "P06 / P11 · roble, dos hojas",
@@ -377,9 +377,9 @@
       "roomId": "bathroom",
       "label": "Lavarropas frontal",
       "position": [
-        1.08,
+        1.22,
         0.015,
-        4.9772727272727275
+        5.226486554335928
       ],
       "rotation": 1.5707963267948966,
       "evidence": "P02 · frontal blanco bajo mesada",
@@ -392,9 +392,9 @@
       "roomId": "bathroom",
       "label": "Vanitory y lavabo",
       "position": [
-        1.03,
+        1.17,
         0.015,
-        5.587272727272728
+        5.836486554335927
       ],
       "rotation": 1.5707963267948966,
       "evidence": "P02 · un lavabo circular de acero; el segundo es un reflejo",
@@ -407,9 +407,9 @@
       "roomId": "bathroom",
       "label": "Receptor de ducha",
       "position": [
-        1.7300000000000002,
+        1.8700000000000003,
         0.015,
-        5.911818181818182
+        6.352092614941988
       ],
       "rotation": 0,
       "evidence": "V04 03s · receptor elevado blanco",
@@ -422,9 +422,9 @@
       "roomId": "bathroom",
       "label": "Mampara de ladrillos de vidrio",
       "position": [
-        0.9,
+        1.04,
         0.015,
-        6.141818181818182
+        6.582092614941987
       ],
       "rotation": 0,
       "evidence": "P02 / V04 · bloques translúcidos",
@@ -437,9 +437,9 @@
       "roomId": "bathroom",
       "label": "Toallero radiador",
       "position": [
-        2.0900000000000003,
+        2.2300000000000004,
         0.5,
-        5.057272727272728
+        5.306486554335928
       ],
       "rotation": -1.5707963267948966,
       "evidence": "P02 · blanco, visible en espejo",
@@ -452,9 +452,9 @@
       "roomId": "bathroom",
       "label": "Espejo de baño",
       "position": [
-        0.7949999999999999,
+        0.9349999999999999,
         0.98,
-        5.282272727272727
+        5.5314865543359275
       ],
       "rotation": 1.5707963267948966,
       "evidence": "P02 · sobre lavabo y lavarropas",
@@ -467,9 +467,9 @@
       "roomId": "wc",
       "label": "Inodoro",
       "position": [
-        0.36,
+        0.43,
         0.015,
-        5.330606060606061
+        5.67981988766926
       ],
       "rotation": 3.141592653589793,
       "evidence": "P03 / V04 · cerámica blanca",
@@ -482,9 +482,9 @@
       "roomId": "living",
       "label": "Radiador",
       "position": [
-        2.31,
+        2.45,
         0.18,
-        5.53
+        5.776486554335928
       ],
       "rotation": 1.5707963267948966,
       "evidence": "P07 / P10 / V04 · panel blanco",
@@ -497,9 +497,9 @@
       "roomId": "living",
       "label": "Mesa baja de madera",
       "position": [
-        5.101698113207548,
+        5.173903345619983,
         0.015,
-        7.718181818181817
+        8.298456251305623
       ],
       "rotation": 0,
       "evidence": "V04 44s · junto al acceso al balcón",
@@ -512,9 +512,9 @@
       "roomId": "entrance",
       "label": "Tablero eléctrico",
       "position": [
-        2.0700000000000003,
+        2.2100000000000004,
         2.07,
-        4.04
+        4.208243277167964
       ],
       "rotation": -1.5707963267948966,
       "evidence": "P04 · sobre paso entrada–living",
@@ -527,7 +527,7 @@
       "roomId": "bedroom-1",
       "label": "Radiador",
       "position": [
-        2.1845552560646904,
+        2.116760488477125,
         0.14,
         0.16
       ],
@@ -542,7 +542,7 @@
       "roomId": "bedroom-2",
       "label": "Radiador",
       "position": [
-        5.358840970350405,
+        5.43104620276284,
         0.14,
         0.16
       ],

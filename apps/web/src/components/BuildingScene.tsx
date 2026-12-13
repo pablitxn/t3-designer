@@ -1,25 +1,33 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, type ComponentRef } from 'react'
+import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, type ComponentRef, type ReactNode } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Line, OrbitControls } from '@react-three/drei'
-import { Color, DirectionalLight, Fog, Object3D, Vector3 } from 'three'
+import { Color, DirectionalLight, Object3D, Vector3, type Group } from 'three'
 import { BUILDING_SITE, SITE_BUILDINGS } from '../data/building-site'
-import { APARTMENT_PLACEMENT, apartmentToSite } from '../data/apartment-placement'
-import { t3Apartment } from '../data/t3'
+import { apartmentToSite } from '../data/apartment-placement'
+import { previewApartment, previewPlacement, previewFixtures } from '../data/demo-preview'
 import { Apartment } from './Apartment'
+import { ApartmentPendant } from './DemoPendant'
+import { DemoBalcony } from './DemoBalcony'
+import { SiteShadowCoverage } from './site-shadows'
+import { WalkSky } from '../walkthrough/WalkSky'
 import { BuildingContext, SiteGround, type BuildingCutaway } from './BuildingContext'
 import { BuildingLabelOverlay, BuildingLabelProjection, type BuildingLabel } from './BuildingLabels'
-import { getLocalDate, getSolarDay, type SolarPosition } from '../lib/solar'
+import type { SolarDay, SolarPosition } from '../lib/solar'
 import { solarOrbit } from '../lib/solar-orbit'
 import { advanceCameraTransition, type CameraTransition } from '../lib/camera-transition'
 import { useTranslation } from 'react-i18next'
 import { useLocale } from '../i18n/useLocale'
+import { Riverside } from './Riverside'
 import { BuildingFallback } from './BuildingFallback'
 import { WebGLGuard } from './WebGLGuard'
+import { ViewerShadows } from './ViewerShadows'
+import { PublicCanvas } from './PublicCanvases'
+import { PrepareShaders } from './PrepareShaders'
 import { RooftopSolarPanels } from './RooftopSolarPanels'
 import type { RoofSolarLayout } from '../energy/roof-layout'
 
 export type BuildingSceneProps = {
-  instant: Date
+  day: SolarDay
   sun: SolarPosition
   showNeighbors: boolean
   showSunPath: boolean
@@ -28,7 +36,7 @@ export type BuildingSceneProps = {
   focusApartment: boolean
   focusRoof?: boolean
   solarLayout?: RoofSolarLayout
-  view: { mode: '3d' | 'top'; revision: number }
+  view: { mode: '3d' | 'top' | 'district' | 'river'; revision: number }
 }
 
 function Sunlight({ sun, focusApartment }: Pick<BuildingSceneProps, 'sun' | 'focusApartment'>) {
@@ -40,9 +48,9 @@ function Sunlight({ sun, focusApartment }: Pick<BuildingSceneProps, 'sun' | 'foc
     source.updateMatrixWorld(true)
     sceneTarget.updateMatrixWorld(true)
     source.shadow.updateMatrices(source)
-    const points = focusApartment ? [APARTMENT_PLACEMENT.bounds.minX - 2, APARTMENT_PLACEMENT.bounds.maxX + 2].flatMap(x =>
-      [APARTMENT_PLACEMENT.bounds.minZ - 2, APARTMENT_PLACEMENT.bounds.maxZ + 2].flatMap(z =>
-        [0, APARTMENT_PLACEMENT.wallHeight + 1].map(y => new Vector3(...apartmentToSite([x, y, z]))))) : SITE_BUILDINGS.flatMap(building => building.footprint.flatMap(([x, z]) => [
+    const points = focusApartment ? [previewPlacement.bounds.minX - 2, previewPlacement.bounds.maxX + 2].flatMap(x =>
+      [previewPlacement.bounds.minZ - 2, previewPlacement.bounds.maxZ + 2].flatMap(z =>
+        [0, previewPlacement.wallHeight + 1].map(y => new Vector3(...apartmentToSite([x, y, z]))))) : SITE_BUILDINGS.flatMap(building => building.footprint.flatMap(([x, z]) => [
       new Vector3(x, 0, z), new Vector3(x, building.height + Math.min(5, building.roofHeight), z),
     ]))
     // Include the visible receiving ground, including low-winter-sun shadows.
@@ -59,10 +67,10 @@ function Sunlight({ sun, focusApartment }: Pick<BuildingSceneProps, 'sun' | 'foc
   const color = new Color('#ffd098').lerp(new Color('#fff8e9'), warm)
   return <>
     <primitive object={sceneTarget} />
-    <ambientLight intensity={sun.isDaylight ? .68 : .19} />
-    <hemisphereLight args={[sun.isDaylight ? '#e3edff' : '#aabdd4', '#a8bbde', sun.isDaylight ? 1.15 : .25]} />
+    <ambientLight intensity={sun.isDaylight ? .16 : .105} />
+    <hemisphereLight args={[sun.isDaylight ? '#dfedff' : '#9db7ef', '#b6a48b', sun.isDaylight ? .63 : .19]} />
     <directionalLight ref={light} position={sun.direction.map(n => n * 450) as [number, number, number]} target={sceneTarget}
-      intensity={sun.isDaylight ? 2.9 * Math.min(1, sun.altitude / 8) : 0} color={color} castShadow={sun.isDaylight}
+      intensity={sun.isDaylight ? 3.8 * Math.min(1, sun.altitude / 8) : 0} color={color} castShadow={sun.isDaylight}
       shadow-mapSize={[4096, 4096]} shadow-camera-left={-115} shadow-camera-right={115} shadow-camera-top={115} shadow-camera-bottom={-115}
       shadow-camera-near={1} shadow-camera-far={1100} shadow-bias={focusApartment ? -.00001 : -.00008} shadow-normalBias={focusApartment ? .012 : .035} shadow-radius={2} />
   </>
@@ -93,12 +101,16 @@ function Camera({ view, focusApartment, focusRoof, cutaway }: Pick<BuildingScene
     const control = controls.current
     if (!control) return
     const factor = Math.max(1, .95 / (Math.max(1, size.width) / Math.max(1, size.height)))
-    const bounds = APARTMENT_PLACEMENT.bounds
+    const bounds = previewPlacement.bounds
     const cx = (bounds.minX + bounds.maxX) / 2, cz = (bounds.minZ + bounds.maxZ) / 2
+    const district = view.mode === 'district', river = view.mode === 'river'
+    const targetPosition = focusRoof ? new Vector3(0, 15.5, 0) : focusApartment ? new Vector3(...apartmentToSite([cx, .7, cz]))
+      : district ? new Vector3(-32 + Math.min(5, (factor - 1) * 9), 3, 5) : river ? new Vector3(-62.8, .2, 22.5) : new Vector3(0, 7, 0)
     const position = focusRoof ? (view.mode === 'top' ? new Vector3(0, 75 * factor, .01) : new Vector3(-35 * factor, 42 * factor, 44 * factor)) : focusApartment
       ? new Vector3(...apartmentToSite(view.mode === 'top' ? [cx, 26 * factor, cz + .01] : [cx + (cutaway === 'apartment' ? 0 : 9 * factor), 17 * factor, cz + 18 * factor]))
-      : view.mode === 'top' ? new Vector3(0, 125 * factor, .01) : new Vector3(-49, 32, 51).multiplyScalar(Math.max(1, 1.29 * size.height / Math.max(1, size.width))).add(new Vector3(0, 7, 0))
-    const targetPosition = focusRoof ? new Vector3(0, 15.5, 0) : focusApartment ? new Vector3(...apartmentToSite([cx, .7, cz])) : new Vector3(0, 7, 0)
+      : district ? new Vector3(-22, 79, 128).multiplyScalar(Math.min(1.82, factor)).add(targetPosition)
+      : river ? new Vector3(-42, 9.5, 72)
+      : view.mode === 'top' ? new Vector3(0, 125 * factor, .01) : new Vector3(-49, 32, 51).multiplyScalar(Math.max(1, 1.29 * size.height / Math.max(1, size.width))).add(targetPosition)
     control.enableDamping = false
     control.update()
     if (!initialized.current || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -112,73 +124,90 @@ function Camera({ view, focusApartment, focusRoof, cutaway }: Pick<BuildingScene
     control.enableDamping = true
     invalidate()
   }, [camera, size.width, size.height, view, focusApartment, focusRoof, cutaway, invalidate])
-  useFrame(({ scene }, delta) => {
-    // A portrait viewport frames the site from farther away. Keep the
-    // atmospheric fade behind the orbit target at every zoom level.
-    if (scene.fog instanceof Fog && controls.current) {
-      scene.fog.near = Math.max(50, camera.position.distanceTo(controls.current.target) + 5)
-      scene.fog.far = scene.fog.near + 80
-    }
+  useFrame((_, delta) => {
     if (!goal.current || !controls.current) return
     const arrived = advanceCameraTransition(camera.position, controls.current.target, goal.current, delta)
     controls.current.update()
     if (arrived) goal.current = null
     else invalidate()
   })
-  return <OrbitControls ref={controls} makeDefault enableDamping dampingFactor={.08} minDistance={focusApartment ? 3 : 12} maxDistance={260} maxPolarAngle={Math.PI / 2.04} onStart={() => { goal.current = null }} />
+  return <OrbitControls ref={controls} makeDefault enableDamping dampingFactor={.08} minDistance={focusApartment ? 3 : 12} maxDistance={340} maxPolarAngle={Math.PI / 2.04} onStart={() => { goal.current = null }} />
 }
 
 function ApartmentMarker() {
-  const { bounds, wallHeight } = APARTMENT_PLACEMENT
+  const { bounds, wallHeight } = previewPlacement
   const rectangle = (z: number): [number, number, number][] => [
     [bounds.minX - .14, .04, z], [bounds.maxX + .14, .04, z],
     [bounds.maxX + .14, wallHeight + .08, z], [bounds.minX - .14, wallHeight + .08, z], [bounds.minX - .14, .04, z],
   ]
   return <group>
-    <Line points={t3Apartment.perimeter.concat([t3Apartment.perimeter[0]]).map(([x, z]) => [x, .045, z])}
+    <Line points={previewApartment.perimeter.concat([previewApartment.perimeter[0]]).map(([x, z]) => [x, .045, z])}
       color="#125bff" lineWidth={2.4} />
     {[bounds.maxZ + .2, bounds.minZ - .2].map(z => <Line key={z} points={rectangle(z)}
       color="#114cff" lineWidth={3} transparent opacity={.98} renderOrder={10} />)}
   </group>
 }
 
-export function BuildingScene(props: BuildingSceneProps) {
+// Keep the reflector's foreground ref with its canvas across workspace visits.
+function Scenery({ sun, showNeighbors, focusApartment, cutaway, children }:
+  Pick<BuildingSceneProps, 'sun' | 'showNeighbors' | 'focusApartment' | 'cutaway'> & { children: ReactNode }) {
+  const foreground = useRef<Group>(null)
+  return <>
+    <SiteShadowCoverage.Provider value={!focusApartment}>
+      <SiteGround sun={sun}>
+        <Riverside sun={sun} showNeighbors={showNeighbors} foreground={foreground} />
+      </SiteGround>
+      <BuildingContext altitude={sun.altitude} cutaway={cutaway} showNeighbors={showNeighbors} />
+    </SiteShadowCoverage.Provider>
+    <group ref={foreground}>{children}</group>
+  </>
+}
+
+export const BuildingScene = memo(function BuildingScene(props: BuildingSceneProps) {
   const { t } = useTranslation('workspace')
   const { formatNumber } = useLocale()
-  const { instant, sun, showNeighbors, showSunPath, showLabels, view, cutaway, focusApartment, focusRoof, solarLayout } = props
-  const date = getLocalDate(instant, BUILDING_SITE.timeZone)
+  const { day, sun, showNeighbors, showSunPath, showLabels, view, cutaway, focusApartment, focusRoof, solarLayout } = props
   const { points, orbitPoint } = useMemo(() => {
-    const path = getSolarDay(date, BUILDING_SITE.latitude, BUILDING_SITE.longitude, BUILDING_SITE.timeZone).path.filter(point => point.isDaylight)
+    const path = day.path.filter(point => point.isDaylight)
     const orbitPoint = solarOrbit(path)
     return { points: path.map(point => orbitPoint(point.direction)), orbitPoint }
-  }, [date])
+  }, [day])
+  const visit = useId()
   const elements = useRef(new Map<string, HTMLDivElement>())
   const labels: BuildingLabel[] = showLabels ? [
+    ...(view.mode === 'district' ? [{ id: 'odet', position: [-63, -.5, 15] as [number, number, number], text: 'Odet', kind: 'river' as const }] : []),
     ...(!focusApartment && !focusRoof ? [{ id: 'building', position: [1.72, 16.7, 1.02] as [number, number, number], text: t('building.demoName'), subtitle: BUILDING_SITE.targetId, kind: 'building' as const }] : []),
-    { id: 'apartment', position: apartmentToSite([(APARTMENT_PLACEMENT.bounds.minX + APARTMENT_PLACEMENT.bounds.maxX) / 2, APARTMENT_PLACEMENT.wallHeight + (focusApartment ? 1 : .15), APARTMENT_PLACEMENT.bounds.maxZ + .6]), text: t('building.apartmentLabel'), subtitle: t('building.apartmentFloor', { floor: formatNumber(APARTMENT_PLACEMENT.floorIndex) }), kind: 'building' },
+    { id: 'apartment', position: apartmentToSite([(previewPlacement.bounds.minX + previewPlacement.bounds.maxX) / 2, previewPlacement.wallHeight + (focusApartment ? 1 : .15), previewPlacement.bounds.maxZ + .6]), text: t('building.apartmentLabel'), subtitle: t('building.apartmentFloor', { floor: formatNumber(previewPlacement.floorIndex) }), kind: 'building' },
     ...([['N', 'building.north', 0, -34], ['S', 'building.south', 0, 34], ['E', 'building.east', 34, 0], ['W', 'building.west', -34, 0]] as const).map(([id, key, x, z]) => ({ id, position: [x, .3, z] as [number, number, number], text: t(key), kind: 'cardinal' as const })),
     ...(sun.isDaylight && showSunPath ? [{ id: 'sun', position: orbitPoint(sun.direction), text: t('building.sunLabel', { altitude: formatNumber(sun.altitude, 0) }), kind: 'sun' as const }] : []),
   ] : []
   return <div className="building-scene-surface">
     <WebGLGuard fallback={<BuildingFallback {...props} points={points} sunPoint={sun.isDaylight ? orbitPoint(sun.direction) : undefined} labels={labels} elements={elements} />}>
+    <PublicCanvas viewer="building">
     <Canvas frameloop="demand" shadows="percentage" camera={{ fov: 36, near: .2, far: 1600, position: [-49, 39, 51] }} dpr={[1, 1.6]}
       fallback={<div className="canvas-fallback">{t('building.canvasFallback')}</div>}
       aria-label={t('building.canvasAria')}>
       <color attach="background" args={[sun.isDaylight ? '#f6f8ff' : '#29375a']} />
-      <fog attach="fog" args={[sun.isDaylight ? '#f6f8ff' : '#29375a', 83, 169]} />
+      <WalkSky sun={sun} fogRange={168} />
+      <PrepareShaders />
       <Sunlight sun={sun} focusApartment={focusApartment} />
-      <SiteGround />
-      <BuildingContext cutaway={cutaway} showNeighbors={showNeighbors} />
-      {solarLayout && cutaway === 'none' && <RooftopSolarPanels layout={solarLayout} />}
-      <group position={APARTMENT_PLACEMENT.position} rotation={[0, APARTMENT_PLACEMENT.rotationY, 0]}>
-        <Apartment apartment={t3Apartment} cutaway={cutaway !== 'none'} solarStudy />
-        <ApartmentMarker />
-      </group>
-      {showSunPath && <SolarOrbit points={points} sunPoint={sun.isDaylight ? orbitPoint(sun.direction) : undefined} />}
-      <Camera view={view} focusApartment={focusApartment} focusRoof={focusRoof} cutaway={cutaway} />
+      <ViewerShadows sun={sun} focusApartment={focusApartment} cutaway={cutaway}
+        showNeighbors={showNeighbors} solarLayout={solarLayout} />
+      <Scenery sun={sun} showNeighbors={showNeighbors} focusApartment={focusApartment} cutaway={cutaway}>
+        {solarLayout && cutaway === 'none' && <RooftopSolarPanels layout={solarLayout} />}
+        <group position={previewPlacement.position} rotation={[0, previewPlacement.rotationY, 0]}>
+          <Apartment apartment={previewApartment} fixtures={previewFixtures} cutaway={cutaway !== 'none'} solarStudy />
+          <ApartmentPendant cutaway={cutaway !== 'none'} />
+          <DemoBalcony cutaway={cutaway !== 'none'} />
+          <ApartmentMarker />
+        </group>
+        {showSunPath && <SolarOrbit points={points} sunPoint={sun.isDaylight ? orbitPoint(sun.direction) : undefined} />}
+      </Scenery>
+      <Camera key={visit} view={view} focusApartment={focusApartment} focusRoof={focusRoof} cutaway={cutaway} />
       <BuildingLabelProjection labels={labels} elements={elements} />
     </Canvas>
+    </PublicCanvas>
     </WebGLGuard>
     <BuildingLabelOverlay labels={labels} elements={elements} />
   </div>
-}
+})

@@ -3,12 +3,12 @@
 .apartment-viewer .scene-surface:focus-visible { outline: 2px solid var(--settings-accent); outline-offset: -3px; }
 .apartment-viewer-toolbar .view-buttons, .apartment-viewer-actions { pointer-events: auto; }
 .apartment-viewer-actions { display: flex; gap: 6px; }
-.arrangement-selection-toolbar { position: absolute; z-index: 20; bottom: 18px; left: 18px; display: flex; align-items: center; gap: 4px; max-width: calc(100% - 36px); padding: 5px; border: 1px solid #62705470; border-radius: 12px; background: #171d30f5; color: white; box-shadow: 0 4px 16px #14201724; }
+.arrangement-selection-toolbar { position: absolute; z-index: 20; bottom: 18px; left: 18px; display: flex; align-items: center; gap: 4px; max-width: calc(100% - 36px); padding: 5px; border: 1px solid var(--settings-border); border-radius: 12px; background: var(--settings-bg); color: var(--settings-text); box-shadow: var(--studio-float); }
 .arrangement-selection-name { min-width: 0; max-width: 200px; padding: 0 9px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
-.arrangement-selection-toolbar button { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; flex-shrink: 0; padding: 0; border: 0; border-radius: 8px; background: #ffffff0d; color: inherit; cursor: pointer; }
-.arrangement-selection-toolbar button:hover { background: var(--studio-primary); color: #eaf0ff; }
-.arrangement-selection-toolbar button:focus-visible { outline: 2px solid #eaf0ff; outline-offset: 2px; }
-.arrangement-selection-error { position: absolute; z-index: 20; bottom: 76px; left: 18px; max-width: min(372px, calc(100% - 36px)); margin: 0; padding: 10px 12px; border: 1px solid #d4b57d; border-radius: 8px; background: #fff2d8; color: #674414; box-shadow: 0 4px 16px #14201718; font-size: 13px; line-height: 1.5; }
+.arrangement-selection-toolbar button { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; flex-shrink: 0; padding: 0; border: 0; border-radius: 8px; background: var(--settings-surface); color: inherit; cursor: pointer; }
+.arrangement-selection-toolbar button:hover { background: var(--studio-primary); color: var(--studio-on-primary); }
+.arrangement-selection-toolbar button:focus-visible { outline: 2px solid var(--settings-accent); outline-offset: 2px; }
+.arrangement-selection-error { position: absolute; z-index: 20; bottom: 76px; left: 18px; max-width: min(372px, calc(100% - 36px)); margin: 0; padding: 10px 12px; border: 1px solid var(--ui-warm); border-radius: 8px; background: var(--ui-warm-surface); color: var(--ui-warm); box-shadow: 0 4px 16px #14201718; font-size: 13px; line-height: 1.5; }
 .apartment-viewer .viewer-panel { top: 76px; bottom: 18px; right: 18px; width: min(372px, calc(100% - 36px)); }
 .apartment-viewer .apartment-viewer-layers { display: grid; gap: 12px; margin: 0 0 22px; padding: 0 0 22px; border: 0; border-bottom: 1px solid var(--settings-border); }
 .apartment-viewer-layers legend { margin-bottom: 15px; color: var(--settings-muted); font-size: 13px; }
@@ -42,7 +42,7 @@
 .arrangement-catalog-select:hover { background: var(--settings-accent-soft); }
 .arrangement-catalog-preview { position: relative; display: block; flex-shrink: 0; width: 100%; aspect-ratio: 1.5; overflow: hidden; background: var(--settings-surface); }
 .arrangement-catalog-preview img { display: block; width: 100%; height: 100%; object-fit: contain; }
-.arrangement-catalog-draft { position: absolute; right: 5px; bottom: 5px; padding: 3px 5px; border-radius: 4px; background: #f9faf3e8; color: #58644b; font-size: 11px; line-height: 1; }
+.arrangement-catalog-draft { position: absolute; right: 5px; bottom: 5px; padding: 3px 5px; border-radius: 4px; background: var(--settings-bg); color: var(--settings-muted); font-size: 11px; line-height: 1; }
 .arrangement-catalog-name { padding: 8px 8px 0; font-size: 13px; line-height: 1.35; font-weight: 600; overflow-wrap: anywhere; }
 .arrangement-catalog-room { margin-top: auto; padding: 3px 8px 8px; color: var(--settings-muted); font-size: 12px; line-height: 1.4; }
 .arrangement-catalog-presence { display: flex; align-items: center; gap: 6px; min-height: 35px; padding: 4px 8px; border-top: 1px solid var(--settings-border); color: var(--settings-muted); font-size: 12px; line-height: 1.4; cursor: pointer; }
@@ -52,7 +52,7 @@
 .arrangement-links { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding-top: 14px; border-top: 1px solid var(--settings-border); }
 .arrangement-links a { color: var(--settings-accent); font-size: 13px; line-height: 1.5; text-underline-offset: 3px; }
 .arrangement-status { margin: 16px 0 20px; padding: 10px 12px; border-radius: 7px; background: var(--settings-accent-soft); color: var(--settings-accent); font-size: 13px; line-height: 1.6; }
-.arrangement-status.is-warning { background: #fff3cf; color: #7b571e; }
+.arrangement-status.is-warning { background: var(--ui-warm-surface); color: var(--ui-warm); }
 @media (max-width: 760px) {
   .arrangement-selection-toolbar { left: 10px; bottom: 10px; max-width: calc(100% - 20px); }
   .arrangement-selection-error { left: 10px; bottom: 68px; max-width: min(372px, calc(100% - 20px)); }
@@ -70,7 +70,7 @@
   padding: 4px 7px;
   color: var(--settings-text);
   background: color-mix(in srgb, var(--settings-bg) 92%, transparent);
-  box-shadow: 0 1px 5px #17244925;
+  box-shadow: 0 1px 5px #191b2025;
   border-radius: 7px;
   text-shadow: none;
   font-size: 12px;

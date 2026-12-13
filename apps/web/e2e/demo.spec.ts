@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
+import { demoFixtureCatalog } from '../src/data/demo-catalog'
 import { siteConfigFixture } from './site-config-fixture'
 import { arrangementCard, arrangementPresence, selectArrangementObject } from './arrangement-helpers'
 import { openSettings } from './settings-helpers'
@@ -20,6 +21,8 @@ test('the default production demo excludes account chunks and works with no oper
   await page.route('**/site-config.json', route => route.fulfill({ status: 404, body: '' }))
   await page.goto('/#apartment')
   await expect(page.getByRole('button', { name: 'Apartment', exact: true })).toBeVisible()
+  await expect(page.locator('.account-login')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'User options' })).toBeVisible()
   await expect(page.locator('a[href="/app"]')).toHaveCount(0)
   await expect(page.getByTestId('analytics-consent-banner')).toHaveCount(0)
   await page.getByRole('button', { name: 'Rearrange furniture' }).click()
@@ -34,21 +37,29 @@ test('the default production demo excludes account chunks and works with no oper
   await page.getByRole('button', { name: 'Rearrange furniture' }).click()
   await selectArrangementObject(page, 'living-table')
   expect(await page.evaluate(() => localStorage.getItem('t3-designer.demo-layout.v1'))).toBe(saved)
-  for (const [id, preview] of [
-    ['demo-strandmon-v1', '/demo-assets/strandmon-v2/preview.png'],
-    ['demo-dyvlinge-v2', '/demo-assets/dyvlinge-v3/preview.png'],
-    ['demo-fagelfjallet-v1', '/demo-assets/fagelfjallet-v2/preview.png'],
-  ]) {
-    await expect(arrangementCard(page, id).locator('img')).toHaveAttribute('src', preview)
-    await arrangementPresence(page, id).check()
+  const gallery = demoFixtureCatalog.filter(entry => entry.source === 'generated')
+  for (const { fixture, previewUrl } of gallery) {
+    await expect(arrangementCard(page, fixture.id).locator('img')).toHaveAttribute('src', previewUrl)
+    await arrangementPresence(page, fixture.id).check()
   }
   const expanded = await page.evaluate(() => JSON.parse(localStorage.getItem('t3-designer.demo-layout.v1')!))
-  expect(expanded.added).toEqual(expect.arrayContaining(['demo-strandmon-v1', 'demo-dyvlinge-v2', 'demo-fagelfjallet-v1']))
+  expect(expanded.added).toEqual(gallery.map(entry => entry.fixture.id))
   for (const view of ['walkthrough', 'building', 'documentation', 'assets']) {
     await page.goto(`/#${view}`)
     await expect(page.locator('.workspace-loading')).toHaveCount(0)
     await expect(page.locator('main.designer')).toBeVisible()
     await expect(page.locator('a[href^="/app"]')).toHaveCount(0)
+    if (view === 'building') {
+      const timeline = page.locator('.building-viewport .studio-timeline')
+      await expect(timeline).toHaveAttribute('data-design', 'original')
+      await page.locator('.user-options-trigger').click()
+      const options = page.getByRole('group', { name: 'Solar control', exact: true })
+      await options.getByRole('radio', { name: 'Sun arc', exact: true }).click()
+      await expect(timeline).toHaveAttribute('data-design', 'arc')
+      await page.keyboard.press('Escape')
+      await timeline.getByRole('slider').press('Home')
+      await expect(timeline.locator('time')).toContainText('00:00')
+    }
   }
   for (const path of ['/app', '/login', '/invite?token=example', '/recover?token=example']) {
     await page.goto(path)

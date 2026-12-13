@@ -368,7 +368,7 @@
       "sourceIds": [
         "model"
       ],
-      "note": "Suma aritmética de las ocho áreas de ejemplo. No certifica superficie neta ni incorpora descuentos por muros."
+      "note": "El modelo reproduce las ocho superficies entre caras interiores de los muros, sin contar los umbrales. Las medidas son estimadas."
     },
     "balcony-area": {
       "value": "1,26",

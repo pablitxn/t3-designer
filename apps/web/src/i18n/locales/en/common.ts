@@ -1,5 +1,7 @@
 export default {
   app: {
+    userOptions: 'User options',
+    signIn: 'Sign in',
     eyebrow: 'T3 Demo / Architecture studio',
     areaLabel: 'Illustrative interior area',
     navigation: 'Choose project view',
@@ -14,6 +16,8 @@ export default {
     assets: { title: 'Object library', badge: '3D workshop', short: 'Objects', nav: 'Objects' },
   },
   settings: {
+    timeline: { title: 'Solar control', original: 'Classic', compact: 'Compact', arc: 'Sun arc', moments: 'Moments' },
+    icons: 'Icons',
     title: 'Settings',
     close: 'Close settings',
     general: 'General',

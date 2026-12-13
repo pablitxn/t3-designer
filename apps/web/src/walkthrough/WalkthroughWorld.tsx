@@ -3,9 +3,12 @@ import { useThree } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
 import { apartmentBounds, polygonBounds } from '@t3-designer/geometry'
 import { defaultDesignCustomization, fixtureLightPosition, type DesignCustomization, type Fixture, type Point2D, type ProjectSnapshot } from '@t3-designer/scene-schema'
-import { Color, DirectionalLight, DoubleSide, Mesh, Object3D, Path, PMREMGenerator, Shape, Vector3 } from 'three'
+import { Color, DirectionalLight, DoubleSide, Mesh, Object3D, PMREMGenerator, Vector3 } from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { ArchitecturalDetails } from '../components/ArchitecturalDetails'
+import { DemoPendant } from '../components/DemoPendant'
+import { DemoBalcony } from '../components/DemoBalcony'
+import { ServiceDetails } from '../components/ServiceDetails'
 import { Floor } from '../components/Floor'
 import { ApartmentSurfaces } from '../components/ApartmentSurfaces'
 import { Staircase } from '../components/Staircase'
@@ -14,6 +17,9 @@ import type { SolarPosition } from '../lib/solar'
 import { kelvinColor, lumensToCandela } from '../lib/design-lighting'
 import { projectModelUrl, siteDirectionInProject } from '../private/project-scene'
 import { WalkSky } from './WalkSky'
+import { NeighborDetails } from '../components/NeighborDetails'
+import { neighborFinish, polygonShape } from '../components/site-geometry'
+import { SiteLandscape } from '../components/SiteLandscape'
 import { InteriorLight } from './InteriorLight'
 import { resolveWalkDoorOpenness, walkEntityId, walkLevelOffset, type WalkFoundationContext } from './navigation'
 
@@ -21,6 +27,7 @@ type SceneAsset = ProjectSnapshot['assets'][number]
 
 type WalkthroughWorldProps = {
   snapshot: ProjectSnapshot
+  reference?: boolean
   sun: SolarPosition
   /** Temporary master switch, initialized by the tour from the saved master setting. */
   artificialLights: boolean
@@ -29,32 +36,19 @@ type WalkthroughWorldProps = {
   context?: WalkFoundationContext
 }
 
-function footprintShape(points: Point2D[], holes: Point2D[][] = []): Shape {
-  const shape = new Shape()
-  points.forEach(([x, z], index) => index ? shape.lineTo(x, -z) : shape.moveTo(x, -z))
-  shape.closePath()
-  shape.holes = holes.map(points => {
-    const path = new Path()
-    points.forEach(([x, z], index) => index ? path.lineTo(x, -z) : path.moveTo(x, -z))
-    path.closePath()
-    return path
-  })
-  return shape
-}
-
 function Volume({ polygon, holes, base, height, color }: {
   polygon: Point2D[]; holes?: Point2D[][]; base: number; height: number; color: string
 }) {
-  const shape = useMemo(() => footprintShape(polygon, holes), [polygon, holes])
+  const shape = useMemo(() => polygonShape(polygon, holes), [polygon, holes])
   if (height <= 0 || polygon.length < 3) return null
-  return <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, base, 0]} castShadow receiveShadow>
+  return <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, base, 0]} castShadow>
     <extrudeGeometry args={[shape, { depth: height, bevelEnabled: false }]} />
     <meshStandardMaterial color={color} roughness={.94} side={DoubleSide} />
   </mesh>
 }
 
 /** Entire context remains in the persisted site frame, including its vertical datum. */
-function SiteContext({ snapshot, context }: { snapshot: ProjectSnapshot; context?: WalkFoundationContext }) {
+function SiteContext({ snapshot, context, sun }: Pick<WalkthroughWorldProps, 'snapshot' | 'context' | 'sun'>) {
   const { placement, geometry } = snapshot
   const sections = geometry.contextSections
   const below = context ? Math.min(...context.levels.map(level => level.scene.placement.position[1] + level.scene.geometry.floor.elevation - level.scene.geometry.floor.thickness)) : sections.belowTop
@@ -70,18 +64,8 @@ function SiteContext({ snapshot, context }: { snapshot: ProjectSnapshot; context
   }) : undefined, [context, snapshot])
   return <group rotation={[0, -placement.rotationY, 0]}>
     <group position={[-placement.position[0], -placement.position[1], -placement.position[2]]}>
-      {groundHoles ? <Floor polygon={[[-500, -500], [500, -500], [500, 500], [-500, 500]]} holes={groundHoles} elevation={-.1} color="#bcc7b3" /> : <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -.1, 0]} receiveShadow>
-        <planeGeometry args={[1000, 1000]} /><meshStandardMaterial color="#bcc7b3" roughness={1} />
-      </mesh>}
-      <Floor polygon={snapshot.parcel.footprint} holes={groundHoles} elevation={-.04} color="#ccd3b9" />
-      {snapshot.roads.flatMap(road => road.points.slice(1).map((end, index) => {
-        const start = road.points[index]
-        const length = Math.hypot(end[0] - start[0], end[1] - start[1])
-        return <mesh key={`${road.id}-${index}`} position={[(start[0] + end[0]) / 2, -.025, (start[1] + end[1]) / 2]}
-          rotation={[0, Math.atan2(end[0] - start[0], end[1] - start[1]), 0]} receiveShadow>
-          <boxGeometry args={[road.width, .02, length]} /><meshStandardMaterial color={road.isPath ? '#c8c5b5' : '#969e97'} roughness={1} />
-        </mesh>
-      }))}
+      <SiteLandscape sun={sun} buildings={snapshot.buildings} roads={snapshot.roads} parcel={snapshot.parcel} holes={groundHoles} />
+      <NeighborDetails buildings={snapshot.buildings} altitude={sun.altitude} />
       {snapshot.buildings.map(building => building.isTarget ? <group key={building.id}>
         <Volume polygon={building.footprint} holes={building.holes} base={building.groundOffset}
           height={below - building.groundOffset} color="#d4ceb9" />
@@ -90,7 +74,7 @@ function SiteContext({ snapshot, context }: { snapshot: ProjectSnapshot; context
         <Volume polygon={context ? building.footprint : sections.apartmentBand} holes={context ? building.holes : undefined} base={above}
           height={building.groundOffset + building.height - above} color="#d4ceb9" />
       </group> : <Volume key={building.id} polygon={building.footprint} holes={building.holes}
-        base={building.groundOffset} height={building.height} color="#bac5bd" />)}
+        base={building.groundOffset} height={building.height} color={neighborFinish(building).plaster} />)}
     </group>
   </group>
 }
@@ -231,7 +215,7 @@ function NaturalLighting({ snapshot, sun, context }: Pick<WalkthroughWorldProps,
   const color = new Color('#ffaf63').lerp(new Color('#fff1d5'), Math.min(1, Math.max(0, sun.altitude / 35)))
   return <>
     <primitive object={target} />
-    <WalkSky sun={sun} direction={direction} />
+    <WalkSky sun={sun} rotationY={snapshot.placement.rotationY} />
     <ambientLight color={daylight ? '#fff5e8' : '#b0c7f5'} intensity={.07 + skyLight * .23} />
     <hemisphereLight args={['#e0ecff', '#f7e3c9', .12 + skyLight * .48]} />
     <directionalLight ref={light} target={target} position={[target.position.x + direction[0] * 300, target.position.y + direction[1] * 300, target.position.z + direction[2] * 300]}
@@ -290,12 +274,17 @@ function ApartmentInterior({ snapshot, doorStates, levelId, sun }: Pick<Walkthro
   </>
 }
 
-export const WalkthroughWorld = memo(function WalkthroughWorld({ snapshot, sun, artificialLights, doorStates, context }: WalkthroughWorldProps) {
+export const WalkthroughWorld = memo(function WalkthroughWorld({ snapshot, sun, artificialLights, doorStates, context, reference }: WalkthroughWorldProps) {
   useStaticShadows({ snapshot, sun, artificialLights, doorStates, context })
   const active = context?.levels.find(level => level.id === context.activeLevelId)
   return <>
     <NaturalLighting snapshot={snapshot} sun={sun} context={context} />
-    <SiteContext snapshot={snapshot} context={context} />
+    <SiteContext snapshot={snapshot} context={context} sun={sun} />
+    {reference && <>
+      <DemoPendant on={artificialLights} />
+      <DemoBalcony />
+      <ServiceDetails apartment={snapshot.apartment} fixtures={snapshot.fixtures} cutaway={false} />
+    </>}
     {context ? context.levels.map((level, index) => <group key={level.id} name={`walk-level-${level.id}`} position={walkLevelOffset(context, level.id)}
       rotation={[0, level.scene.placement.rotationY - snapshot.placement.rotationY, 0]}>
       <ApartmentInterior sun={sun} snapshot={level.scene} doorStates={doorStates} levelId={level.id} />

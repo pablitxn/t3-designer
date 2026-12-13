@@ -4,6 +4,7 @@ import { polygonCentroid } from '@t3-designer/geometry'
 import { AssetSchema, FixtureSchema, pointInEditorPolygon, type Fixture } from '@t3-designer/scene-schema'
 import { assetCatalog, currentFixtures } from '../src/data/current-state.ts'
 import { demoAssets, demoFixtureCatalog, demoFixtures } from '../src/data/demo-catalog.ts'
+import { publicAssets } from '../src/data/public-assets.ts'
 import { t3Apartment } from '../src/data/t3.ts'
 import { DEMO_LAYOUT_KEY, decodeDemoLayout, encodeDemoLayout, movableDemoFixture, moveDemoFixture, originalDemoFixtures, readDemoLayout, saveDemoLayout, toggleDemoFixture } from '../src/lib/demo-layout.ts'
 
@@ -153,26 +154,39 @@ test('nonfinite movable values cannot silently erase an existing saved layout', 
 })
 
 test('saved furniture keys retain placement and resolve to the latest same-size models', () => {
-  const keys = ['demo-strandmon-v1', 'demo-dyvlinge-v2', 'demo-fagelfjallet-v1']
+  const keys = ['demo-strandmon-v1', 'demo-dyvlinge-v2', 'demo-fagelfjallet-v1',
+    'demo-klippan-v1', 'demo-gladom-v1', 'demo-lisabo-v1', 'demo-kallax-v1',
+    'demo-micke-v1', 'demo-marius-v1', 'demo-hemnes-v1', 'demo-ekrar-v1',
+    'demo-lomsk-v1', 'demo-ps2026-v1', 'demo-mammut-v1', 'demo-monstera-v1', 'demo-sansevieria-v1',
+    'demo-rodalm-v1', 'demo-fiskbo-v1', 'demo-elsystem-v1', 'demo-lohals-v1',
+    'demo-varmblixt-v1', 'demo-parlhagg-v1', 'demo-konstrunda-v1']
   assert.deepEqual(generated.map(entry => entry.fixture.id), keys)
-  const loaded = decodeDemoLayout(serializedV2([], keys, keys.map(id => payload(id))))
+  const placements = generated.map(({ fixture }) => payload(fixture.id, [x, fixture.position[1], z]))
+  const loaded = decodeDemoLayout(serializedV2([], keys, placements))
   assert.equal(loaded.status, 'saved')
-  for (const { fixture, asset } of generated) {
+  for (const { fixture, asset, category } of generated) {
     const restored = loaded.fixtures.find(item => item.id === fixture.id)!
     assert.equal(restored.assetId, asset.id)
-    assert.deepEqual(restored.position, position)
-    assert.equal(restored.rotation, Math.PI / 2)
+    assert.equal(restored.roomId, destinationRoom.id)
+    if (category === 'art') {
+      assert.notDeepEqual(restored.position, [x, fixture.position[1], z])
+      assert.equal(restored.position[1], fixture.position[1])
+    } else {
+      assert.deepEqual(restored.position, [x, fixture.position[1], z])
+      assert.equal(restored.rotation, Math.PI / 2)
+    }
   }
 })
 
-test('the demo catalog adds only the latest published drafts, with valid room footprints and separate chair seeds', () => {
-  assert.deepEqual(generated.map(entry => entry.asset.id), ['strandmon-v2', 'dyvlinge-v3', 'fagelfjallet-v2'])
-  assert.equal(demoFixtures.length, currentFixtures.length + 3)
-  assert.equal(demoAssets.length, assetCatalog.length + 3)
+test('the demo catalog adds only the latest drafts, with separate footprints inside their rooms', () => {
+  assert.deepEqual(generated.map(entry => entry.asset.id), publicAssets.map(asset => asset.revisions[0].id))
+  assert.equal(demoFixtures.length, currentFixtures.length + publicAssets.length)
+  assert.equal(demoAssets.length, assetCatalog.length + publicAssets.length)
   assert.equal(new Set(demoAssets.map(asset => asset.id)).size, demoAssets.length)
   assert.equal(new Set(demoFixtures.map(fixture => fixture.id)).size, demoFixtures.length)
   assert.deepEqual(demoAssets.slice(0, assetCatalog.length), assetCatalog)
   assert.deepEqual(originalDemoFixtures(), currentFixtures, 'generated choices are never enabled by default')
+  const footprints = []
   for (const entry of demoFixtureCatalog) {
     assert.deepEqual(AssetSchema.parse(entry.asset), entry.asset)
     assert.deepEqual(FixtureSchema.parse(entry.fixture), entry.fixture)
@@ -183,19 +197,29 @@ test('the demo catalog adds only the latest published drafts, with valid room fo
     }
     assert.equal(entry.asset.url, `/demo-assets/${entry.asset.id}/model.glb`)
     assert.equal(entry.previewUrl, `/demo-assets/${entry.asset.id}/preview.png`)
-    assert.equal(entry.fixture.position[1], .015)
-    assert.equal(entry.fixture.rotation, 0)
+    const elevations: Record<string, number> = { 'rodalm-v1': 1.17, 'fiskbo-v1': 1.24, 'elsystem-v1': .011, 'lohals-v1': .011 }
+    assert.equal(entry.fixture.position[1], elevations[entry.asset.id] ?? .015)
+    const left = ['demo-klippan-v1', 'demo-kallax-v1']
+    const right = ['demo-lomsk-v1', 'demo-rodalm-v1', 'demo-fiskbo-v1', 'demo-elsystem-v1']
+    assert.equal(entry.fixture.rotation, left.includes(entry.fixture.id) ? -Math.PI / 2 : right.includes(entry.fixture.id) ? Math.PI / 2 : 0)
     assert.equal(entry.fixture.mobility, 'movable')
     assert.equal(movableDemoFixture(entry.fixture), true)
     const room = t3Apartment.rooms.find(room => room.id === entry.fixture.roomId)!
-    const [x, , z] = entry.fixture.position, [width, , depth] = entry.asset.dimensions
+    const [x, , z] = entry.fixture.position
+    const [width, , depth] = entry.fixture.rotation ? [...entry.asset.dimensions].reverse() : entry.asset.dimensions
     for (const dx of [-width / 2, width / 2]) for (const dz of [-depth / 2, depth / 2]) {
       assert.equal(pointInEditorPolygon([x + dx, z + dz], room.polygon), true, `${entry.fixture.id} footprint must fit ${room.id}`)
     }
+    // Wall art and floor coverings intentionally share the footprint of furniture.
+    if (entry.category === 'art' || entry.category === 'rugs') continue
+    for (const other of footprints) {
+      assert.ok(Math.abs(x - other.x) >= (width + other.width) / 2 || Math.abs(z - other.z) >= (depth + other.depth) / 2,
+        `${entry.fixture.id} overlaps ${other.id}`)
+    }
+    footprints.push({ id: entry.fixture.id, x, z, width, depth })
   }
-  const chairs = generated.filter(entry => entry.fixture.roomId === 'living')
-  assert.equal(chairs.length, 2)
-  assert.ok(Math.abs(chairs[0].fixture.position[0] - chairs[1].fixture.position[0]) > (chairs[0].asset.dimensions[0] + chairs[1].asset.dimensions[0]) / 2)
+  assert.equal(chair.roomId, 'living')
+  assert.equal(generated.find(entry => entry.asset.id === 'dyvlinge-v3')?.fixture.roomId, 'living')
   assert.equal(bed.roomId, 'bedroom-1')
 })
 

@@ -1,7 +1,9 @@
-import { Component, Suspense, useMemo, type ReactNode, type RefObject } from 'react'
+import { Component, Suspense, useLayoutEffect, useMemo, type ReactNode, type RefObject } from 'react'
+import { useThree } from '@react-three/fiber'
 import { Html, useGLTF } from '@react-three/drei'
 import { Mesh, type Group } from 'three'
 import { currentFixtures } from '../data/current-state'
+import { selectionColor } from './apartment-backdrop'
 import { demoAssets } from '../data/demo-catalog'
 import { useTranslation } from 'react-i18next'
 import { assetEvidence, assetLabel } from '../i18n/workspace-labels'
@@ -29,6 +31,13 @@ class AssetBoundary extends Component<AssetBoundaryProps, { failed: boolean }> {
 
 function FixtureModel({ url }: { url: string }) {
   const { scene } = useGLTF(url)
+  const gl = useThree(state => state.gl)
+  const invalidate = useThree(state => state.invalidate)
+  // A suspended GLB can arrive after the initial shadow map was rendered.
+  useLayoutEffect(() => {
+    gl.shadowMap.needsUpdate = true
+    invalidate()
+  }, [scene, gl, invalidate])
   const model = useMemo(() => {
     // Clone nodes per instance; geometry and immutable PBR materials are shared.
     // In particular the three radiators must never reparent one cached scene.
@@ -73,7 +82,7 @@ export function Fixtures({ fixtures = currentFixtures, editing }: { fixtures?: F
             </mesh>}
             {editing?.enabled && editing.selectedId === fixture.id && <mesh position={[0, asset.dimensions[1] / 2, 0]} renderOrder={10} raycast={() => {}}>
               <boxGeometry args={asset.dimensions.map(value => value + .035) as [number, number, number]} />
-              <meshBasicMaterial color="#236747" wireframe depthTest={false} depthWrite={false} />
+              <meshBasicMaterial color={selectionColor} toneMapped={false} wireframe depthTest={false} depthWrite={false} />
             </mesh>}
           </group>
         )

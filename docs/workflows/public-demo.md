@@ -3,9 +3,10 @@
 The public `/` application works without an account or workshop API. Open
 **Apartment → Rearrange furniture** to edit the demo layout. Select furniture in
 the scene or the floating catalog, then drag it or use the rotation buttons.
-To move with the keyboard, select an object and focus the viewer; arrows move
-it and R rotates it. The catalog includes apartment objects and three generated
-drafts; **In the scene** adds or removes each object. Selecting an absent object
+To move with the keyboard, select an object and focus the viewer. Arrows move
+it and R rotates it. The catalog includes 21 apartment objects and 23 optional
+models. Filter the latter by furniture, plants, art, rugs or decor. Changing
+filters preserves the layout. **In the scene** adds or removes each object. Selecting an absent object
 adds it at its original catalog placement. Generated drafts start out absent.
 Floor plan and perspective share one renderer, camera state and solar lighting;
 opening the furniture or sunlight panel keeps the current view. Expand the
@@ -16,13 +17,19 @@ available when WebGL is unavailable, with no rendered placement preview.
 
 - Asset/fixture `mobility` metadata distinguishes movable furniture from fixed
   installations; see [asset mobility](asset-mobility.md). The published fridge,
-  microwave, low table and three generated drafts can move. Plumbing, fitted
+  microwave, low table and all 23 gallery drafts can move. Plumbing, fitted
   cabinets, heating and other installations have fixed positions. All catalog
   objects can be included or removed independently of their mobility.
-- Public edits preserve object identity, assets, elevation and architecture.
-  Movement snaps to 10 cm; arrows move 10 cm, Shift+arrows 50 cm, R rotates 90°.
+- Public edits preserve object identity, assets, stored elevation and architecture.
+  Movement snaps to 10 cm. Arrows move 10 cm, Shift+arrows 50 cm and R rotates 90°.
   Escape cancels an active drag. A completed drag is one undo step. Ctrl/Cmd+Z
   and Ctrl/Cmd+Shift+Z undo/redo up to 50 in-session edits.
+- Drop a framed print in a room to snap it to a solid wall. Turning a print
+  follows the next available wall orientation, skipping doors and windows.
+  Both rugs remain walkable. VARMBLIXT, PÄRLHÄGG and KONSTRUNDA start on the
+  low table. They also rest on LISABO, MICKE, HEMNES and KALLAX when their full
+  footprint fits. If a support moves away or is hidden, the pieces stay at
+  their horizontal coordinates and return to floor height.
 - The normal apartment view and walkthrough use the same modified fixtures.
   The building/site reference and downloadable baseline snapshots remain canonical.
 - Version 2 stores allowlisted IDs for hidden originals and added generated
@@ -39,8 +46,11 @@ available when WebGL is unavailable, with no rendered placement preview.
   Reset itself can be undone during the current session.
 - Invalid JSON, unsupported versions, unknown catalog IDs, movement of fixed
   objects, non-finite values and outside-room placements are rejected. Each saved
-  override includes its original placement; if a future release changes that
-  baseline, the stale override is ignored and the UI reports recovery.
+  override includes its original placement. For the wall calibration, six known
+  earlier placements migrate by exact ID, position and rotation. Moves retain
+  their relative position within the destination room. Rotations in place use
+  the new starting point. Other baseline mismatches trigger recovery and the
+  stale override is ignored.
 - Storage denial/quota errors leave the editor usable and visibly report that
   changes are temporary. They never claim successful persistence.
 
@@ -51,11 +61,24 @@ physical installation.
 
 ## Curated public history
 
-`/#assets` contains seven saved revisions across STRANDMON (two), DYVLINGE
-(three) and FÅGELFJÄLLET (two). The December models are authored studies based
-on the four archived workshop drafts. Each new catalog entry identifies its
-predecessor with `derivedFrom`. DYVLINGE v2 and v3 still need visual correction.
+`/#assets` contains 35 saved revisions across 23 products. Twelve have one
+version, ten have two and DYVLINGE has three. Updated models identify their
+predecessors with `derivedFrom`. DYVLINGE v2 and v3 still need visual correction.
 All examples are independent approximations.
+
+The [twelve additional objects](../qa/demo-decor-2026-12-13.md) include
+three playful pieces of furniture, two plants with custom pots, two original
+prints, two rugs and three tabletop pieces. The top view replaces the front
+view for rugs to show width and depth. The side view retains the thickness.
+
+The eight second editions use IKEA Spain measurements checked on 13 December 2026.
+Version 2 is selected by default. Use the history to compare the earlier mesh,
+material response and construction details at the same physical size.
+The [catalog review](../qa/demo-furniture-2026-12-13.md) records their sources,
+dimensions and estimates. The starting layout pairs MICKE with MARIUS in the
+second bedroom and places HEMNES beside the bed in the first. KALLAX faces into
+the second bedroom. KLIPPAN, GLADOM and LISABO start in the living room. EKRAR
+starts in the closet. Each piece appears only when selected.
 
 `apps/web/src/data/public-assets.ts` is the allowlisted public metadata; ES/EN/FR
 descriptions explain provenance and limitations. `apps/web/public/demo-assets/`
@@ -66,7 +89,7 @@ account data, source requests and workshop logs. The gallery does not call
 
 `apps/web/src/data/demo-catalog.ts` adds each product's latest curated revision
 to the apartment catalog. Layout storage keeps the original fixture IDs
-(`demo-strandmon-v1`, `demo-dyvlinge-v2`, `demo-fagelfjallet-v1`) so existing
+(including `demo-strandmon-v1`, `demo-dyvlinge-v2` and `demo-klippan-v1`) so existing
 placements survive a model update. The new meshes retain the original footprint
 and floor pivot. See the [Blender workflow](blender.md#catalog-models-and-previews)
 for rendering the apartment thumbnails and gallery views.

@@ -10,9 +10,12 @@ type PackagedAsset = { id: string; derivedFrom?: string; sourceUrl: string; dime
 const catalog = JSON.parse(await readFile(new URL('demo-assets/catalog.json', publicRoot), 'utf8')) as { assets: PackagedAsset[] }
 
 test('every public demo version has its original, self-contained generated model and rendered views', async () => {
-  assert.equal(publicAssets.length, 3)
-  assert.equal(new Set(publicAssets.map(asset => asset.id)).size, 3)
+  assert.deepEqual(publicAssets.map(asset => asset.id), [
+    'strandmon', 'dyvlinge', 'fagelfjallet', 'klippan', 'gladom', 'lisabo', 'kallax', 'micke', 'marius', 'hemnes', 'ekrar',
+    'lomsk', 'ps2026', 'mammut', 'monstera', 'sansevieria', 'rodalm', 'fiskbo', 'elsystem', 'lohals', 'varmblixt', 'parlhagg', 'konstrunda',
+  ])
   const versions = publicAssets.flatMap(asset => asset.revisions)
+  assert.equal(new Set(versions.map(revision => revision.id)).size, versions.length)
   assert.equal(versions.length, catalog.assets.length)
   for (const asset of publicAssets) {
     assert.ok(asset.revisions.length)
@@ -53,14 +56,23 @@ test('authored revisions preserve metric bounds and keep surface normals separat
   for (const asset of publicAssets) {
     const [revision, previous] = asset.revisions
     const packaged = catalog.assets.find(item => item.id === revision.id)!
-    assert.equal(packaged.derivedFrom, previous.id)
+    assert.equal(packaged.derivedFrom, previous?.id)
     const content = await readFile(new URL(publicAssetFile(revision, 'model.glb').slice(1), publicRoot))
     const gltf = JSON.parse(content.subarray(20, 20 + content.readUInt32LE(12)).toString()) as {
       nodes: Record<string, unknown>[]
       meshes: { primitives: { attributes: { POSITION: number } }[] }[]
       accessors: { min: number[]; max: number[] }[]
-      materials: { normalTexture?: { index: number }; pbrMetallicRoughness?: { baseColorTexture?: { index: number } } }[]
+      materials: { normalTexture?: { index: number }; pbrMetallicRoughness?: { roughnessFactor?: number; baseColorTexture?: { index: number }; metallicRoughnessTexture?: { index: number } } }[]
       textures: { source: number }[]
+    }
+    if (previous || asset.category === 'furniture' || asset.category === 'rugs') {
+      assert.ok(gltf.materials.some(mat => mat.pbrMetallicRoughness?.metallicRoughnessTexture),
+        `${revision.id} lost its surface roughness map`)
+    } else if (asset.category === 'art' || asset.category === 'plants') {
+      assert.ok(gltf.materials.some(mat => mat.normalTexture && mat.pbrMetallicRoughness?.baseColorTexture), revision.id)
+    } else {
+      assert.ok(gltf.materials.some(mat => mat.pbrMetallicRoughness?.metallicRoughnessTexture ||
+        (mat.pbrMetallicRoughness?.roughnessFactor ?? 1) < .4), revision.id)
     }
     // Position bounds are in scene coordinates only when transforms are baked.
     for (const node of gltf.nodes) {

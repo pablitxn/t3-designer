@@ -119,13 +119,13 @@ function clipAtApartmentX(points: SitePoint[], boundary: number, keepGreater: bo
  * and `after` at apartment height leaves a through-building void; full original
  * footprint layers above/below it retain the ceiling and floor shadow casters.
  * Padding includes the apartment walls, whose centre lines form its perimeter. */
-export function splitTargetBuildingFootprint(padding = 0.2): {
+export function splitTargetBuildingFootprint(padding = 0.2, bounds = APARTMENT_PLACEMENT.bounds): {
   before: SitePoint[]
   apartmentBand: SitePoint[]
   after: SitePoint[]
 } {
   if (!Number.isFinite(padding) || padding < 0) throw new RangeError('Footprint padding must be finite and nonnegative')
-  const left = minX - padding, right = maxX + padding
+  const left = bounds.minX - padding, right = bounds.maxX + padding
   return {
     before: clipAtApartmentX(target.footprint, left, false),
     apartmentBand: clipAtApartmentX(clipAtApartmentX(target.footprint, left, true), right, false),

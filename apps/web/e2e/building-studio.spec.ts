@@ -2,6 +2,29 @@ import { expect, test } from '@playwright/test'
 
 test.use({ locale: 'en-GB' })
 
+test('the building opens on the neighborhood and keeps layer choices on the way to the Odet and back', async ({ page }) => {
+  await page.goto('/#building')
+  const toolbar = page.locator('.building-studio-toolbar')
+  const district = toolbar.getByRole('button', { name: 'Neighborhood', exact: true })
+  const river = toolbar.getByRole('button', { name: 'Odet', exact: true })
+  const drawing = page.getByRole('img', { name: 'Schematic view' })
+  const width = () => drawing.evaluate(node => (node as SVGSVGElement).viewBox.baseVal.width)
+  const neighbors = page.getByRole('checkbox', { name: 'Nearby buildings', exact: true })
+  await expect(district).toHaveAttribute('aria-pressed', 'true')
+  await expect(drawing).toBeVisible()
+  const fullWidth = await width()
+  await neighbors.uncheck()
+  await river.click()
+  await expect(river).toHaveAttribute('aria-pressed', 'true')
+  await expect.poll(width).toBeLessThan(fullWidth)
+  await expect(neighbors).not.toBeChecked()
+  await toolbar.getByRole('button', { name: 'Perspective', exact: true }).click()
+  await expect(river).toHaveAttribute('aria-pressed', 'false')
+  await district.click()
+  await expect.poll(width).toBeCloseTo(fullWidth)
+  await expect(neighbors).not.toBeChecked()
+})
+
 test('building camera and layers float over the full-width scene and studies stay inside the settings panel', async ({ page }) => {
   await page.goto('/#building')
   const viewport = page.locator('.building-viewport')

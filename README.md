@@ -33,7 +33,8 @@ Touch and on-screen controls are available too.
 ### Try another arrangement
 
 Open **Apartment → Rearrange furniture**. Use the catalog to include apartment
-objects or three generated furniture drafts. Drag movable objects in the floor
+objects or any of 23 optional models. Filter the collection by furniture, plants,
+art, rugs or decor. Drag movable objects in the floor
 plan or 3D view, then rotate or nudge them into place. Undo, redo and
 **Restore original layout** make it easy to experiment. Fixed installations can
 be included or removed while their positions stay locked.
@@ -114,9 +115,10 @@ The workflow keeps the evidence beside the result:
 4. **Use it.** Download the **GLB**, editable **`.blend`** source and manifest,
    or add the selected version to a private project's library and place it.
 
-The public **Objects** gallery lets everyone explore the archived STRANDMON,
-DYVLINGE and FÅGELFJÄLLET examples: orbit the 3D models, switch render views,
-compare saved versions and download their GLBs.
+The public **Objects** gallery has 23 independent studies inspired by IKEA,
+including a swivel pod chair, potted plants and two original framed prints.
+Orbit the models, inspect rugs from above, compare dimensions and saved
+versions, or download the GLBs.
 
 ![Public object library with interactive 3D previews and saved DYVLINGE versions](docs/media/object-library.gif)
 
@@ -352,15 +354,16 @@ ignored `artifacts/` directory. Set `BLENDER_BIN` if needed.
 ## About the reconstruction
 
 This is a generalized demonstration scene derived from an authored apartment model. **Dimensions and building
-placement are approximate.** The example room areas sum to **49.18 m²**; the
-model is not a measured net-area survey.
+placement are approximate.** The eight rooms total **49.18 m²** between estimated
+wall faces, excluding thresholds. The [geometry notes](docs/model/apartment-geometry.md)
+explain the assumptions and the separate balcony area.
 
 The context contains **99 building footprints**, approximate heights,
 roads and an example parcel. Geographic identifiers and labels are generalized;
 the preserved geometry remains illustrative and is not anonymized survey data. Orientation, facade openings, roof forms and
 some fixture dimensions are inferred. The bathroom still needs measurements;
-the basement is not reconstructed. Ground is flat, with terrain, distant
-obstructions and vegetation outside the current scene.
+the basement is not reconstructed. Ground is flat. Trees, distant ridges and neighboring facade
+details are illustrative. They do not enter solar calculations or saved designs.
 
 Sunlight, artificial lighting and energy results are exploratory studies.
 They are not certified insolation, photometric or engineering reports.

@@ -1,30 +1,42 @@
-import { lazy, Suspense, useRef, useState } from 'react'
+import { AssetModelPreview } from './DeferredAssetPreview'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { publicAssetFile, publicAssets, type PublicAsset } from '../data/public-assets'
 import { useLocale } from '../i18n/useLocale'
 import { useUnits } from '../lib/useUnits'
 import { backendEnabled } from '../lib/build-mode'
+import { PublicCategoryFilter, type CategoryFilter } from './PublicCategoryFilter'
 import './assets.css'
 
-const AssetModelPreview = lazy(() => import('./AssetModelPreview').then(module => ({ default: module.AssetModelPreview })))
 type PreviewMode = 'perspective' | 'front' | 'side' | 'model'
-const imageFiles = { perspective: 'preview.png', front: 'front.png', side: 'side.png' } as const
+const imageFiles = { perspective: 'preview.png', front: 'front.png', top: 'front.png', side: 'side.png' } as const
 
-function Dimensions({ dimensions, side }: { dimensions: PublicAsset['dimensions']; side: boolean }) {
-  const { formatDimensions } = useUnits()
+function useGalleryDimensions() {
+  const { formatDimensions, system } = useUnits()
+  // Preserve millimetres and avoid rounding thin rugs or frames down to zero inches.
+  return (values: number[]) => {
+    if (system === 'imperial') return formatDimensions(values, values.some(m => m < .0254) ? 2 : 0)
+    return formatDimensions(values, values.some(m => Math.round(m * 1000) % 10) ? 1 : 0)
+  }
+}
+
+function Dimensions({ dimensions, view }: { dimensions: PublicAsset['dimensions']; view: 'front' | 'top' | 'side' }) {
+  const formatDimensions = useGalleryDimensions()
   const [width, height, depth] = dimensions
-  const horizontal = side ? depth : width
+  const horizontal = view === 'side' ? depth : width
+  const vertical = view === 'top' ? depth : height
   // Match the square orthographic camera in scripts/blender/generate_asset.py.
   const span = 1.3 * Math.max(...dimensions)
   return <div className="public-dimensions" aria-hidden="true">
-    <div style={{ width: `${100 * horizontal / span}%`, height: `${100 * height / span}%` }}>
-      <span>{formatDimensions([horizontal])}</span><span>{formatDimensions([height])}</span>
+    <div style={{ width: `${100 * horizontal / span}%`, height: `${100 * vertical / span}%` }}>
+      <span data-short={horizontal / span < .1}>{formatDimensions([horizontal])}</span>
+      <span data-short={vertical / span < .1}>{formatDimensions([vertical])}</span>
     </div>
   </div>
 }
 
 function PreviewImage({ url, alt, mode, dimensions }: {
-  url: string; alt: string; mode: Exclude<PreviewMode, 'model'>; dimensions: PublicAsset['dimensions']
+  url: string; alt: string; mode: keyof typeof imageFiles; dimensions: PublicAsset['dimensions']
 }) {
   const { t } = useTranslation('assets')
   const [failed, setFailed] = useState(false)
@@ -34,7 +46,7 @@ function PreviewImage({ url, alt, mode, dimensions }: {
     <button type="button" className="workshop-primary" onClick={() => { setAttempt(previous => previous + 1); setFailed(false) }}>{t('publicDemo.retryImage')}</button>
   </div> : <>
     <img key={attempt} src={url} alt={alt} width="512" height="512" onError={() => setFailed(true)} />
-    {mode !== 'perspective' && <Dimensions dimensions={dimensions} side={mode === 'side'} />}
+    {mode !== 'perspective' && <Dimensions dimensions={dimensions} view={mode} />}
   </>
 }
 
@@ -42,13 +54,28 @@ function PreviewImage({ url, alt, mode, dimensions }: {
 export function PublicAssetsExplorer() {
   const { t } = useTranslation('assets')
   const { formatDate } = useLocale()
-  const { formatDimensions } = useUnits()
+  const formatDimensions = useGalleryDimensions()
+  const [category, setCategory] = useState<CategoryFilter>('all')
   const [selectedId, setSelectedId] = useState(publicAssets[0].id)
   const [versionId, setVersionId] = useState<string | null>(null)
   const [mode, setMode] = useState<PreviewMode>('perspective')
   const detail = useRef<HTMLDivElement>(null)
+  const items = category === 'all' ? publicAssets : publicAssets.filter(asset => asset.category === category)
   const selected = publicAssets.find(asset => asset.id === selectedId) ?? publicAssets[0]
   const revision = selected.revisions.find(item => item.id === versionId) ?? selected.revisions[0]
+  const front = selected.category === 'rugs' ? 'top' : 'front'
+  const view = mode === 'front' ? front : mode
+
+  function filterBy(next: CategoryFilter) {
+    setCategory(next)
+    if (next === 'all' || next === selected.category) return
+    const first = publicAssets.find(asset => asset.category === next)
+    if (first) {
+      setSelectedId(first.id)
+      setVersionId(null)
+      setMode('perspective')
+    }
+  }
 
   function showPreview() {
     requestAnimationFrame(() => {
@@ -63,14 +90,15 @@ export function PublicAssetsExplorer() {
       {backendEnabled && <a className="workshop-primary public-gallery-create" href="/app/assets">{t('publicDemo.create')} <span aria-hidden="true">↗</span></a>}
     </header>
     <section className="workshop-library" aria-label={t('publicDemo.library')}>
-      <div className="workshop-library-heading"><h3>{t('publicDemo.library')}</h3><span>{t('library.count', { count: publicAssets.length })}</span></div>
-      <div className="workshop-grid public-gallery-grid">
-        {publicAssets.map(asset => <button key={asset.id} className="workshop-card" aria-pressed={asset.id === selected.id} aria-label={t('library.select', { label: asset.name })} onClick={() => {
+      <div className="workshop-library-heading"><h3>{t('publicDemo.library')}</h3><span aria-live="polite">{t('library.count', { count: items.length })}</span></div>
+      <PublicCategoryFilter value={category} onChange={filterBy} />
+      <div className="workshop-grid public-gallery-grid" key={category}>
+        {items.map(asset => <button key={asset.id} className="workshop-card" aria-pressed={asset.id === selected.id} aria-label={t('library.select', { label: asset.name })} onClick={() => {
           setSelectedId(asset.id)
           setVersionId(null)
           showPreview()
         }}>
-          <img src={publicAssetFile(asset.revisions[0], 'preview.png')} alt="" width="512" height="512" />
+          <img src={publicAssetFile(asset.revisions[0], 'preview.png')} alt="" width="512" height="512" loading="lazy" decoding="async" style={{ backgroundColor: asset.studioBackground }} />
           <div><span className="workshop-card-title">{asset.name}</span><span className="public-gallery-variant">{t(`publicDemo.items.${asset.id}.variant`)}</span><span className="workshop-card-versions">{t('revision.versions', { count: asset.revisions.length })}</span></div>
         </button>)}
       </div>
@@ -85,16 +113,31 @@ export function PublicAssetsExplorer() {
         </div>
       </div>
       <div className="workshop-detail-body">
-        <div ref={detail} tabIndex={-1} className="public-gallery-stage workshop-focus-target" role="group" aria-label={`${selected.name} · ${t('revision.version', { count: revision.version })}`}>
+        <div ref={detail} tabIndex={-1} className="public-gallery-stage workshop-focus-target" role="group"
+          style={{ backgroundColor: mode === 'perspective' || mode === 'model' ? selected.studioBackground : undefined }}
+          data-grounded={mode === 'perspective' && revision.contactShadow}
+          aria-label={`${selected.name} · ${t('revision.version', { count: revision.version })}`}>
           <div className="workshop-preview-tabs" role="group" aria-label={t('library.preview')}>
-            {(['perspective', 'front', 'side', 'model'] as const).map(value => <button key={value} type="button" aria-pressed={mode === value} onClick={() => setMode(value)}>{value === 'model' ? t('library.model') : t(`publicDemo.${value}`)}</button>)}
+            {(['perspective', 'front', 'side', 'model'] as const).map(value => <button key={value} type="button" aria-pressed={mode === value}
+              onPointerEnter={value === 'model' ? AssetModelPreview.preload : undefined}
+              onFocus={value === 'model' ? AssetModelPreview.preload : undefined}
+              onClick={() => setMode(value)}>{value === 'model' ? t('library.model') : t(`publicDemo.${value === 'front' ? front : value}`)}</button>)}
           </div>
           <div className="workshop-preview">
-            {mode === 'model' ? <Suspense fallback={<p className="workshop-canvas-message" role="status">{t('library.loading')}</p>}><AssetModelPreview url={publicAssetFile(revision, 'model.glb')} /></Suspense> : <PreviewImage key={publicAssetFile(revision, imageFiles[mode])} url={publicAssetFile(revision, imageFiles[mode])} mode={mode} dimensions={selected.dimensions} alt={`${selected.name} · ${t('revision.version', { count: revision.version })} · ${t(`publicDemo.${mode}`)}`} />}
+            {view === 'model' ? <AssetModelPreview url={publicAssetFile(revision, 'model.glb')} background={selected.studioBackground} overhead={selected.category === 'rugs'} /> : <PreviewImage
+              key={publicAssetFile(revision, imageFiles[view])} url={publicAssetFile(revision, imageFiles[view])}
+              mode={view} dimensions={selected.dimensions}
+              alt={`${selected.name} · ${t('revision.version', { count: revision.version })} · ${t(`publicDemo.${view}`)}`}
+            />}
           </div>
         </div>
         <div className="workshop-specs">
-          <dl><div><dt>{t('library.dimensions')}</dt><dd>{formatDimensions(selected.dimensions)}</dd></div><div><dt>{t('library.measurements')}</dt><dd className="public-gallery-evidence-date">{t('publicDemo.measurements')}</dd></div></dl>
+          <dl>
+            <div><dt>{t('library.dimensions')}</dt><dd>{formatDimensions(selected.dimensions)}</dd></div>
+            <div><dt>{t('library.measurements')}</dt><dd className="public-gallery-evidence-date">
+              {t('publicDemo.measurements', { date: formatDate(new Date(selected.sourceCheckedAt), { dateStyle: 'long', timeZone: 'UTC' }) })}
+            </dd></div>
+          </dl>
           <div className="workshop-downloads"><a href={publicAssetFile(revision, 'model.glb')} download>
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5" /></svg>
             {t('library.glb')}

@@ -54,6 +54,7 @@
   color: var(--settings-text);
 }
 .design-modes button:hover { background: var(--settings-surface); }
+.design-modes button svg { width: var(--studio-icon-size); height: var(--studio-icon-size); }
 .design-modes button[aria-pressed=true] { color: var(--settings-accent); background: var(--settings-accent-soft); }
 .design-canvas { height: clamp(440px, 58dvh, 640px); min-width: 0; }
 .design-canvas:focus-visible { outline: 2px solid var(--settings-accent); outline-offset: -2px; }

@@ -1,40 +1,44 @@
 # Apartment geometry — current visual reconstruction
 
 The proportional source image reports room areas, not surveyed wall lengths.
-This revision uses the eleven photographs and four videos indexed in
-[`../reference/evidence.md`](../reference/evidence.md) to correct topology and add observed details. All linear
-coordinates, heights, widths and object placements are still estimated.
+Historical photos and videos informed the topology and observed details.
+The [evidence inventory](../reference/evidence.md) explains the limits of
+the demonstration. All lengths, heights and object placements are estimates.
 
 ## Geometry
 
-| Zone | Reported area m² | Estimated bounding span X × Z, m |
+| Room | Reference area (m²) | Estimated clear span X × Z (m) |
 | --- | ---: | ---: |
-| Chambre 1 | 11.81 | 3.374 × 3.500 |
-| Chambre 2 | 9.32 | 2.663 × 3.500 |
-| Salon / séjour | 16.39 | 3.402 × 4.818 |
-| Entrée | 2.26 | 2.200 × 1.027 |
+| Bedroom 1 | 11.81 | 3.374 × 3.500 |
+| Bedroom 2 | 9.32 | 2.663 × 3.500 |
+| Living room | 16.39 | 3.194–3.234 × 5.118 |
+| Entrance | 2.26 | 2.200 × 0.996–1.036 |
 | WC | 0.87 | 0.720 × 1.208 |
-| Salle d’eau | 3.21 | 2.200 × 1.855 |
-| Cuisine | 4.26 | 2.200 × 1.936 |
-| Placard | 1.06 | 1.100 × 0.964 |
+| Bathroom | 3.21 | 2.200 × 1.946 bounding rectangle |
+| Kitchen | 4.26 | 2.200 × 1.936 |
+| Closet | 1.06 | 1.100 × 0.964 |
 
-The bathroom is L-shaped; its bounding rectangle includes the separate WC.
-Conceptual room polygons tile the perimeter and preserve the reported49.18m².
-Walls are centered on their boundaries, so clear rendered floor area is smaller.
-Balcony area1.26m² and basement8.54m² are reported outside Carrez. Basement shape
-is unknown and is not modeled.
+The model fits the eight areas between wall faces, before skirting and
+furnishings, with thresholds excluded. Their sum is 49.18 m². Floor finish
+polygons extend to the wall axes for continuous coverage through openings.
+Use `reportedArea` for demo room labels. Summing polygon areas would count
+partitions and part of the exterior walls.
 
-Compared with the first schematic reconstruction: service-strip width is2.20m
-instead of2.65m, allowing a1.936m kitchen short span for the observed U-shaped
-cabinetry. This yields about0.53m at the narrow fridge passage with these asset
-estimates; it is not a measured clearance. Bedroom portals now have a broad
-intervening pier. Wall height is estimated2.70m to allow the observed utility
-cabinet above the entry portal. Exterior walls0.18m, interior walls0.10m.
+The clear bedroom depth, service width, WC width and closet width anchor
+the reconstruction. The L-shaped bathroom wraps the WC and both partitions.
+The entrance and living room each have a 4 cm step where a 10 cm partition
+meets an 18 cm exterior wall. Their dimensions are solved together because
+the position of the bedroom corner depends on the living room width.
+The wall height is 2.70 m. The two nominal 60 cm kitchen runs leave about
+74 cm before allowances for gaps, handles and the deeper refrigerator.
+
+The balcony starts at the outer facade and adds 1.26 m². The separate 8.54 m²
+basement has no known footprint or location and remains unmodeled.
 
 ## Openings and evidence
 
 - Bedroom portals and hall/living/bath passages have visible profiled casings.
-- The WC leaf opens outward, supported by P03. Its55cm estimate fits this narrow
+- The WC leaf opens outward, supported by P03. Its 55 cm estimate fits this narrow
   reconstructed zone; actual width must be measured.
 - The closet panel has an irregular hole based on P09.
 - V04 confirms a cased kitchen passage and white glazed balcony access.
@@ -44,9 +48,12 @@ cabinet above the entry portal. Exterior walls0.18m, interior walls0.10m.
 
 ## Coordinate and asset contract
 
-Plan [X,Z]: +X east, +Z south; +Y is height. North follows the schematic arrow.
+Plan +X points right and +Z points down. +Y is height. A separate rigid
+transform aligns the plan with the illustrative building site.
 One unit is one meter. Blender position is (web X, -web Z, web Y).
-Architecture stays in t3.ts; fixture library and instances in current-state.ts.
+Edit apartment dimensions and openings in `t3-geometry.ts`. The `t3.ts` module
+adds metadata and validates the apartment. The fixture library and instances
+live in `current-state.ts`.
 JSON files are generated exports for review and Blender assembly.
 
 ## Unresolved calibration

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { publicAssets } from '../src/data/public-assets'
 import { arrangementCard, arrangementPresence, selectArrangementObject } from './arrangement-helpers'
 
 test.use({ locale: 'es-AR', viewport: { width: 1284, height: 926 } })
@@ -87,13 +88,37 @@ test('invalid edits remain visible beside rotation controls when the catalog is 
   expect(await tableRotation(page)).toBeCloseTo(Math.PI / 2)
 })
 
+test('mobile category filters keep apartment objects and selected rugs in the layout', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await openArrangement(page)
+  const generated = page.locator('[data-catalog-source="generated"]')
+  const filters = generated.getByRole('radiogroup', { name: 'Tipo de objeto' })
+  await filters.getByRole('radio', { name: 'Alfombras' }).check()
+  await expect(generated.locator('.arrangement-catalog-name')).toHaveText(['ELSYSTEM', 'LOHALS'])
+  await selectArrangementObject(page, 'demo-elsystem-v1')
+  await filters.getByRole('radio', { name: 'Plantas' }).check()
+  await expect(arrangementCard(page, 'demo-elsystem-v1')).toHaveCount(0)
+  await expect(arrangementCard(page, 'demo-monstera-v1')).toBeVisible()
+  await expect(arrangementCard(page, 'living-table')).toBeVisible()
+  await filters.getByRole('radio', { name: 'Arte' }).check()
+  await selectArrangementObject(page, 'demo-fiskbo-v1')
+  await expect(page.locator('.arrangement-help')).toContainText('cambiar de pared')
+  await filters.getByRole('radio', { name: 'Decoración' }).check()
+  await selectArrangementObject(page, 'demo-varmblixt-v1')
+  await expect(page.locator('.arrangement-help')).toContainText('mesa baja')
+  await filters.getByRole('radio', { name: 'Todos' }).check()
+  await expect(generated.locator('.arrangement-catalog-card')).toHaveCount(publicAssets.length)
+  await expect(arrangementPresence(page, 'demo-elsystem-v1')).toBeChecked()
+  expect(await page.locator('.apartment-furniture-panel .viewer-panel-body').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+})
+
 test('catalog categories start open, collapse by keyboard and keep their choice while editing', async ({ page }) => {
   await openArrangement(page)
   const generated = page.locator('[data-catalog-source="generated"]')
   const apartment = page.locator('[data-catalog-source="apartment"]')
   await expect(generated).toHaveJSProperty('open', true)
   await expect(apartment).toHaveJSProperty('open', true)
-  await expect(generated.locator('.arrangement-catalog-count')).toHaveText('3')
+  await expect(generated.locator('.arrangement-catalog-count')).toHaveText(String(publicAssets.length))
   await expect(apartment.locator('.arrangement-catalog-count')).toHaveText('21')
   await generated.locator('summary').focus()
   await generated.locator('summary').press('Enter')

@@ -3,12 +3,17 @@ import { apartmentBounds, polygonBounds, segmentWall, wallRotation } from '@t3-d
 import type { Apartment, Fixture, Point2D, ProjectSnapshot } from '@t3-designer/scene-schema'
 import { SITE_BUILDINGS } from '../data/building-site'
 import { siteDirectionToApartment, siteToApartment, type Point3 } from '../data/apartment-placement'
-import { demoAssets } from '../data/demo-catalog'
+import { demoAssets, demoFixtureCatalog } from '../data/demo-catalog'
+import { printWallSpans } from '../data/demo-decor'
 import { currentFixtures } from '../data/current-state'
 import { movableDemoFixture } from '../lib/demo-layout'
+import { useResolvedTheme } from '../lib/theme'
 import { useLocale } from '../i18n/useLocale'
 import type { ApartmentSceneProps } from './ApartmentScene'
+import { apartmentBackdrop, selectionColor } from './apartment-backdrop'
 import { path, useFallbackView, type FallbackLabels, type Projection } from './useFallbackView'
+
+const demoCategories = new Map(demoFixtureCatalog.map(entry => [entry.fixture.id, entry.category]))
 
 type PlanProps = {
   apartment: Apartment
@@ -53,7 +58,7 @@ function Block({ camera, center, size: [width, height, depth], base, angle, colo
   const x = width / 2, z = depth / 2
   const corners = [[-x, -z], [x, -z], [x, z], [-x, z]].map(([a, b]) => local(center, angle, a, b))
   const top = corners.map(point => camera.at(point, base + height))
-  return <g fill={selected ? '#709dff' : color} stroke={selected ? '#124dff' : '#475471'} strokeOpacity={selected ? 1 : .35} strokeWidth={selected ? .035 : .011} strokeLinejoin="round">
+  return <g fill={selected ? selectionColor : color} stroke={selected ? '#87390f' : '#475471'} strokeOpacity={selected ? 1 : .35} strokeWidth={selected ? .035 : .011} strokeLinejoin="round">
     {camera.rise > .001 && corners.map((a, i) => {
       const j = (i + 1) % corners.length
       if (top[j][0] > top[i][0]) return null
@@ -132,6 +137,8 @@ function PlanObject({ fixture, size, camera, scale, selectedId, onSelect, onMove
 
 function Drawing({ apartment, fixtures, assets, focusRoomId, top, cutaway = true, showContext, sun, overlay, customization, selectedId, onSelect, onMove }: PlanProps) {
   const { locale } = useLocale()
+  // The fallback already dims the entire SVG at night.
+  const { background, grid } = apartmentBackdrop[useResolvedTheme()]
   const id = useId()
   const room = apartment.rooms.find(item => item.id === focusRoomId)
   const bounds = room ? polygonBounds(room.polygon) : apartmentBounds(apartment)
@@ -171,11 +178,19 @@ function Drawing({ apartment, fixtures, assets, focusRoomId, top, cutaway = true
         size={[length, Math.min(height, visible - bottom), wall.thickness]} base={bottom + (wall.baseElevation ?? 0)} color={color} /> }]
     })
   })
+  if (assets === demoAssets && cutaway && !top) {
+    for (const [key, span] of printWallSpans(apartment, fixtures)) {
+      solids.push({ depth: camera.depth(span.center), element: <Block key={key} camera={camera} {...span} base={1} color="#fdfbf4" /> })
+    }
+  }
   for (const fixture of fixtures) {
     const size = objects.get(fixture.assetId)
     if (!size) continue
     const [x, , z] = fixture.position
-    solids.push({ depth: camera.depth([x, z]), element: <PlanObject key={`object-${fixture.id}`} fixture={fixture} size={size} camera={camera} scale={scale}
+    // Draw rugs first and small tabletop pieces last so both the rug and furniture remain selectable.
+    const category = assets === demoAssets && demoCategories.get(fixture.id)
+    const layer = category === 'rugs' ? -1 : category === 'decor' || category === 'art' ? 1 : 0
+    solids.push({ depth: camera.depth([x, z]) + layer * span * 2, element: <PlanObject key={`object-${fixture.id}`} fixture={fixture} size={size} camera={camera} scale={scale}
       selectedId={selectedId} onSelect={onSelect} onMove={onMove} /> })
   }
   const note = {
@@ -187,7 +202,7 @@ function Drawing({ apartment, fixtures, assets, focusRoomId, top, cutaway = true
   return <div className={`fallback-view${sun && !sun.isDaylight ? ' night' : ''}`}>
     <svg {...svgProps} role="img" aria-label={label}>
       <defs>
-        <pattern id={`${id}-grid`} patternUnits="userSpaceOnUse" width="1" height="1"><path d="M1 0H0V1" fill="none" stroke="#bcc8dd" strokeWidth=".012" /></pattern>
+        <pattern id={`${id}-grid`} patternUnits="userSpaceOnUse" width="1" height="1"><path d="M1 0H0V1" fill="none" stroke={grid} strokeWidth=".012" /></pattern>
         <pattern id={`${id}-wood`} patternUnits="userSpaceOnUse" width=".32" height="1.2">
           <path d="M0 1.2V0H.16V1.2 M.16 .6H.32" stroke="#855225" strokeOpacity=".44" strokeWidth=".007" fill="none"/>
           <rect x=".16" width=".16" height=".6" fill="#ffffec" opacity=".14" />
@@ -197,7 +212,7 @@ function Drawing({ apartment, fixtures, assets, focusRoomId, top, cutaway = true
         </pattern>
         <clipPath id={`${id}-floor`}><path d={path(apartment.perimeter) + 'Z'} /></clipPath>
       </defs>
-      <rect x="-500" y="-500" width="1000" height="1000" fill="#eaf0f9" />
+      <rect x="-500" y="-500" width="1000" height="1000" fill={background} />
       <g transform={camera.floor()}>
         <rect x="-500" y="-500" width="1000" height="1000" fill={`url(#${id}-grid)`} />
         {showContext && SITE_BUILDINGS.map(building => <path key={building.id} d={path(building.footprint.map(([x, z]): Point2D => {
@@ -213,7 +228,7 @@ function Drawing({ apartment, fixtures, assets, focusRoomId, top, cutaway = true
           return <g key={room.id}>
             <path d={d} fill={finish?.color ?? (parquet ? '#ce9e6d' : room.color)} />
             <path d={d} fill={`url(#${id}-${parquet ? 'wood' : 'tile'})`} />
-            {focusRoomId === room.id && <path d={d} stroke="#124dff" strokeWidth=".15" fill="#124dff" fillOpacity=".12" />}
+            {focusRoomId === room.id && <path d={d} stroke={selectionColor} strokeWidth=".15" fill={selectionColor} fillOpacity=".12" />}
           </g>
         })}
         {up > 0 && <g clipPath={`url(#${id}-floor)`} opacity={top ? .07 : .15} fill="#122346">

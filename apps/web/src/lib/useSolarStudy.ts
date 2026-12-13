@@ -4,35 +4,39 @@ import { getLocalDate, getSolarDay, getSolarPosition, resolveLocalDateTime } fro
 import { useLocale } from '../i18n/useLocale'
 
 const { latitude, longitude, timeZone } = BUILDING_SITE
-type Moment = { date: string; minutes: number; adjusted: boolean }
 
 function clockValue(minutes: number) {
   return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
 }
 
-function validMoment(date: string, minutes: number): Moment {
+function validMoment(date: string, minutes: number) {
   const requested = Math.min(1439, Math.max(0, Math.round(minutes)))
   let validMinutes = requested
+  let resolution = resolveLocalDateTime(date, validMinutes, timeZone)
   // Prefer the next valid minute after a clock jump. Some historical French
   // transitions removed the end of the day, so fall back within this same date.
-  while (validMinutes < 1440 && resolveLocalDateTime(date, validMinutes, timeZone).status === 'nonexistent') validMinutes++
-  if (validMinutes === 1440) {
-    validMinutes = requested
-    while (validMinutes > 0 && resolveLocalDateTime(date, validMinutes, timeZone).status === 'nonexistent') validMinutes--
+  while (validMinutes < 1439 && resolution.status === 'nonexistent') {
+    resolution = resolveLocalDateTime(date, ++validMinutes, timeZone)
   }
-  return { date, minutes: validMinutes, adjusted: validMinutes !== requested }
+  if (resolution.status === 'nonexistent') {
+    validMinutes = requested
+    while (validMinutes > 0 && resolution.status === 'nonexistent') {
+      resolution = resolveLocalDateTime(date, --validMinutes, timeZone)
+    }
+  }
+  return { moment: { date, minutes: validMinutes, adjusted: validMinutes !== requested }, resolution }
 }
 
 export function useSolarStudy() {
   const { locale, compass } = useLocale()
-  const [moment, setMoment] = useState<Moment>(() => ({ date: getLocalDate(new Date(), timeZone), minutes: 14 * 60, adjusted: false }))
+  const [{ moment, resolution }, setSelection] = useState(() => validMoment(getLocalDate(new Date(), timeZone), 14 * 60))
   const [playing, setPlaying] = useState(false)
-  const resolution = useMemo(() => resolveLocalDateTime(moment.date, moment.minutes, timeZone), [moment.date, moment.minutes])
   const instant = resolution.instants[0]
   const sun = useMemo(() => getSolarPosition(instant, latitude, longitude), [instant])
   const day = useMemo(() => getSolarDay(moment.date, latitude, longitude, timeZone), [moment.date])
   const time = clockValue(moment.minutes)
-  const zone = new Intl.DateTimeFormat(locale, { timeZone, timeZoneName: 'short' }).formatToParts(instant).find(part => part.type === 'timeZoneName')?.value
+  const zoneFormat = useMemo(() => new Intl.DateTimeFormat(locale, { timeZone, timeZoneName: 'short' }), [locale])
+  const zone = useMemo(() => zoneFormat.formatToParts(instant).find(part => part.type === 'timeZoneName')?.value, [zoneFormat, instant])
   const bearing = compass(sun.azimuth)
   const daylightMinutes = Math.round(day.daylightMinutes)
   const daylightHours = Math.floor(daylightMinutes / 60)
@@ -41,12 +45,12 @@ export function useSolarStudy() {
   useEffect(() => {
     if (!playing) return
     const timer = window.setInterval(() => {
-      setMoment(previous => {
+      setSelection(({ moment: previous }) => {
         const requested = (previous.minutes + 12) % 1440
         const next = validMoment(previous.date, requested)
         // A historical clock jump may remove the day's final hour. Loop from
         // its last valid instant rather than getting stuck on the fallback.
-        return requested > previous.minutes && next.minutes <= previous.minutes
+        return requested > previous.minutes && next.moment.minutes <= previous.minutes
           ? validMoment(previous.date, 0)
           : next
       })
@@ -57,12 +61,12 @@ export function useSolarStudy() {
   function changeDate(date: string) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return
     setPlaying(false)
-    setMoment(previous => validMoment(date, previous.minutes))
+    setSelection(({ moment }) => validMoment(date, moment.minutes))
   }
 
   function changeTime(minutes: number) {
     setPlaying(false)
-    setMoment(previous => validMoment(previous.date, minutes))
+    setSelection(({ moment }) => validMoment(moment.date, minutes))
   }
 
   return { moment, playing, setPlaying, resolution, instant, sun, day, time, zone, bearing, daylightHours, daylightRemainder, changeDate, changeTime }

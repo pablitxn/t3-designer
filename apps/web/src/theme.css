@@ -1,41 +1,45 @@
+/* Órbita uses a darker orange for readable text on paper. */
 :root {
   color-scheme: light;
-  --ui-warm: #895108;
-  --ui-warm-surface: #fff4dc;
-  --studio-primary: #124dff;
-  --studio-float: 0 3px 10px #182e5d14, 0 9px 26px #182e5d11;
   --studio-header-height: 68px;
   --studio-footer-height: 44px;
-  --settings-bg: #ffffff;
-  --settings-surface: #f4f6fb;
-  --settings-text: #171d30;
-  --settings-muted: #59647a;
-  --settings-border: #dfe4ed;
-  --settings-accent: #124dff;
-  --settings-accent-soft: #eaf0ff;
-  --settings-shadow: 0 24px 90px #14234932;
-  --settings-overlay: #10193666;
+  --studio-icon-size: 16px;
+  --studio-primary: var(--settings-accent);
+  --studio-on-primary: #fff;
+  --studio-primary-hover: #862e06;
+  --studio-float: 0 2px 6px #191b2010, 0 8px 26px #191b2012;
+  --settings-bg: #fff;
+  --settings-surface: #f2f2f1;
+  --settings-text: #191b20;
+  --settings-muted: #5a5d65;
+  --settings-border: #dcdddf;
+  --settings-accent: #a33b0a;
+  --settings-accent-soft: #ffeddf;
+  --settings-shadow: 0 24px 90px #191b2033;
+  --settings-overlay: #191b2066;
+  --ui-hover: #ebebea;
+  --ui-warm: #895108;
+  --ui-warm-surface: #fff4dc;
 }
 
-/* UI only: canvas materials, solar lighting, maps and evidence images keep
-   their physical colours. Screen scoping also keeps printed dossiers light. */
+/* Keep printed dossiers light and preserve physical material and lighting colors. */
 @media screen {
   :root[data-theme='dark'] {
     color-scheme: dark;
-    --studio-float: 0 4px 20px #0003;
-    color: #eaf0ff;
-    background: #0d1320;
-    --settings-bg: #171e30;
-    --settings-surface: #212b40;
-    --settings-text: #eaf0ff;
-    --settings-muted: #a4b0c9;
-    --settings-border: #354159;
-    --settings-accent: #96b8ff;
-    --settings-accent-soft: #263b68;
+    --studio-on-primary: #191b20;
+    --studio-primary-hover: #ff9b70;
+    --studio-float: inset 0 0 0 1px #ffffff0f, 0 2px 6px #0002, 0 8px 26px #0003;
+    --settings-bg: #26292f;
+    --settings-surface: #191b20;
+    --settings-text: #faf9f5;
+    --settings-muted: #b8bbc2;
+    --settings-border: #41444c;
+    --settings-accent: #ff824c;
+    --settings-accent-soft: #423128;
     --settings-shadow: 0 24px 90px #0009;
-    --settings-overlay: #060b18c4;
-    --ui-hover: #2b364e;
-    --ui-warm: #d3ba83;
+    --settings-overlay: #101216c4;
+    --ui-hover: #34373f;
+    --ui-warm: #f3c583;
     --ui-warm-surface: #393324;
 
     :is(button, input, select, a, summary):focus-visible {
@@ -59,7 +63,7 @@
       background: var(--settings-accent-soft);
       box-shadow: 0 1px 5px #0002;
     }
-    .viewport { border-color: var(--settings-border); background: #111829; }
+    .viewport { border-color: var(--settings-border); background: var(--settings-surface); }
     .viewport:has(.canvas-fallback):not(:has(canvas)) :is(.model-caption, .version, .scene-guide, .scene-guide > small,
       .building-location, .building-location .eyebrow, .building-location small) {
       color: var(--settings-muted); text-shadow: none;
@@ -96,7 +100,7 @@
     .evidence-notes, .sun-readings, .sun-readings > div + div,
     .apartment-location-card { border-color: var(--settings-border); }
     .view-buttons, .display-options, .apartment-context-toggle {
-      background: #171e30f0; border-color: var(--settings-border);
+      background: var(--settings-bg); border-color: var(--settings-border);
     }
     .view-buttons button, .display-options label, .apartment-context-toggle {
       color: var(--settings-text);
@@ -121,7 +125,7 @@
     .season-presets button:hover, .solar-room-focus button:hover,
     .sunrise-sunset button:hover { background: var(--ui-hover); }
     .season-presets button[aria-pressed=true], .solar-room-focus button[aria-pressed=true] {
-      background: var(--settings-accent-soft); color: var(--settings-accent); border-color: #4868a3;
+      background: var(--settings-accent-soft); color: var(--settings-accent); border-color: var(--settings-accent);
     }
     .day-play.playing { background: var(--ui-warm-surface); color: var(--ui-warm); border-color: #776540; }
 

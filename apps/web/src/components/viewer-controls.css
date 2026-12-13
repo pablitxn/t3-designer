@@ -35,11 +35,14 @@
   color: var(--settings-text);
   background: var(--settings-bg);
   border: none;
-  border-radius: 13px;
+  border-radius: 11px;
   box-shadow: var(--studio-float);
 }
 .designer .viewer-toolbar .viewer-action { min-width: 46px; padding: 10px 12px; font-size: 13px; font-weight: 550; gap: 9px; }
-.designer .viewer-action svg { width: 21px; height: 21px; }
+.designer :is(.viewer-action, .view-buttons button, .viewer-panel-action, .viewer-panel-close, .arrangement-selection-toolbar button) > svg {
+  width: var(--studio-icon-size);
+  height: var(--studio-icon-size);
+}
 .designer .viewer-toolbar .view-buttons button {
   display: flex;
   align-items: center;
@@ -95,6 +98,7 @@
 @media (max-width: 610px) {
   .designer .app-footer .studio-hint { display: none; }
   .designer .app-footer { justify-content: center; }
+  .apartment-viewer-toolbar .view-buttons button { min-width: 32px; }
   .apartment-viewer-toolbar .view-buttons span {
     position: absolute;
     overflow: hidden;

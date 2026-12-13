@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { Group } from 'three'
+import { useFrame } from '@react-three/fiber'
 import { applyShadowOnlyMaterials } from '../lib/shadow-only'
 
 /** Keep physical occluders in the shadow pass without painting or hiding the
@@ -9,6 +10,11 @@ import { applyShadowOnlyMaterials } from '../lib/shadow-only'
  * the visible apartment, not in this physical envelope. */
 export function ShadowOnly({ children }: { children: ReactNode }) {
   const group = useRef<Group>(null)
+  // Skip traversal and color-pass draws for invisible occluders when the
+  // renderer reuses an existing shadow map. Restore them before each bake.
+  useFrame(({ gl: { shadowMap } }) => {
+    if (group.current) group.current.visible = shadowMap.enabled && (shadowMap.autoUpdate || shadowMap.needsUpdate)
+  })
   useLayoutEffect(() => {
     if (!group.current) return
     return applyShadowOnlyMaterials(group.current)

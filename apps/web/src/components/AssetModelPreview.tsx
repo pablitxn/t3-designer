@@ -8,6 +8,7 @@ import { WebGLGuard } from './WebGLGuard'
 
 const previewShadows = { type: PCFShadowMap }
 const previewCamera = { position: [2, 1.5, 3] as [number, number, number], fov: 34 }
+const rugCamera = { ...previewCamera, position: [0, 4, 1.1] as [number, number, number] }
 
 class PreviewBoundary extends Component<{ children: ReactNode; fallback: ReactNode }, { failed: boolean }> {
   state = { failed: false }
@@ -63,13 +64,13 @@ function Model({ url }: { url: string }) {
   </>
 }
 
-export const AssetModelPreview = memo(function AssetModelPreview({ url }: { url: string }) {
+export const AssetModelPreview = memo(function AssetModelPreview({ url, background = '#e9e9e2', overhead = false }: { url: string; background?: string; overhead?: boolean }) {
   const { t } = useTranslation('assets')
   return <div className="workshop-model" aria-label={t('library.model')}>
     <PreviewBoundary key={url} fallback={<p className="workshop-canvas-message" role="status">{t('library.modelFailed')}</p>}>
       <WebGLGuard fallback={<p className="workshop-canvas-message">{t('library.noWebGL')}</p>}>
-        <Canvas shadows={previewShadows} camera={previewCamera} dpr={[1, 1.75]} frameloop="demand">
-          <color attach="background" args={['#e9e9e2']} />
+        <Canvas shadows={previewShadows} camera={overhead ? rugCamera : previewCamera} dpr={[1, 1.75]} frameloop="demand">
+          <color attach="background" args={[background]} />
           <StudioReflections />
           <directionalLight position={[3, 2, -3]} intensity={1.45} color="#dce8ff" />
           <Suspense fallback={null}>

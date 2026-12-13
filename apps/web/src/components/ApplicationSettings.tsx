@@ -1,4 +1,4 @@
-import { useId, useState, useSyncExternalStore, type MouseEvent, type Ref } from 'react'
+import { useId, useState, useSyncExternalStore, type MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocale } from '../i18n/useLocale'
 import { analytics } from '../lib/analytics'
@@ -8,11 +8,12 @@ import { PRIVACY_PATH } from '../lib/privacy-route'
 import { setThemePreference, useThemePreference } from '../lib/theme'
 import { useUnits } from '../lib/useUnits'
 import { LanguageSettings } from './LanguageSettings'
+import { FamilyIcon } from './FamilyIcon'
 import { SettingsDialog, SettingsIcon, SettingsRow, SettingsSelect, type SettingsSection } from './SettingsDialog'
 import './settings.css'
 
 /** The app owns preferences; new groups can be supplied as sections. */
-export function ApplicationSettings({ sections = [], triggerRef, onOpenPrivacy }: { sections?: readonly SettingsSection[]; triggerRef?: Ref<HTMLButtonElement>; onOpenPrivacy?: (event: MouseEvent<HTMLAnchorElement>) => void }) {
+export function ApplicationSettings({ sections = [], onBeforeOpen, onOpenPrivacy }: { sections?: readonly SettingsSection[]; onBeforeOpen?: () => void; onOpenPrivacy?: (event: MouseEvent<HTMLAnchorElement>) => void }) {
   const { t } = useTranslation('common')
   const [open, setOpen] = useState(false)
   const [unsaved, setUnsaved] = useState({ language: false, theme: false, units: false })
@@ -23,8 +24,8 @@ export function ApplicationSettings({ sections = [], triggerRef, onOpenPrivacy }
   const sessionOnly = unsaved.language || unsaved.theme || unsaved.units
 
   return <>
-    <button ref={triggerRef} type="button" className="settings-trigger" aria-label={t('settings.title')} aria-haspopup="dialog" onClick={() => setOpen(true)}>
-      <SettingsIcon /><span>{t('settings.title')}</span>
+    <button type="button" className="settings-trigger" aria-label={t('settings.title')} aria-haspopup="dialog" onClick={() => { onBeforeOpen?.(); setOpen(true) }}>
+      <FamilyIcon name="preferences" size={18}><SettingsIcon /></FamilyIcon><span>{t('settings.title')}</span>
     </button>
     {open && <SettingsDialog
       title={t('settings.title')}
@@ -76,7 +77,7 @@ export function ApplicationSettings({ sections = [], triggerRef, onOpenPrivacy }
   </>
 }
 
-function PrivacyIcon() {
+export function PrivacyIcon() {
   return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d="M12 3 4 6v6c0 4.5 8 9 8 9s8-4.5 8-9V6Z" /><path d="m8.5 12 2.5 2.5 4.5-5" />
   </svg>

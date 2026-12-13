@@ -44,9 +44,9 @@ in the library explain methods; they do not establish these fictional values.
 ## Reading the evidence
 
 The local geometry is the source of the public plan. The eight example room
-areas total 49.18 m²; walls overlap conceptual zone boundaries, so that sum is
-not a measured net-area certificate. Balcony and basement values are separate;
-the basement is not reconstructed.
+areas total 49.18 m² between estimated wall faces, excluding door thresholds.
+This is an illustrative reconstruction without a measured area certificate.
+The balcony and basement are separate. The basement is not reconstructed.
 
 Historical model evidence tags refer to authoring observations, not accessible
 private files. Public claims are limited to the authored model and declared

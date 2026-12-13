@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import type { BuildingEnergy } from '@t3-designer/scene-schema'
 import { BUILDING_SITE } from '../data/building-site'
 import { createDefaultBuildingEnergy } from './model'
@@ -17,7 +17,7 @@ export function useDemoEnergy() {
   const [value, setValue] = useState(loaded.value)
   const [saved, setSaved] = useState(loaded.value)
   const [status, setStatus] = useState<EnergyStorageStatus>(loaded.status)
-  const dirty = JSON.stringify(value) !== JSON.stringify(saved)
+  const dirty = useMemo(() => value !== saved && JSON.stringify(value) !== JSON.stringify(saved), [value, saved])
   function save() {
     let result: 'saved' | 'unavailable'
     try { result = saveDemoEnergy(window.localStorage, value) } catch { result = 'unavailable' }

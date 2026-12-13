@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <defs>
+    <linearGradient id="sun" x2="0" y2="1">
+      <stop stop-color="#ffd425"/>
+      <stop offset="1" stop-color="#ff8a00"/>
+    </linearGradient>
+    <linearGradient id="roof" x1="0" y1=".7" x2=".95" y2=".23">
+      <stop stop-color="#ffae28"/>
+      <stop offset=".52" stop-color="#ff6816"/>
+      <stop offset="1" stop-color="#f33505"/>
+    </linearGradient>
+    <linearGradient id="wall" x1=".66" y1="0" x2=".38" y2="1">
+      <stop stop-color="#ff5300"/>
+      <stop offset="1" stop-color="#ef1302"/>
+    </linearGradient>
+    <linearGradient id="three" x1="0" y1=".7" x2="1" y2=".35">
+      <stop stop-color="#3927eb"/>
+      <stop offset="1" stop-color="#aa34fc"/>
+    </linearGradient>
+  </defs>
+  <g id="t3">
+    <circle cx="60" cy="31" r="28" fill="url(#sun)"/>
+    <path d="M9 52Q9 48 13 46L56 24Q60 22 64 24L107 46Q111 48 111 52L60 68Z" fill="url(#roof)"/>
+    <path d="M9 52Q9 47 14 48.5L60.5 62V80L45 75.5V114L28 108Q24.5 107 24.5 103V69.5L13 66Q9 65 9 61Z" fill="url(#wall)"/>
+    <path d="M60 62L104 49Q111 47 111 55V68Q111 73 106 77Q111 79 111 84V97Q111 103 104 105L63 117Q60 118 60 115V103L90 94Q93 93 93 90V88Q93 85 90 86L60 95V82.8L90 73.8Q93 73 93 70V68Q93 65 90 66L60 75Z" fill="url(#three)"/>
+  </g>
+</svg>

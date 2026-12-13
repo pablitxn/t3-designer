@@ -1,5 +1,7 @@
 export default {
   app: {
+    userOptions: 'Options utilisateur',
+    signIn: 'Se connecter',
     eyebrow: 'T3 Demo / Studio d’architecture',
     areaLabel: 'Surface intérieure illustrative',
     navigation: 'Choisir une vue du projet',
@@ -14,6 +16,8 @@ export default {
     assets: { title: 'Bibliothèque d’objets', badge: 'Atelier 3D', short: 'Objets', nav: 'Objets' },
   },
   settings: {
+    timeline: { title: 'Contrôle solaire', original: 'Classique', compact: 'Compact', arc: 'Arc solaire', moments: 'Instants' },
+    icons: 'Icônes',
     title: 'Paramètres',
     close: 'Fermer les paramètres',
     general: 'Général',

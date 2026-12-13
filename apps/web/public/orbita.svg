@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <style>
+    :root { color: #191b20 }
+    @media (prefers-color-scheme: dark) { :root { color: #faf9f5 } }
+  </style>
+  <g id="orbita">
+    <path d="M35 57A41 41 0 0 1 116 46Z" fill="#ff824c"/>
+    <path d="M12 65 119 51V65L12 76Z M1 83 119 72V87L1 94Z M23 100 119 94V108H23Z" fill="currentColor"/>
+  </g>
+</svg>

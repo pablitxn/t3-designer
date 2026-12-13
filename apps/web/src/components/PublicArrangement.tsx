@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocale } from '../i18n/useLocale'
 import { assetLabel, roomLabel } from '../i18n/workspace-labels'
@@ -6,7 +7,11 @@ import type { DemoLayout } from '../lib/useDemoLayout'
 import { demoFixtureCatalog } from '../data/demo-catalog'
 import { demoLayoutCopy } from './demo-layout-copy'
 import { backendEnabled } from '../lib/build-mode'
+import { PublicCategoryFilter, type CategoryFilter } from './PublicCategoryFilter'
 import { ViewerIcon, ViewerPanel } from './ViewerPanel'
+
+const generated = demoFixtureCatalog.filter(item => item.source === 'generated')
+const apartment = demoFixtureCatalog.filter(item => item.source === 'apartment')
 
 export function PublicArrangement({ layout, onClose, selectedId, onSelect, error, onClearError }: {
   layout: DemoLayout
@@ -18,8 +23,15 @@ export function PublicArrangement({ layout, onClose, selectedId, onSelect, error
 }) {
   const { t } = useTranslation('workspace')
   const { locale } = useLocale(), c = demoLayoutCopy[locale]
+  const [category, setCategory] = useState<CategoryFilter>('all')
+  const sections = [
+    { source: 'generated', label: c.generated, items: category === 'all' ? generated : generated.filter(item => item.category === category) },
+    { source: 'apartment', label: c.objects, items: apartment },
+  ] as const
   const warning = layout.status === 'unavailable' || layout.status === 'recovered'
   const selected = layout.fixtures.find(fixture => fixture.id === selectedId)
+  const selectedCategory = generated.find(item => item.fixture.id === selected?.id)?.category
+  const moveHelp = selectedCategory === 'art' ? c.artHelp : selectedCategory === 'decor' ? c.decorHelp : c.moveHelp
 
   function setPresent(id: string, present: boolean) {
     onClearError()
@@ -36,12 +48,13 @@ export function PublicArrangement({ layout, onClose, selectedId, onSelect, error
     <p className="arrangement-intro">{c.intro}</p>
     {warning && <p role="status" className="arrangement-status is-warning">{c[layout.status]}</p>}
     <div className="arrangement-controls">
-      <p className="arrangement-help">{selected && !movableDemoFixture(selected) ? c.fixedHelp : c.moveHelp}</p>
+      <p className="arrangement-help">{selected && !movableDemoFixture(selected) ? c.fixedHelp : moveHelp}</p>
       {error && <p role="alert" className="tw:m-0 tw:text-sm tw:text-red-700">{c.error}</p>}
-      {(['generated', 'apartment'] as const).map(source => <details className="arrangement-catalog-section" key={source} data-catalog-source={source} aria-label={source === 'generated' ? c.generated : c.objects} open>
-        <summary><span>{source === 'generated' ? c.generated : c.objects}</span><span className="arrangement-catalog-count">{demoFixtureCatalog.filter(item => item.source === source).length}</span><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></summary>
+      {sections.map(({ source, label: heading, items }) => <details className="arrangement-catalog-section" key={source} data-catalog-source={source} aria-label={heading} open>
+        <summary><span>{heading}</span><span className="arrangement-catalog-count" aria-live="polite">{items.length}</span><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></summary>
+        {source === 'generated' && <PublicCategoryFilter value={category} onChange={setCategory} />}
         <ul className="arrangement-catalog">
-          {demoFixtureCatalog.filter(item => item.source === source).map(({ fixture, asset, previewUrl }) => {
+          {items.map(({ fixture, asset, previewUrl, studioBackground }) => {
             const current = layout.fixtures.find(item => item.id === fixture.id)
             const present = !!current
             const label = source === 'generated' ? asset.label : assetLabel(t, fixture.assetId)
@@ -49,7 +62,7 @@ export function PublicArrangement({ layout, onClose, selectedId, onSelect, error
             const description = `${label} · ${room}`
             return <li key={fixture.id} data-fixture-id={fixture.id} className={`arrangement-catalog-card${selectedId === fixture.id && present ? ' is-selected' : ''}${present ? ' is-present' : ' is-absent'}`}>
               <button type="button" className="arrangement-catalog-select" aria-label={`${present ? c.select : c.addAndSelect}: ${description}`} aria-pressed={selectedId === fixture.id && present} onClick={() => setPresent(fixture.id, true)}>
-                <span className="arrangement-catalog-preview"><img src={previewUrl} alt="" loading="lazy" decoding="async" width="160" height="104" />{source === 'generated' && <span className="arrangement-catalog-draft">{c.draft}</span>}</span>
+                <span className="arrangement-catalog-preview" style={{ backgroundColor: studioBackground }}><img src={previewUrl} alt="" loading="lazy" decoding="async" width="160" height="104" />{source === 'generated' && <span className="arrangement-catalog-draft">{c.draft}</span>}</span>
                 <span className="arrangement-catalog-name">{label}</span>
                 <span className="arrangement-catalog-room">{room}{!movableDemoFixture(fixture) && <span> · {c.fixed}</span>}</span>
               </button>

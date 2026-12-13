@@ -12,7 +12,7 @@
   outline: 2px solid var(--settings-accent);
   outline-offset: 3px;
 }
-.account-panel { min-width: 0; box-shadow: 0 2px 6px #182e5d05; }
+.account-panel { min-width: 0; box-shadow: 0 2px 6px #00000005; }
 .account-button[aria-pressed=true] { background: var(--settings-accent-soft); color: var(--settings-accent); }
 .account-button { font-size: 14px; font-weight: 550; line-height: 1.4; }
 .account-input { font-size: 14px; line-height: 1.4; }
@@ -34,8 +34,8 @@
 .account-brand {
   display: flex;
   align-items: center;
-  gap: 12px;
-  font-size: 23px;
+  gap: 10px;
+  font-size: 22px;
   font-weight: 720;
   line-height: 1.15;
   letter-spacing: -.045em;
@@ -59,7 +59,11 @@
   gap: 9px;
 }
 .account-actions > a:hover { background: var(--settings-surface); }
-.account-actions > .settings-trigger svg { width: 21px; height: 21px; }
+.account-actions > .settings-trigger svg,
+.account-link svg, .account-password svg, .project-symbol svg {
+  width: var(--studio-icon-size);
+  height: var(--studio-icon-size);
+}
 
 /* Account access */
 .account-entry { display: grid; place-items: center; min-height: calc(100dvh - var(--account-header-height)); padding: 44px 24px; }
@@ -258,8 +262,8 @@
   .account-introduction p { font-size: 14px; margin-top: 12px; }
   .account-introduction .account-plan { display: none; }
   .account-header { padding-inline: 14px 10px; }
-  .account-brand { font-size: 19px; gap: 8px; }
-  .account-brand svg { width: 29px; height: 29px; }
+  .account-brand { font-size: 19px; gap: 7px; }
+  .account-brand svg { width: 26px; height: 26px; }
   .account-actions { gap: 2px; }
   .account-actions > :is(a, .settings-trigger, .account-button) { justify-content: center; min-width: 40px; min-height: 40px; padding: 0; }
   .account-actions > :is(a, .settings-trigger, .account-button) span { display: none; }

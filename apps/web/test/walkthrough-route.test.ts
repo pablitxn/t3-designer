@@ -56,6 +56,32 @@ test('every demo room is reachable on foot from the entrance through the open pa
   }
 })
 
+test('off-grid routes keep the full clearance of a rotated cabinet across negative cell boundaries', () => {
+  const snapshot = scene()
+  snapshot.apartment.perimeter = rectangle(-4, -4, 4, 4)
+  snapshot.assets[0].dimensions = [3.7, 1.8, .3]
+  snapshot.fixtures = [{ ...baseline.fixtures[0], assetId: snapshot.assets[0].id, position: [-.85, 0, -.85], rotation: Math.PI / 4 }]
+  const world = buildWalkWorld(snapshot)
+  const from = start(-2.951, -.907), to = { point: [1.73, -.907] as Point2D }
+  const route = planWalkRoute(world, from, to)
+  assert.ok(route && route.length > 1)
+  assert.equal(replay(world, from, route).x, to.point[0])
+})
+
+test('flat-floor movement keeps wall sliding and matches the general solver', () => {
+  const snapshot = scene()
+  snapshot.apartment.walls = [{ id: 'wall', from: [4, 0], to: [4, 8], height: 2.9, thickness: .1, estimated: true, kind: 'interior' }]
+  const world = buildWalkWorld(snapshot)
+  // A separate floor polygon takes the general surface path.
+  const general = { ...world, floors: structuredClone(world.floors) }
+  const grounded = { offset: 0, velocity: 0, grounded: true }
+  for (const step of [[1, 1], [.2, -.3], [-3, 0], [1, 0]] as Point2D[]) {
+    const result = moveWalkBody(world, [3.7, 4], step, 1.65, grounded)
+    assert.deepEqual(result, moveWalkBody(general, [3.7, 4], step, 1.65, grounded))
+    if (step[1] === 1) assert.ok(result.position[0] < 3.76 && result.position[1] > 4.99)
+  }
+})
+
 test('opening a panel changes reachability and a moved cabinet can block it again', () => {
   const snapshot = scene()
   snapshot.apartment.walls = [{ id: 'wall', from: [4, 0], to: [4, 8], height: 2.9, thickness: .1, estimated: true, kind: 'interior' }]

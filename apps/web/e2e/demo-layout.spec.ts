@@ -1,11 +1,27 @@
 import { expect, test, type Page } from '@playwright/test'
 import { currentFixtures } from '../src/data/current-state'
+import { demoFixtureCatalog } from '../src/data/demo-catalog'
+import { previewFixture, referencePosition } from '../src/data/demo-preview'
 import { closeSettings, openSettings } from './settings-helpers'
 import { arrangementCard, arrangementPresence, selectArrangementObject } from './arrangement-helpers'
 
 test.use({ locale: 'es-AR' })
 const key = 't3-designer.demo-layout.v1'
 const table = currentFixtures.find(fixture => fixture.id === 'living-table')!
+type Placement = Pick<typeof table, 'position' | 'rotation'>
+
+// A keyboard step measures distance in the displayed apartment. Compare
+// the saved reference coordinates and their position after reopening.
+function expectMove(saved: Placement, original: typeof table, axis: 0 | 2, meters: number) {
+  const start = previewFixture(original).position
+  const expected: typeof start = [...start]
+  expected[axis] = Number((start[axis] + meters).toFixed(4))
+  const reference = referencePosition(original.id, expected)
+  const placed = previewFixture({ ...original, ...saved })
+  expect(saved.position[axis]).toBeCloseTo(reference[axis], 4)
+  expect(placed.position[axis]).toBeCloseTo(expected[axis], 4)
+  expect(saved.position[1]).toBe(original.position[1])
+}
 
 async function openArrangement(page: Page) {
   await page.goto('/#apartment')
@@ -23,7 +39,7 @@ async function placement(page: Page, id = table.id) {
   return page.evaluate(({ key, id }) => {
     const saved = localStorage.getItem(key)
     return saved ? JSON.parse(saved).placements.find((item: { id: string }) => item.id === id) ?? null : null
-  }, { key, id }) as Promise<{ position: number[]; rotation: number } | null>
+  }, { key, id }) as Promise<Placement | null>
 }
 
 test('public layout persists across reload, navigation and reset without touching private APIs or preferences', async ({ page }) => {
@@ -33,7 +49,7 @@ test('public layout persists across reload, navigation and reset without touchin
   await page.evaluate(() => localStorage.setItem('unrelated-preference', 'keep'))
   await selectArrangementObject(page, table.id)
   await move(page, 'ArrowLeft', 'ArrowLeft', 'ArrowLeft')
-  expect((await placement(page))!.position[0]).toBeCloseTo(table.position[0] - .3, 4)
+  expectMove((await placement(page))!, table, 0, -.3)
   await move(page, 'r')
   expect((await placement(page))!.rotation).toBeCloseTo(Math.PI / 2)
   await page.getByRole('button', { name: 'Deshacer', exact: true }).click()
@@ -45,14 +61,14 @@ test('public layout persists across reload, navigation and reset without touchin
   await page.getByRole('button', { name: 'Departamento', exact: true }).click()
   await selectArrangementObject(page, table.id)
   await move(page, 'ArrowLeft')
-  expect((await placement(page))!.position[0]).toBeCloseTo(table.position[0] - .4, 4)
+  expectMove((await placement(page))!, table, 0, -.4)
   expect((await placement(page))!.rotation).toBeCloseTo(Math.PI / 2)
   await page.reload()
   await page.getByRole('button', { name: 'Reacomodar muebles' }).click()
   await selectArrangementObject(page, table.id)
   // A further edit verifies that the restored scene, not only storage, kept both transforms.
   await move(page, 'r')
-  expect((await placement(page))!.position[0]).toBeCloseTo(table.position[0] - .4, 4)
+  expectMove((await placement(page))!, table, 0, -.4)
   expect((await placement(page))!.rotation).toBeCloseTo(Math.PI)
   await page.getByRole('button', { name: 'Restaurar distribución original' }).click()
   expect(await placement(page)).toBeNull()
@@ -66,7 +82,8 @@ test('public layout persists across reload, navigation and reset without touchin
 })
 
 test('the visual catalog adds generated furniture and synchronizes presence, history and reset', async ({ page, context }) => {
-  const generated = ['demo-strandmon-v1', 'demo-dyvlinge-v2', 'demo-fagelfjallet-v1']
+  const choices = demoFixtureCatalog.filter(entry => entry.source === 'generated')
+  const generated = choices.map(entry => entry.fixture.id)
   const original = 'b-washer'
   const savedLayout = (tab: Page) => tab.evaluate(key => {
     const value = localStorage.getItem(key)
@@ -85,7 +102,7 @@ test('the visual catalog adds generated furniture and synchronizes presence, his
   for (const fixture of currentFixtures) {
     expect(previews.find(item => item.id === fixture.id)?.src).toBe(`/models/current/previews/${fixture.assetId}.png`)
   }
-  const revisions = ['strandmon-v2', 'dyvlinge-v3', 'fagelfjallet-v2']
+  const revisions = choices.map(entry => entry.asset.id)
   for (const [index, id] of generated.entries()) {
     const card = arrangementCard(page, id)
     await expect(card.locator('img')).toHaveAttribute('src', `/demo-assets/${revisions[index]}/preview.png`)
@@ -140,7 +157,7 @@ test('fixed installations stay locked; invalid furniture positions are rejected 
   await selectArrangementObject(page, table.id)
   await move(page, 'Shift+ArrowDown')
   const valid = await placement(page)
-  expect(valid!.position[2]).toBeCloseTo(table.position[2] + .5, 4)
+  expectMove(valid!, table, 2, .5)
   await move(page, 'Shift+ArrowDown')
   await expect(page.getByRole('alert')).toBeVisible()
   expect(await placement(page)).toEqual(valid)
@@ -148,7 +165,7 @@ test('fixed installations stay locked; invalid furniture positions are rejected 
   await selectArrangementObject(page, 'k-fridge')
   await move(page, 'ArrowLeft', 'r')
   const fridge = await placement(page, 'k-fridge')
-  expect(fridge!.position[0]).toBeCloseTo(currentFixtures.find(fixture => fixture.id === 'k-fridge')!.position[0] - .1, 4)
+  expectMove(fridge!, currentFixtures.find(fixture => fixture.id === 'k-fridge')!, 0, -.1)
   expect(fridge!.rotation).toBeCloseTo(Math.PI * 1.5)
 })
 
@@ -201,7 +218,6 @@ test('imperial preferences keep keyboard furniture moves in canonical meters', a
   expect(await page.evaluate(key => localStorage.getItem(key), key)).toBeNull()
   await move(page, 'ArrowLeft', 'r')
   const saved = await placement(page)
-  expect(saved!.position[0]).toBeCloseTo(table.position[0] - .1, 4)
-  expect(saved!.position[1]).toBe(table.position[1])
+  expectMove(saved!, table, 0, -.1)
   expect(saved!.rotation).toBeCloseTo(Math.PI / 2)
 })

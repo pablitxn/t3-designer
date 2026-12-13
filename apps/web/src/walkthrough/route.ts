@@ -1,5 +1,5 @@
 import { pointInEditorPolygon, type Point2D } from '@t3-designer/scene-schema'
-import { findWalkSpawn, isWalkPositionFree, moveWalkBody, stepWalkVertical, walkLevelAtPosition, type WalkWorld } from './navigation.ts'
+import { findWalkSpawn, isWalkPositionFree, moveWalkBody, stepWalkVertical, WALK_RADIUS, walkLevelAtPosition, type WalkWorld } from './navigation.ts'
 
 export type WalkWaypoint = { x: number; z: number; feetOffset: number; levelId?: string }
 /** Map picks identify a floor. A 3D pick can instead supply its hit height
@@ -15,6 +15,33 @@ const spacing = .12
 const maxSegment = 4
 const maxExpansions = 2400
 const directions: Point2D[] = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]
+
+/** Reuse nearby obstacles across the short grid steps that start in each
+ * metre cell. Include the body radius and the step to a neighbour, even
+ * when rounding an off-grid start. Long shortcuts use the full world. */
+function gridWorlds(world: WalkWorld) {
+  const cells = new Map<string, WalkWorld>()
+  const margin = WALK_RADIUS + spacing * 2
+  const bounds = world.blockers.map(({ center: [x, z], halfWidth, halfDepth, cos, sin }) => {
+    const rx = Math.abs(cos) * halfWidth + Math.abs(sin) * halfDepth + margin
+    const rz = Math.abs(sin) * halfWidth + Math.abs(cos) * halfDepth + margin
+    return { left: x - rx, right: x + rx, top: z - rz, bottom: z + rz }
+  })
+  return (node: WalkWaypoint) => {
+    const x = Math.floor(node.x), z = Math.floor(node.z)
+    const key = x + ':' + z
+    let cell = cells.get(key)
+    if (!cell) {
+      const blockers = world.blockers.filter((_, i) => {
+        const box = bounds[i]
+        return box.right >= x && box.left <= x + 1 && box.bottom >= z && box.top <= z + 1
+      })
+      cell = { ...world, blockers }
+      cells.set(key, cell)
+    }
+    return cell
+  }
+}
 
 function onFloor(floor: Surface, point: Point2D) {
   return pointInEditorPolygon(point, floor.polygon) && !floor.holes.some(hole => pointInEditorPolygon(point, hole))
@@ -34,7 +61,7 @@ export function isGroundedWalkPosition(world: WalkWorld, { x, z, eyeHeight, feet
  * Sliding along a wall, falling through a slab or taking a jump is not a path. */
 function trace(world: WalkWorld, from: WalkWaypoint, x: number, z: number, eyeHeight: number): WalkWaypoint | null {
   const { position, vertical } = moveWalkBody(world, [from.x, from.z], [x - from.x, z - from.z], eyeHeight,
-    { offset: from.feetOffset, velocity: 0, grounded: true })
+    { offset: from.feetOffset, velocity: 0, grounded: true }, 'trace')
   if (!vertical.grounded || Math.hypot(position[0] - x, position[1] - z) > 1e-6) return null
   return { x, z, feetOffset: vertical.offset }
 }
@@ -123,12 +150,12 @@ export function planWalkRoute(world: WalkWorld, start: Start, destination: WalkD
   }) }
   const planningWorld = isWalkPositionFree(padded, [start.x, start.z], eyeHeight, start.feetOffset)
     && isWalkPositionFree(padded, target, eyeHeight, targetHeight) ? padded : world
+  const nearby = gridWorlds(planningWorld)
   const first: Node = { x: start.x, z: start.z, feetOffset: start.feetOffset, cost: 0, priority: 0 }
   const frontier = [first]
   // Include elevation so stacked rooms and stair landings can occupy the same XZ.
-  const key = ({ x, z, feetOffset }: WalkWaypoint) =>
-    `${Math.round(x / spacing)}:${Math.round(z / spacing)}:${Math.round(feetOffset * 100)}`
-  const seen = new Set([key(first)])
+  const key = (column: number, row: number, feetOffset: number) => `${column}:${row}:${Math.round(feetOffset * 100)}`
+  const seen = new Set([key(Math.round(first.x / spacing), Math.round(first.z / spacing), first.feetOffset)])
   let fallback: Node | undefined
   let remaining = maxExpansions
   while (frontier.length && remaining-- > 0) {
@@ -144,12 +171,19 @@ export function planWalkRoute(world: WalkWorld, start: Start, destination: WalkD
       if (!fallback || distance < Math.hypot(target[0] - fallback.x, target[1] - fallback.z)) fallback = current
       remaining = Math.min(remaining, 80)
     }
+    const localWorld = nearby(current)
+    const column = Math.round(current.x / spacing), row = Math.round(current.z / spacing)
     for (const [dx, dz] of directions) {
-      const x = (Math.round(current.x / spacing) + dx) * spacing, z = (Math.round(current.z / spacing) + dz) * spacing
-      if (seen.has(key({ x, z, feetOffset: current.feetOffset }))) continue
-      const next = trace(planningWorld, current, x, z, eyeHeight)
-      if (!next || seen.has(key(next))) continue
-      seen.add(key(next))
+      let id = key(column + dx, row + dz, current.feetOffset)
+      if (seen.has(id)) continue
+      const x = (column + dx) * spacing, z = (row + dz) * spacing
+      const next = trace(localWorld, current, x, z, eyeHeight)
+      if (!next) continue
+      if (next.feetOffset !== current.feetOffset) {
+        id = key(column + dx, row + dz, next.feetOffset)
+        if (seen.has(id)) continue
+      }
+      seen.add(id)
       const cost = current.cost + Math.hypot(x - current.x, z - current.z)
       const priority = cost + 1.5 * estimate(world, next, target, targetHeight)
       enqueue(frontier, { ...next, parent: current, cost, priority })

@@ -16,7 +16,7 @@ const paths = {
   save: 'M4 3h12l5 5v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Zm3 0v6h9V3M7 21v-7h10v7',
 } as const
 
-export function WorkspaceIcon({ name, size = 18 }: { name: keyof typeof paths | 'assets'; size?: number }) {
+export function WorkspaceIcon({ name, size = 16 }: { name: keyof typeof paths | 'assets'; size?: number }) {
   if (name === 'assets') return <StudioIcon name={name} size={size} />
   return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
     <path d={paths[name]} />

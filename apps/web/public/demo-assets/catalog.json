@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "curatedAt": "2026-12-12",
+  "curatedAt": "2026-12-13",
   "description": "Curated public product-derived drafts. Source jobs, prompts, reference uploads and account data are excluded. Dimensions are archived product dimensions; visual fidelity remains a draft.",
   "assets": [
     {
@@ -208,6 +208,854 @@
         }
       },
       "derivedFrom": "fagelfjallet-v1"
+    },
+    {
+      "id": "klippan-v1",
+      "sourceUrl": "https://www.ikea.com/es/es/p/klippan-sofa-2-plazas-vissle-gris-s79010614/",
+      "sourceCheckedAt": "2026-12-13",
+      "dimensions": [
+        1.8,
+        0.66,
+        0.88
+      ],
+      "units": "meters",
+      "fidelityStatus": "draft-needs-visual-review",
+      "files": {
+        "model.glb": {
+          "bytes": 399624,
+          "sha256": "b833f22db78a0551ea166330c527cc8d2a4d5824b8ef68652406aed07e2ae5aa"
+        },
+        "preview.png": {
+          "bytes": 140436,
+          "sha256": "8d9dfe6f731db0b86d34b3145d52c006cdde4f00dcd64dc3dd32e7de8a889fa1"
+        },
+        "front.png": {
+          "bytes": 96325,
+          "sha256": "5dee079467a2d177e7d1356bf514334e95bcd2e03bc5ce1d8a7c6476e52dabf3"
+        },
+        "side.png": {
+          "bytes": 67764,
+          "sha256": "19614dfab9d1490d7050cd0cddff6d7a186093e27547d7d38db015cc4f79a556"
+        }
+      }
+    },
+    {
+      "id": "gladom-v1",
+      "sourceUrl": "https://www.ikea.com/es/es/p/gladom-mesa-bandeja-gris-verdoso-oscuro-70578451/",
+      "sourceCheckedAt": "2026-12-13",
+      "dimensions": [
+        0.45,
+        0.53,
+        0.45
+      ],
+      "units": "meters",
+      "fidelityStatus": "draft-needs-visual-review",
+      "files": {
+        "model.glb": {
+          "bytes": 98412,
+          "sha256": "4b556198383afc4c49f040ef5232a052115140f072285ff3bdbd3a99d4557c97"
+        },
+        "preview.png": {
+          "bytes": 113891,
+          "sha256": "b75adf794061f7ff8db0aebf4c782b732e907a0f9a2569e9e2cfd87b6865776b"
+        },
+        "front.png": {
+          "bytes": 78775,
+          "sha256": "1db49cc8a0b162f5c30dbff62d1f46230b87f372aadd2847b4b466103187050d"
+        },
+        "side.png": {
+          "bytes": 79402,
+          "sha256": "5018160216c20755847ef7b9705e9da444c14786b7aa4f23ac817ea286dc4ea0"
+        }
+      }
+    },
+    {
+      "id": "lisabo-v1",
+      "sourceUrl": "https://www.ikea.com/es/es/p/lisabo-mesa-chapa-fresno-70294339/",
+      "sourceCheckedAt": "2026-12-13",
+      "dimensions": [
+        1.4,
+        0.74,
+        0.78
+      ],
+      "units": "meters",
+      "fidelityStatus": "draft-needs-visual-review",
+      "files": {
+        "model.glb": {
+          "bytes": 203740,
+          "sha256": "3c34bfea45bccf9922fcfc79fe1ab696636d35f8f88d1fac4e1515ebf57f6706"
+        },
+        "preview.png": {
+          "bytes": 100059,
+          "sha256": "8dfdb365f4992b12da5d11d4f87cac06e69ab37e5ce1a85eebd230212e2448ab"
+        },
+        "front.png": {
+          "bytes": 57159,
+          "sha256": "c156628d0a4ddc6d5663c82473c898e9e85ebb8588cda82328421c174a401170"
+        },
+        "side.png": {
+          "bytes": 54069,
+          "sha256": "f8a22385dc7592700c3688ea97b355140c7412e66ef3c0780280270d0999ac19"
+        }
+      }
+    },
+    {
+      "id": "kallax-v1",
+      "sourceUrl": "https://www.ikea.com/es/es/p/kallax-estanteria-blanco-20275814/",
+      "sourceCheckedAt": "2026-12-13",
+      "dimensions": [
+        0.765,
+        0.765,
+        0.39
+      ],
+      "units": "meters",
+      "fidelityStatus": "draft-needs-visual-review",
+      "files": {
+        "model.glb": {
+          "bytes": 74600,
+          "sha256": "41bd0fe4782df4cede3e698760c392fcbb4d13120754bbe0f8f9c47bd0f7b05f"
+        },
+        "preview.png": {
+          "bytes": 146782,
+          "sha256": "7ff3a7f05155b91e4b3b81da0af8d14108f4d1d3339e8d9930270187c37e8304"
+        },
+        "front.png": {
+          "bytes": 94096,
+          "sha256": "9370af03c3ee0db09ae3b9bf9ca0879f9c4d21e424d027d9d278a013a24e6cce"
+        },
+        "side.png": {
+          "bytes": 98825,
+          "sha256": "3c589b98b49cdfd1cdad8a1ce8f7a6feadb764adbfbe236b4d35aca1bf3185e6"
+        }
+      }
+    },
+    {
+      "id": "micke-v1",
+      "sourceUrl": "https://www.ikea.com/es/es/p/micke-escritorio-blanco-80213074/",
+      "sourceCheckedAt": "2026-12-13",
+      "dimensions": [
+        1.05,
+        0.75,
+        0.5
+      ],
+      "units": "meters",
+      "fidelityStatus": "draft-needs-visual-review",
+      "files": {
+        "model.glb": {
+          "bytes": 128620,
+          "sha256": "dc83b91f78da50a06c6004065bbc5200602ecd73ea9ee48b07eb76603329f0cf"
+        },
+        "preview.png": {
+          "bytes": 137881,
+          "sha256": "78da6a8968c4f654aa51d948c7f00a7aec2244d289090f661307610573dfe346"
+        },
+        "front.png": {
+          "bytes": 95593,
+          "sha256": "74be59f3f7ece2c0788afcf513ece5a1b6b27b7bd3795a1c19d22afb1bda4d1f"
+        },
+        "side.png": {
+          "bytes": 82468,
+          "sha256": "2a7a4184d22d9a41e5a5b306b78a25328bc8f154db6c2897bdcc60f5e4f3ec06"
+        }
+      }
+    },
+    {
+      "id": "marius-v1",
+      "sourceUrl": "https://www.ikea.com/es/es/p/marius-taburete-negro-10135659/",
+      "sourceCheckedAt": "2026-12-13",
+      "dimensions": [
+        0.4,
+        0.45,
+        0.4
+      ],
+      "units": "meters",
+      "fidelityStatus": "draft-needs-visual-review",
+      "files": {
+        "model.glb": {
+          "bytes": 199476,
+          "sha256": "38fa1118fa4db43d8a01aee3f54e782b719c1409516c480314158b8b11676455"
+        },
+        "preview.png": {
+          "bytes": 109370,
+          "sha256": "13229c18226edd05dd83982174463b4e55fb689d3e36b2a56b19e42a44895133"
+        },
+        "front.png": {
+          "bytes": 84849,
+          "sha256": "8400390f4eb238ccc58b2ca5013f125103e4b9b763309ef1f342efce8a4df366"
+        },
+        "side.png": {
+          "bytes": 87247,
+          "sha256": "6d01753c65c70de1f0fac885921963dfbbca2112135db039a3e51141d48706ee"
+        }
+      }
+    },
+    {
+      "id": "hemnes-v1",
+      "sourceUrl": "https://www.ikea.com/es/es/p/hemnes-mesita-noche-verde-grisaceo-tinte-marron-claro-50610739/",
+      "sourceCheckedAt": "2026-12-13",
+      "dimensions": [
+        0.46,
+        0.7,
+        0.35
+      ],
+      "units": "meters",
+      "fidelityStatus": "draft-needs-visual-review",
+      "files": {
+        "model.glb": {
+          "bytes": 165856,
+          "sha256": "2f5dbec2ba794572a8144e2db37a3f8467c0d8c3df0d2889ea59a79d4a4e8759"
+        },
+        "preview.png": {
+          "bytes": 125712,
+          "sha256": "7e8660afcfd43f9a4c00952b3fa6da6d3f1459f4d64a2502ab0f13acee625787"
+        },
+        "front.png": {
+          "bytes": 81842,
+          "sha256": "5adacb7a5f4df56fc319142fa46c425788a014e9e73c5738b93b460fb7be047c"
+        },
+        "side.png": {
+          "bytes": 77287,
+          "sha256": "4229cfdbd462d5183fc94aea666eb908aadde01c90c12bf752545c3921acb3fb"
+        }
+      }
+    },
+    {
+      "id": "ekrar-v1",
+      "sourceUrl": "https://www.ikea.com/es/es/p/ekrar-perchero-blanco-10415594/",
+      "sourceCheckedAt": "2026-12-13",
+      "dimensions": [
+        0.63,
+        1.69,
+        0.63
+      ],
+      "units": "meters",
+      "fidelityStatus": "draft-needs-visual-review",
+      "files": {
+        "model.glb": {
+          "bytes": 210744,
+          "sha256": "68afae32efb7bba19a0438532bc6ad85b52860c973dda628545981ca64a74942"
+        },
+        "preview.png": {
+          "bytes": 76629,
+          "sha256": "13b9a3e7463170ae22b0cf9e8b9a51a460b149f6f3b09d58829588d218a476dd"
+        },
+        "front.png": {
+          "bytes": 71614,
+          "sha256": "a0adb59a9f7aeeaf84b27f220b1782fb51d0f1e608fa1c08139c7b3e6c9807b9"
+        },
+        "side.png": {
+          "bytes": 72265,
+          "sha256": "3c9c1d430dbd0ecf53a5e4926ddffda3cee323ced2c7bd0beb0232578df7d3e6"
+        }
+      }
+    },
+    {
+      "id": "klippan-v2",
+      "sourceUrl": "https://www.ikea.com/es/es/p/klippan-sofa-2-plazas-vissle-gris-s79010614/",
+      "sourceCheckedAt": "2026-12-13",
+      "dimensions": [
+        1.8,
+        0.66,
+        0.88
+      ],
+      "units": "meters",
+      "fidelityStatus": "draft-needs-visual-review",
+      "files": {
+        "model.glb": {
+          "bytes": 573452,
+          "sha256": "7c6455fd1e0f6b5f63b12ddac96b9899a3b8be8a671c32e6f1cfbc57bb8882ec"
+        },
+        "preview.png": {
+          "bytes": 196082,
+          "sha256": "462ba202557068334a9ed0b78bd295c2f329d3b732eb837e56a3976b93f93f61"
+        },
+        "front.png": {
+          "bytes": 101157,
+          "sha256": "8e64f9ee5e130a8a78c058c24f8f1de279cfa74b7cfcb15d9a034f664f54995c"
+        },
+        "side.png": {
+          "bytes": 70584,
+          "sha256": "549798ee9e523b83be46ef21feb39d31069d3fb32aec20136e11d95550b681b7"
+        }
+      },
+      "derivedFrom": "klippan-v1"
+    },
+    {
+      "id": "gladom-v2",
+      "sourceUrl": "https://www.ikea.com/es/es/p/gladom-mesa-bandeja-gris-verdoso-oscuro-70578451/",
+      "sourceCheckedAt": "2026-12-13",
+      "dimensions": [
+        0.45,
+        0.53,
+        0.45
+      ],
+      "units": "meters",
+      "fidelityStatus": "draft-needs-visual-review",
+      "files": {
+        "model.glb": {
+          "bytes": 176232,
+          "sha256": "619199be84a1a9560d71732c43e56b3a2f20b6acf6045b9e7d1fa445415a13a2"
+        },
+        "preview.png": {
+          "bytes": 261203,
+          "sha256": "b5c5e38314953b76bec93cf5fd9831791f0110432a7f10de311f2585c727f672"
+        },
+        "front.png": {
+          "bytes": 81497,
+          "sha256": "643ecd9bcf8fb21ef7c69c3a66cd96e0cf159eb25f23340ee0f5a5bff05b7b0d"
+        },
+        "side.png": {
+          "bytes": 82818,
+          "sha256": "aff099b7bffbda0cc11a9d563240294c2aab16d10623f29c618d2399d1320a4f"
+        }
+      },
+      "derivedFrom": "gladom-v1"
+    },
+    {
+      "id": "lisabo-v2",
+      "sourceUrl": "https://www.ikea.com/es/es/p/lisabo-mesa-chapa-fresno-70294339/",
+      "sourceCheckedAt": "2026-12-13",
+      "dimensions": [
+        1.4,
+        0.74,
+        0.78
+      ],
+      "units": "meters",
+      "fidelityStatus": "draft-needs-visual-review",
+      "files": {
+        "model.glb": {
+          "bytes": 433916,
+          "sha256": "7bff357502d3352cba03a03fc517c02b7f206e30a2b72c09f8f8d6bedf7c386c"
+        },
+        "preview.png": {
+          "bytes": 243934,
+          "sha256": "3b8c0509a8547ac938416625597884632cc8c294f141255795511ca2d872ac55"
+        },
+        "front.png": {
+          "bytes": 57471,
+          "sha256": "df65de198ea8a4805ba506a94133c351832d4153e6a375d0e79ab59770085424"
+        },
+        "side.png": {
+          "bytes": 54525,
+          "sha256": "4444348853f6270f5d6e8d41569421ee6715d69b2542900e43f3ef89faab5490"
+        }
+      },
+      "derivedFrom": "lisabo-v1"
+    },
+    {
+      "id": "kallax-v2",
+      "sourceUrl": "https://www.ikea.com/es/es/p/kallax-estanteria-blanco-20275814/",
+      "sourceCheckedAt": "2026-12-13",
+      "dimensions": [
+        0.765,
+        0.765,
+        0.39
+      ],
+      "units": "meters",
+      "fidelityStatus": "draft-needs-visual-review",
+      "files": {
+        "model.glb": {
+          "bytes": 106392,
+          "sha256": "2dbcf957a2313c2c38206e5c06c1c3d925f916d0f24f1b84458b42531ef8a1cf"
+        },
+        "preview.png": {
+          "bytes": 217823,
+          "sha256": "80e2797fc2db78604dc935af6bbb4f08b82bed7791a380a13555ebf01f26770e"
+        },
+        "front.png": {
+          "bytes": 93647,
+          "sha256": "73ad5b202e5b301ea9702a91659deff69dcbb37e69c1078e3dcf427d683d4572"
+        },
+        "side.png": {
+          "bytes": 97959,
+          "sha256": "1bdd70419d09b6822b25253644d1184046b2b0f99b7b9e4cc7b31f830c9c97c0"
+        }
+      },
+      "derivedFrom": "kallax-v1"
+    },
+    {
+      "id": "micke-v2",
+      "sourceUrl": "https://www.ikea.com/es/es/p/micke-escritorio-blanco-80213074/",
+      "sourceCheckedAt": "2026-12-13",
+      "dimensions": [
+        1.05,
+        0.75,
+        0.5
+      ],
+      "units": "meters",
+      "fidelityStatus": "draft-needs-visual-review",
+      "files": {
+        "model.glb": {
+          "bytes": 314996,
+          "sha256": "edc9a2003e37e8509d0c68cff2ae3a11b1ce7edccb58d9edfa36588a53037e9c"
+        },
+        "preview.png": {
+          "bytes": 243746,
+          "sha256": "02af188c64f417cc43515fca827d429ad93bac434a2dc0a4bc5e63f7c45dd184"
+        },
+        "front.png": {
+          "bytes": 96832,
+          "sha256": "20d8502cfca5bc897f2c16f188128a4259d05ed41e1d116375231509d371cf27"
+        },
+        "side.png": {
+          "bytes": 82423,
+          "sha256": "103eed7e6e12df2c2bcbe6f870452e6cd557a85f40d9d7db2a1ac8b47a23a88e"
+        }
+      },
+      "derivedFrom": "micke-v1"
+    },
+    {
+      "id": "marius-v2",
+      "sourceUrl": "https://www.ikea.com/es/es/p/marius-taburete-negro-10135659/",
+      "sourceCheckedAt": "2026-12-13",
+      "dimensions": [
+        0.4,
+        0.45,
+        0.4
+      ],
+      "units": "meters",
+      "fidelityStatus": "draft-needs-visual-review",
+      "files": {
+        "model.glb": {
+          "bytes": 456972,
+          "sha256": "9fefa9416dca787c3362d73fbefaf1ab29590a8d90a7c3f29a95513c8f54d3b7"
+        },
+        "preview.png": {
+          "bytes": 254594,
+          "sha256": "e9f4276135c79874276c22750f5d2b3e9f62b4246080452c71fedccb5ad30be8"
+        },
+        "front.png": {
+          "bytes": 84891,
+          "sha256": "ab669f664933967b0a72d45d02b5e311a908c422ed7ea0a052a69d8f8a46b0bf"
+        },
+        "side.png": {
+          "bytes": 87315,
+          "sha256": "2fdd1f265b1c37707b3583f9991f6cae6798a273bbaed46c5e760bac5a928fb2"
+        }
+      },
+      "derivedFrom": "marius-v1"
+    },
+    {
+      "id": "hemnes-v2",
+      "sourceUrl": "https://www.ikea.com/es/es/p/hemnes-mesita-noche-verde-grisaceo-tinte-marron-claro-50610739/",
+      "sourceCheckedAt": "2026-12-13",
+      "dimensions": [
+        0.46,
+        0.7,
+        0.35
+      ],
+      "units": "meters",
+      "fidelityStatus": "draft-needs-visual-review",
+      "files": {
+        "model.glb": {
+          "bytes": 356972,
+          "sha256": "e2a8592befae8add8a25dc7269d8443522ec0e762f571037a9369d2513e9dfc5"
+        },
+        "preview.png": {
+          "bytes": 227005,
+          "sha256": "8279f0228a8a09767bfb6185b70518c0db58d3e929e0f731195fd6c5574ad6c2"
+        },
+        "front.png": {
+          "bytes": 81427,
+          "sha256": "d8c19da894342a5f0d8e73ec0a1134a35639fbe61b86df86971048b3cf394c39"
+        },
+        "side.png": {
+          "bytes": 77528,
+          "sha256": "cbb445f2fe67ed1a018a42c6057333c9ada864522d64aac259beb26b1f9e0845"
+        }
+      },
+      "derivedFrom": "hemnes-v1"
+    },
+    {
+      "id": "ekrar-v2",
+      "sourceUrl": "https://www.ikea.com/es/es/p/ekrar-perchero-blanco-10415594/",
+      "sourceCheckedAt": "2026-12-13",
+      "dimensions": [
+        0.63,
+        1.69,
+        0.63
+      ],
+      "units": "meters",
+      "fidelityStatus": "draft-needs-visual-review",
+      "files": {
+        "model.glb": {
+          "bytes": 350972,
+          "sha256": "7079d7374d06be9232f90d23554fa79bdc0441613d686b31ad08b6fbaf32d867"
+        },
+        "preview.png": {
+          "bytes": 149038,
+          "sha256": "9a49ac5b8ed68de2c2270517407157d974d2be5b8673e923e89d521a38470e46"
+        },
+        "front.png": {
+          "bytes": 71888,
+          "sha256": "46e200a595e1f949ec2fbad06513a4a29348b8c1f8911e9c8dbdd146724c4121"
+        },
+        "side.png": {
+          "bytes": 72459,
+          "sha256": "72046cf37c441842ee12a26e78797a05483ca04e1a1a02f4ce983fe4c60c73e8"
+        }
+      },
+      "derivedFrom": "ekrar-v1"
+    },
+    {
+      "id": "lomsk-v1",
+      "sourceUrl": "https://www.ikea.com/es/es/p/ikea-ps-lomsk-sillon-giratorio-infantil-blanco-beige-rojo-30609237/",
+      "sourceCheckedAt": "2026-12-13",
+      "dimensions": [
+        0.59,
+        0.82,
+        0.62
+      ],
+      "units": "meters",
+      "fidelityStatus": "draft-needs-visual-review",
+      "files": {
+        "model.glb": {
+          "bytes": 464364,
+          "sha256": "bbbfd1cc1f226e982ebbe1ef71e2603b04f97ac687c7186f409e6d6870e0474c"
+        },
+        "preview.png": {
+          "bytes": 206395,
+          "sha256": "b25e6a95a426449c35cf7d94f441441ce6463edeca10465d445626040a43bed1"
+        },
+        "front.png": {
+          "bytes": 121361,
+          "sha256": "7b7609cc386990c83c370d003303eca7841d0da06c2a33612a9f8801b7bcf525"
+        },
+        "side.png": {
+          "bytes": 114901,
+          "sha256": "618fe767c8254d449efa6fe5d68a89f25b7a094370579a4043e2812f6eb9e8f1"
+        }
+      }
+    },
+    {
+      "id": "ps2026-v1",
+      "sourceUrl": "https://www.ikea.com/es/es/p/ikea-ps-2026-mesa-auxiliar-rojo-oscuro-80621067/",
+      "sourceCheckedAt": "2026-12-13",
+      "dimensions": [
+        0.5,
+        0.71,
+        0.4
+      ],
+      "units": "meters",
+      "fidelityStatus": "draft-needs-visual-review",
+      "files": {
+        "model.glb": {
+          "bytes": 180388,
+          "sha256": "8745b4cb449111f1d8544cf81526adfc45c753328f3908ec9ddaf560c49e5090"
+        },
+        "preview.png": {
+          "bytes": 228039,
+          "sha256": "aed1939a32d11a780e64731098fbdc357d6735ad1dee66c94b7173e33981ff69"
+        },
+        "front.png": {
+          "bytes": 95222,
+          "sha256": "a0f0ecbaca0ec1dbe8b966f3a208135993295aa436cac4b8ecef40be4eca5825"
+        },
+        "side.png": {
+          "bytes": 76149,
+          "sha256": "0b25c1f5c49fa6ea47d01d83ec43a35a0c5efb30c26415764fff9a3976596dda"
+        }
+      }
+    },
+    {
+      "id": "mammut-v1",
+      "sourceUrl": "https://www.ikea.com/es/es/p/mammut-taburete-infantil-interior-exterior-amarillo-20382324/",
+      "sourceCheckedAt": "2026-12-13",
+      "dimensions": [
+        0.35,
+        0.3,
+        0.35
+      ],
+      "units": "meters",
+      "fidelityStatus": "draft-needs-visual-review",
+      "files": {
+        "model.glb": {
+          "bytes": 94024,
+          "sha256": "d8431699a907cb959d6fe1c4a1a34ca3327eec86a226ef09222d31f227775435"
+        },
+        "preview.png": {
+          "bytes": 244775,
+          "sha256": "e74447500889f3f171379cf6faf29556da0c05ff27fec35869fee6c8a23b18db"
+        },
+        "front.png": {
+          "bytes": 126201,
+          "sha256": "41346a898fdb5a9216b0ee3ec9279c33cd9a83b7109ddd4342b0a95846fe2236"
+        },
+        "side.png": {
+          "bytes": 130463,
+          "sha256": "8ec64bb3d9e1210a0d8bc1c91f3316aaeb1f7704c907791a94b1208aa3fbabfa"
+        }
+      }
+    },
+    {
+      "id": "monstera-v1",
+      "sourceUrl": "https://www.ikea.com/es/es/p/monstera-planta-ceriman-30349490/",
+      "sourceCheckedAt": "2026-12-13",
+      "dimensions": [
+        0.68,
+        0.65,
+        0.64
+      ],
+      "units": "meters",
+      "fidelityStatus": "draft-needs-visual-review",
+      "files": {
+        "model.glb": {
+          "bytes": 490544,
+          "sha256": "9604421468075105b40f95fcc754eabc2976233563229320617fa48d556f98f0"
+        },
+        "preview.png": {
+          "bytes": 273378,
+          "sha256": "84c5544fb983ab1760c56e3f7af034b14d0b204883f458c87f249ae9fbd29a74"
+        },
+        "front.png": {
+          "bytes": 168378,
+          "sha256": "029a172e9c625c7d99836fadfb185c2c98240f33eb66d3be53bdebea30cb6afc"
+        },
+        "side.png": {
+          "bytes": 170059,
+          "sha256": "e66ab4fe8d76be33810b855098d4aee94416bdac430fb125726927b547c6cbdb"
+        }
+      }
+    },
+    {
+      "id": "sansevieria-v1",
+      "sourceUrl": "https://www.ikea.com/es/es/p/sansevieria-trifasciata-planta-sansevieria-00421029/",
+      "sourceCheckedAt": "2026-12-13",
+      "dimensions": [
+        0.29,
+        0.4,
+        0.26
+      ],
+      "units": "meters",
+      "fidelityStatus": "draft-needs-visual-review",
+      "files": {
+        "model.glb": {
+          "bytes": 318764,
+          "sha256": "ea9ca46d4d2122a95eb7b93247f8c5cae74eaa06bb25b4f7362c8c88fdd9cf96"
+        },
+        "preview.png": {
+          "bytes": 234712,
+          "sha256": "ac42e990a33ac6fd9e99e0f9bfcc040d019176e60958663dbaa4b56f41d43364"
+        },
+        "front.png": {
+          "bytes": 146800,
+          "sha256": "f0e637c90d51b5922061154aa49bf4cd6df8da80d9af1d09073532fc4f6d0ab9"
+        },
+        "side.png": {
+          "bytes": 152220,
+          "sha256": "a6c641f88fd753e9d7c73a5e0dea1edbb8ba04ab463ebf9910ebbd79162e3371"
+        }
+      }
+    },
+    {
+      "id": "rodalm-v1",
+      "sourceUrl": "https://www.ikea.com/es/es/p/rodalm-marco-efecto-roble-60566401/",
+      "sourceCheckedAt": "2026-12-13",
+      "dimensions": [
+        0.52,
+        0.72,
+        0.03
+      ],
+      "units": "meters",
+      "fidelityStatus": "draft-needs-visual-review",
+      "files": {
+        "model.glb": {
+          "bytes": 747488,
+          "sha256": "9726087b7b7884998a19592a3c199060c59e0465ed987baf42c52ef39b0588c9"
+        },
+        "preview.png": {
+          "bytes": 218422,
+          "sha256": "47594776478d11600842d01cdab041981bc2cbfd8bf492bc980c35c47b0fe0f9"
+        },
+        "front.png": {
+          "bytes": 155111,
+          "sha256": "cb5c38bfebf102102c3bb258abceef2eee118e7267e3d89943cf73142860ef62"
+        },
+        "side.png": {
+          "bytes": 57052,
+          "sha256": "96e1d4994a09e8ec49f4495d72f42aa03cd334d3b2a45390869970282024f61f"
+        }
+      }
+    },
+    {
+      "id": "fiskbo-v1",
+      "sourceUrl": "https://www.ikea.com/es/es/p/fiskbo-marco-negro-50295655/",
+      "sourceCheckedAt": "2026-12-13",
+      "dimensions": [
+        0.43,
+        0.53,
+        0.01
+      ],
+      "units": "meters",
+      "fidelityStatus": "draft-needs-visual-review",
+      "files": {
+        "model.glb": {
+          "bytes": 414668,
+          "sha256": "1eec55d31953c9233bb1d8bd5486fe2e04e86f0e8e8b94e51735025dbda543bb"
+        },
+        "preview.png": {
+          "bytes": 247733,
+          "sha256": "72a61d2af47a0e3a8b9fe0169285684bc643321d326c126a25a785072586a035"
+        },
+        "front.png": {
+          "bytes": 186171,
+          "sha256": "77932bb1cf260fc50045b1198d61471c41da608ba62a672f331df3312e60aa16"
+        },
+        "side.png": {
+          "bytes": 53946,
+          "sha256": "e276f12a5752e582c0361bd5bdd553117f21645acc72baf0714f8d986ef38d8f"
+        }
+      }
+    },
+    {
+      "id": "elsystem-v1",
+      "sourceUrl": "https://www.ikea.com/es/es/p/elsystem-alfombra-pelo-corto-multicolor-30580922/",
+      "sourceCheckedAt": "2026-12-13",
+      "dimensions": [
+        1.33,
+        0.007,
+        1.95
+      ],
+      "units": "meters",
+      "fidelityStatus": "draft-needs-visual-review",
+      "files": {
+        "model.glb": {
+          "bytes": 957496,
+          "sha256": "241ff758bc4e149cb81131ccc5926f9631349787d5af7f73d76d88de47361fbc"
+        },
+        "preview.png": {
+          "bytes": 274904,
+          "sha256": "aac76966ba661ffab6d41fe2a8a06fb13f89e54941b687cb968196baeca62286"
+        },
+        "front.png": {
+          "bytes": 197655,
+          "sha256": "30ce88e761887f97877c67d793300dc63daa2509a713ffce189b8ce69fd30066"
+        },
+        "side.png": {
+          "bytes": 33245,
+          "sha256": "9f0501f547d109d7b4f69e42afcfe38f61fbfca31d961c88c4a0c135499a1dc0"
+        }
+      }
+    },
+    {
+      "id": "lohals-v1",
+      "sourceUrl": "https://www.ikea.com/es/es/p/lohals-alfombra-natural-10504024/",
+      "sourceCheckedAt": "2026-12-13",
+      "dimensions": [
+        2.3,
+        0.014,
+        2.3
+      ],
+      "units": "meters",
+      "fidelityStatus": "draft-needs-visual-review",
+      "files": {
+        "model.glb": {
+          "bytes": 484620,
+          "sha256": "1fb7883cacc57a99b02266ed638ec7d59fb20ba806dbc671d52f1fbb5db8c18c"
+        },
+        "preview.png": {
+          "bytes": 295899,
+          "sha256": "410e86e37c0b08cb7393ce16314584349f16719eeae62c2e34a953ad84dabf0f"
+        },
+        "front.png": {
+          "bytes": 201904,
+          "sha256": "877a0f892e0a4c86aba607a9df506093a52d04c9c2449a11e1f39ecd4bf98524"
+        },
+        "side.png": {
+          "bytes": 32330,
+          "sha256": "d6409d16160c036d4f1607626a37c1b52e4f3165d34407f800441d28cfb08d0b"
+        }
+      }
+    },
+    {
+      "id": "varmblixt-v1",
+      "sourceUrl": "https://www.ikea.com/es/es/p/varmblixt-lampara-mesa-pared-led-naranja-vidrio-redondo-80499199/",
+      "sourceCheckedAt": "2026-12-13",
+      "dimensions": [
+        0.3,
+        0.11,
+        0.3
+      ],
+      "units": "meters",
+      "fidelityStatus": "draft-needs-visual-review",
+      "files": {
+        "model.glb": {
+          "bytes": 145372,
+          "sha256": "0c2a43d07fdede533036680d6c562163790cbf98632b01e2eaf9f2514cbb1a78"
+        },
+        "preview.png": {
+          "bytes": 228540,
+          "sha256": "b43e48efccef9dc641e60cd7ce4295383af9f5f77ce6fb838775aa29ac6fc5c1"
+        },
+        "front.png": {
+          "bytes": 81621,
+          "sha256": "a758955117758672b5aa4ab6322ba8d7ba64ce2df7f24c3f0594d46a9ba1b3b6"
+        },
+        "side.png": {
+          "bytes": 82024,
+          "sha256": "0c4d0880d5f94069efb819a17ce6271336f069f1e15f236ae77158375d2f06b8"
+        }
+      }
+    },
+    {
+      "id": "parlhagg-v1",
+      "sourceUrl": "https://www.ikea.com/es/es/p/parlhagg-florero-jarron-rosa-claro-30637725/",
+      "sourceCheckedAt": "2026-12-13",
+      "dimensions": [
+        0.1,
+        0.14,
+        0.1
+      ],
+      "units": "meters",
+      "fidelityStatus": "draft-needs-visual-review",
+      "files": {
+        "model.glb": {
+          "bytes": 183340,
+          "sha256": "b78f8d18864ca4b976d50676779d39cb98a2073365a7c6b9d5d5356d629b7c3c"
+        },
+        "preview.png": {
+          "bytes": 176206,
+          "sha256": "6b212f37df2ae821cdfe5dd4c471d652035ec18a137921a4217c98c977cb1971"
+        },
+        "front.png": {
+          "bytes": 109470,
+          "sha256": "dbfcc0c22f2a570da327ecee7b3abd7776bf40269a7342db3847c20b5e66103e"
+        },
+        "side.png": {
+          "bytes": 111299,
+          "sha256": "0882fc0a178b8bf877cedf304a5961c0123d4d3ca64755c95751a829dfa53fb1"
+        }
+      }
+    },
+    {
+      "id": "konstrunda-v1",
+      "sourceUrl": "https://www.ikea.com/es/es/p/konstrunda-adorno-negro-10613546/",
+      "sourceCheckedAt": "2026-12-13",
+      "dimensions": [
+        0.26,
+        0.1,
+        0.22
+      ],
+      "units": "meters",
+      "fidelityStatus": "draft-needs-visual-review",
+      "files": {
+        "model.glb": {
+          "bytes": 72472,
+          "sha256": "335c075f298578d8206334ac13e7809934d428a77e10f0fb810dc2ac56d61d8e"
+        },
+        "preview.png": {
+          "bytes": 228462,
+          "sha256": "5f0c126ee41ee40645ef287770dcf8938e1a1e7cc26358077755566b71c69ae7"
+        },
+        "front.png": {
+          "bytes": 82818,
+          "sha256": "0c5a7da1535a72a3a36238923f0b14d1f6b3f4483fc1635db9f786e3b38c0c65"
+        },
+        "side.png": {
+          "bytes": 72259,
+          "sha256": "67d8aa6e3f2ecbae531a74bc52e0304e83e02f09c59677c76677a072b486d9ce"
+        }
+      }
     }
   ]
 }

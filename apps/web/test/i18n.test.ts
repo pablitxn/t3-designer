@@ -37,3 +37,13 @@ test('all display languages retain Regional demo civil time and daylight saving'
     assert.equal(formatter.format(new Date('2026-12-21T12:00:00Z')), '13:00')
   }
 })
+
+test('repeated formats reuse Intl instances without mixing locales or precisions', () => {
+  assert.equal(numberFormatter('en', 2), numberFormatter('en', 2))
+  assert.notEqual(numberFormatter('en', 1), numberFormatter('en', 2))
+  assert.notEqual(numberFormatter('fr', 2), numberFormatter('en', 2))
+  const options = { month: 'long', year: 'numeric' } as const
+  assert.equal(dateFormatter('fr', options), dateFormatter('fr', { ...options }))
+  assert.notEqual(dateFormatter('fr', options), dateFormatter('es', options))
+  assert.notEqual(dateFormatter('fr', options), dateFormatter('fr', { month: 'long' }))
+})

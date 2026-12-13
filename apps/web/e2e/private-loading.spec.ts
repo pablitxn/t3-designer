@@ -1,0 +1,47 @@
+import { expect, test } from '@playwright/test'
+import { foundationAgentFixture, projectPath } from './foundation-agent-fixture'
+
+test.use({ locale: 'es-AR' })
+
+test('the project list loads editor code on intent and requests private data only on navigation', async ({ page }) => {
+  const server = await foundationAgentFixture(page)
+  server.makeReady(true)
+  const paths: string[] = []
+  page.on('request', request => paths.push(new URL(request.url()).pathname))
+  await page.goto('/app')
+  const project = page.getByRole('link', { name: 'Casa de Juan', exact: true })
+  await expect(project).toBeVisible()
+  expect(paths.some(path => /\/(ProjectEditor|AccountHub|FoundationAgentWorkshop)[.-]/.test(path))).toBe(false)
+  const search = page.getByRole('searchbox')
+  await search.fill('xyz')
+  await expect(project).toHaveCount(0)
+  await search.fill('  JUAN ')
+  await project.focus()
+  await expect.poll(() => paths.some(path => /\/ProjectEditor[.-]/.test(path))).toBe(true)
+  expect(paths.some(path => path.startsWith('/api/projects/'))).toBe(false)
+  await project.click()
+  await expect(page).toHaveURL(projectPath)
+  await expect(page.getByLabel('Variantes del departamento')).toBeVisible()
+  expect(paths.some(path => /\/foundation-agent$|\/references\/|\/FoundationAgentWorkshop[.-]/.test(path))).toBe(false)
+  await page.locator('summary').filter({ hasText: 'Planos y fuentes originales' }).click()
+  await expect(page.getByRole('link', { name: /planta-baja.png/ })).toBeVisible()
+  expect(paths.some(path => path.endsWith('/foundation-agent'))).toBe(false)
+})
+
+test('a direct agent link loads the selected workshop and keeps the draft across toggles', async ({ page }) => {
+  const server = await foundationAgentFixture(page)
+  const run = server.seedRun('building')
+  server.complete('building')
+  server.makeReady(true)
+  await page.goto(`${projectPath}?runId=${run.id}#foundation-agents`)
+  const summary = page.locator('#foundation-agents > summary')
+  const field = page.getByTestId('foundation-agent-building').getByRole('textbox', { name: 'Tu corrección', exact: true })
+  await field.fill('Conservar las dos plantas.')
+  await expect(field).toHaveValue('Conservar las dos plantas.')
+  await summary.click()
+  await expect(field).toBeHidden()
+  await summary.click()
+  await expect(field).toHaveValue('Conservar las dos plantas.')
+  expect(server.starts).toHaveLength(0)
+  expect(server.writes).toHaveLength(0)
+})

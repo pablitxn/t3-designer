@@ -21,6 +21,8 @@ import type { DemoEnergy } from '../energy/useDemoEnergy'
 import '../energy/integration.css'
 import './building-studio.css'
 
+type ViewMode = '3d' | 'district' | 'river' | 'map'
+
 const targetBuilding = SITE_BUILDINGS.find(building => building.isTarget)
 
 export function BuildingExplorer({ solar, energy, onOpenApartment }: { solar: SolarStudy; energy: DemoEnergy; onOpenApartment: () => void }) {
@@ -36,16 +38,20 @@ export function BuildingExplorer({ solar, energy, onOpenApartment }: { solar: So
   const [showPanels, setShowPanels] = useState(false)
   const installation = energy.value.installation
   const layout = useMemo(() => createRoofSolarLayout(TARGET_SOLAR_ROOF, installation), [installation.panelCount, installation.tiltDeg, installation.azimuthDeg])
-  const { sun, instant } = solar
+  const { sun, day } = solar
   const [cutaway, setCutaway] = useState<'none' | 'floor' | 'apartment'>('none')
   const [focusApartment, setFocusApartment] = useState(false)
   const [showNeighbors, setShowNeighbors] = useState(true)
   const [showSunPath, setShowSunPath] = useState(true)
   const [showLabels, setShowLabels] = useState(true)
-  const [view, setView] = useState<{ mode: '3d' | 'map'; revision: number }>({ mode: '3d', revision: 0 })
-  const sceneView = useMemo(() => ({ mode: '3d' as const, revision: view.revision }), [view.revision])
-  function resetView(mode: '3d' | 'map') {
+  const [view, setView] = useState<{ mode: ViewMode; revision: number }>({ mode: 'district', revision: 0 })
+  const sceneView = useMemo(() => ({ mode: view.mode === 'map' ? '3d' : view.mode, revision: view.revision } as const), [view])
+  function resetView(mode: ViewMode) {
     if (mode === 'map') solar.setPlaying(false)
+    if (mode === 'district' || mode === 'river') {
+      setFocusApartment(false)
+      setCutaway('none')
+    }
     setView(previous => ({ mode, revision: previous.revision + 1 }))
   }
 
@@ -53,10 +59,12 @@ export function BuildingExplorer({ solar, energy, onOpenApartment }: { solar: So
     <section ref={container} className={`building-studio${expanded ? ' is-expanded' : ''}`} role={expanded ? 'dialog' : undefined} aria-modal={expanded || undefined} aria-label={studio.scene}>
     <div className="workspace building-workspace">
       <section className={`viewport building-viewport ${sun.isDaylight ? 'is-day' : 'is-night'}`} aria-label={t('building.sceneAria')}>
-        {view.mode === 'map' ? <BuildingMap resetRevision={view.revision} /> : <BuildingScene instant={instant} sun={sun} showNeighbors={showNeighbors} showSunPath={showSunPath} showLabels={showLabels} view={sceneView} cutaway={cutaway} focusApartment={focusApartment} solarLayout={showPanels ? layout : undefined} />}
+        {view.mode === 'map' ? <BuildingMap resetRevision={view.revision} /> : <BuildingScene day={day} sun={sun} showNeighbors={showNeighbors} showSunPath={showSunPath} showLabels={showLabels} view={sceneView} cutaway={cutaway} focusApartment={focusApartment} solarLayout={showPanels ? layout : undefined} />}
         <div className="viewer-toolbar building-studio-toolbar">
           <div className="view-buttons" role="group" aria-label={t('building.camera')}>
-            <button aria-pressed={view.mode === '3d'} onClick={() => resetView('3d')}><StudioIcon name="assets" /><span>{t('apartment.perspective')}</span></button>
+            <button aria-pressed={view.mode === '3d'} onClick={() => resetView('3d')}><StudioIcon name="perspective" /><span>{t('apartment.perspective')}</span></button>
+            <button aria-pressed={view.mode === 'district'} onClick={() => resetView('district')}><StudioIcon name="neighborhood" /><span>{studio.district}</span></button>
+            <button aria-pressed={view.mode === 'river'} onClick={() => resetView('river')} title={studio.river}><StudioIcon name="river" /><span>Odet</span></button>
             <button aria-pressed={view.mode === 'map'} onClick={() => resetView('map')}><StudioIcon name="map" /><span>{studio.map}</span></button>
           </div>
           <button className="viewer-action camera-reset" aria-label={t('apartment.resetView')} title={t('apartment.resetView')} onClick={() => resetView(view.mode)}><ViewerIcon kind="reset" /></button>
@@ -78,8 +86,8 @@ export function BuildingExplorer({ solar, energy, onOpenApartment }: { solar: So
           <fieldset id="building-layers" className="building-layers">
             <legend className="sr-only">{studio.layers}</legend>
             {([
-              ['apartment', t('building.neighbors'), showNeighbors, setShowNeighbors],
-              ['building', t('building.solarOrbit'), showSunPath, setShowSunPath],
+              ['neighborhood', t('building.neighbors'), showNeighbors, setShowNeighbors],
+              ['sun', t('building.solarOrbit'), showSunPath, setShowSunPath],
               ['labels', t('apartment.labels'), showLabels, setShowLabels],
               ['panels', copy.panels, showPanels, setShowPanels],
             ] as const).map(([icon, text, checked, onChange]) => <label key={icon} title={text}>
@@ -102,7 +110,7 @@ export function BuildingExplorer({ solar, energy, onOpenApartment }: { solar: So
         </section> : <>
         <section className="apartment-location-card" aria-label={t('building.department')}>
           <span className="eyebrow">{t('building.department')}</span><h2>{t('building.apartmentLocationTitle')}</h2>
-          <p>{t('building.apartmentFloor', { floor: formatNumber(APARTMENT_PLACEMENT.floorIndex) })}<br /><small>{t('building.courtyardAssumption')}</small></p>
+          <p>{t('building.apartmentLabel')} · {t('building.apartmentFloor', { floor: formatNumber(APARTMENT_PLACEMENT.floorIndex) })}<br /><small>{t('building.courtyardAssumption')}</small></p>
           <div className="building-section-options" role="group" aria-label={t('building.buildingCuts')}>
             {([{ mode: 'none', label: t('building.wholeBuilding') }, { mode: 'floor', label: t('building.floorCut') }, { mode: 'apartment', label: t('building.interior') }] as const).map(option => <button key={option.mode} aria-pressed={cutaway === option.mode} onClick={() => { setCutaway(option.mode); setFocusApartment(option.mode !== 'none'); resetView('3d') }}>{option.label}</button>)}
           </div>
@@ -127,6 +135,8 @@ export function BuildingExplorer({ solar, energy, onOpenApartment }: { solar: So
         </div>}
 
         <details className="evidence-notes building-evidence"><summary>{t('building.evidencePrecision')}</summary>
+          <p><a href="https://www.quimper.bzh/1998-reamenagement-des-quais-de-l-odet.htm" target="_blank" rel="noreferrer">{studio.quays} ↗</a><br />
+            {studio.scope} <a href="https://www.data.gouv.fr/datasets/bd-topo-r" target="_blank" rel="noreferrer">© IGN BD TOPO® · Licence Ouverte 2.0 · 2026-12-12 ↗</a></p>
           <p><a href={BUILDING_SITE.rnbUrl} target="_blank" rel="noreferrer">{t('building.nationalBuildingRegister')}</a><br />{t('building.registerDescription', { address: BUILDING_SITE.officialAddress })}</p>
           <p><a href="https://cartes.gouv.fr/aide/fr/guides-utilisateur/utiliser-les-services-de-la-geoplateforme/diffusion/wfs/" target="_blank" rel="noreferrer">{t('building.ignTopo')}</a><br />{t('building.ignDescription', { height: formatLength(targetBuilding?.height ?? 0, 1), floors: formatNumber(targetBuilding?.floors ?? 0), planar: formatLength(targetBuilding?.planarAccuracy ?? 0, 1), vertical: formatLength(targetBuilding?.verticalAccuracy ?? 0, 1) })}</p>
           <p><a href="https://cadastre.data.gouv.fr/" target="_blank" rel="noreferrer">{t('building.cadastre', { label: SITE_PARCEL.label })}</a><br />{t('building.parcelDescription', { area: formatArea(SITE_PARCEL.area, 0) })}</p>
@@ -139,6 +149,7 @@ export function BuildingExplorer({ solar, energy, onOpenApartment }: { solar: So
     </div>
     </section>
     <footer className="app-footer building-footer"><span className="studio-hint"><StudioIcon name="mouse" size={18} />{t('building.navigationHelp')}</span>
-      <p>{t('building.footerDescription')}</p><a href={BUILDING_SITE.mapUrl} target="_blank" rel="noreferrer">{t('building.mapLink')}</a></footer>
+      <p>{view.mode === 'district' || view.mode === 'river' ? studio.note : t('building.footerDescription')}</p>
+      <a href={BUILDING_SITE.mapUrl} target="_blank" rel="noreferrer">{t('building.mapLink')}</a></footer>
   </>
 }

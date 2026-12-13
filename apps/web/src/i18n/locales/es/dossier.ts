@@ -290,7 +290,7 @@ const dossier = {
     "apartment-area-sum": {
       "label": "Suma de los ocho ambientes",
       "value": "{{value}}",
-      "note": "Suma aritmética de las ocho áreas de ejemplo. No certifica superficie neta ni incorpora descuentos por muros."
+      "note": "El modelo reproduce las ocho superficies entre caras interiores de los muros, sin contar los umbrales. Las medidas son estimadas."
     },
     "balcony-area": {
       "label": "Balcón",

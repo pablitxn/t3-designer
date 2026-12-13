@@ -38,3 +38,22 @@ test('clock changes retain exact repeated instants and reject missing local time
   assert.equal(first.samples.length, 100)
   assert.notEqual(first.defaultFrame, second.defaultFrame)
 })
+
+test('scrubbing reuses the day without sharing mutable samples or stale site geometry', () => {
+  const site = { latitude: 48, longitude: -4, timeZone: 'Europe/Paris' }
+  const selection = { date: '2026-03-29', minutes: 607 }
+  const original = buildSiteSolarSnapshot(site, selection)
+  original.samples[0].direction[0] = NaN
+  original.samples.pop()
+  const next = buildSiteSolarSnapshot(site, { ...selection, minutes: 608 })
+  assert.equal(next.defaultFrame, original.defaultFrame + 1)
+  assert.equal(next.samples.length, 23 * 4)
+  assert.deepEqual(next, buildSiteSolarSnapshot({ ...site }, { ...selection, minutes: 608 }))
+
+  for (const change of [{ latitude: -35 }, { longitude: 15 }, { timeZone: 'UTC' }]) {
+    Object.assign(site, change)
+    assert.deepEqual(buildSiteSolarSnapshot(site, selection), buildSiteSolarSnapshot({ ...site }, selection))
+  }
+  const winter = { ...selection, date: '2026-12-21' }
+  assert.deepEqual(buildSiteSolarSnapshot(site, winter), buildSiteSolarSnapshot({ ...site }, winter))
+})

@@ -73,16 +73,22 @@ function extraterrestrialNormal(date: Date) {
     + 0.000719 * Math.cos(2 * angle) + 0.000077 * Math.sin(2 * angle))
 }
 
-type IrradianceSun = SolarPosition & { extraterrestrialNormal: number }
+// Store only the terms shared by all installations at this instant.
+function irradianceSun(sun: SolarPosition, date: Date) {
+  return {
+    altitude: sun.altitude,
+    direction: sun.direction,
+    clearSkyHorizontal: clearSkyHorizontalIrradiance(sun.altitude),
+    extraterrestrialHorizontal: extraterrestrialNormal(date) * Math.max(0.065, sun.direction[1]),
+  }
+}
 
-function irradianceOnPanel(sun: IrradianceSun, normal: [number, number, number], tiltDeg: number, transmission: number) {
-  if (!sun.isDaylight) return 0
-  const horizontal = clearSkyHorizontalIrradiance(sun.altitude) * transmission
-  const clearnessIndex = horizontal / (sun.extraterrestrialNormal * Math.max(0.065, sun.direction[1]))
+type IrradianceSun = ReturnType<typeof irradianceSun>
+
+function irradianceOnPanel(sun: IrradianceSun, incidence: number, cosineTilt: number, horizontal: number) {
+  const clearnessIndex = horizontal / sun.extraterrestrialHorizontal
   const diffuse = sun.altitude <= 3 ? horizontal : horizontal * erbsDiffuseFraction(clearnessIndex)
   const directNormal = (horizontal - diffuse) / sun.direction[1]
-  const incidence = Math.max(0, sun.direction.reduce((sum, coordinate, index) => sum + coordinate * normal[index], 0))
-  const cosineTilt = Math.cos(tiltDeg * RAD)
   return directNormal * incidence
     + diffuse * (1 + cosineTilt) / 2
     + horizontal * GROUND_ALBEDO * (1 - cosineTilt) / 2
@@ -95,8 +101,11 @@ function powerCalculator(installation: SolarInstallation) {
   // electrical/conversion losses; there is no second hidden inverter efficiency.
   const performance = (1 - installation.systemLossPct / 100) * (1 - installation.shadingLossPct / 100)
   return (sun: IrradianceSun, month: number) => {
-    const unboundedClearPower = capacityKwp * irradianceOnPanel(sun, normal, installation.tiltDeg, 1) / 1000 * performance
-    const unboundedPower = capacityKwp * irradianceOnPanel(sun, normal, installation.tiltDeg, installation.monthlyTransmission[month - 1]) / 1000 * performance
+    const [east, up, south] = sun.direction
+    const incidence = Math.max(0, east * normal[0] + up * normal[1] + south * normal[2])
+    const horizontal = sun.clearSkyHorizontal * installation.monthlyTransmission[month - 1]
+    const unboundedClearPower = capacityKwp * irradianceOnPanel(sun, incidence, normal[1], sun.clearSkyHorizontal) / 1000 * performance
+    const unboundedPower = capacityKwp * irradianceOnPanel(sun, incidence, normal[1], horizontal) / 1000 * performance
     return {
       clearSkyPowerKw: Math.min(installation.inverterKw, unboundedClearPower),
       // Attenuate irradiation BEFORE clipping. Multiplying already clipped AC
@@ -124,7 +133,9 @@ function annualSolarGeometry(site: EnergySite, year: number): AnnualSolarGeometr
       const midnight = Date.UTC(year, month, day) - site.longitude / 15 * HOUR_MS
       for (let hours = ANNUAL_STEP_HOURS / 2; hours < 24; hours += ANNUAL_STEP_HOURS) {
         const instant = new Date(midnight + hours * HOUR_MS)
-        positions.push({ ...getSolarPosition(instant, site.latitude, site.longitude), extraterrestrialNormal: extraterrestrialNormal(instant) })
+        const sun = getSolarPosition(instant, site.latitude, site.longitude)
+        // Night samples contribute zero to both sums. Only the daily chart needs them.
+        if (sun.isDaylight) positions.push(irradianceSun(sun, instant))
       }
     }
     geometry.push(positions)
@@ -174,7 +185,7 @@ export function getDailyGeneration(site: EnergySite, input: SolarInstallation, d
   const day = getSolarDay(date, site.latitude, site.longitude, site.timeZone)
   const samples = day.path.map(sun => ({
     date: sun.date.toISOString(), minutes: sun.minutes, altitudeDeg: sun.altitude,
-    ...powerAt({ ...sun, extraterrestrialNormal: extraterrestrialNormal(sun.date) }, month),
+    ...(sun.isDaylight ? powerAt(irradianceSun(sun, sun.date), month) : { powerKw: 0, clearSkyPowerKw: 0 }),
   }))
   return {
     date, samples,

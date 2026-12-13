@@ -1,6 +1,7 @@
 import { useState, type KeyboardEvent } from 'react'
 import type { Fixture } from '@t3-designer/scene-schema'
 import { moveDemoFixture, movableDemoFixture } from './demo-layout'
+import { previewFixture, referencePosition } from '../data/demo-preview'
 import type { DemoLayout } from './useDemoLayout'
 
 /** Editing changes the existing apartment scene, without replacing its renderer. */
@@ -9,7 +10,11 @@ export function usePublicArrangement(layout: DemoLayout, enabled: boolean) {
   const [error, setError] = useState(false)
   const selected = layout.fixtures.find(fixture => fixture.id === selectedId)
   function move(id: string, patch: { position?: Fixture['position']; rotation?: number }) {
-    try { layout.change(moveDemoFixture(layout.fixtures, id, patch)); setError(false) }
+    try {
+      const position = patch.position && referencePosition(id, patch.position)
+      layout.change(moveDemoFixture(layout.fixtures, id, { ...patch, position }))
+      setError(false)
+    }
     catch { setError(true) }
   }
   function onRotate(direction: 'left' | 'right') {
@@ -36,14 +41,14 @@ export function usePublicArrangement(layout: DemoLayout, enabled: boolean) {
     const axis = event.key === 'ArrowLeft' || event.key === 'ArrowRight' ? 0 : event.key === 'ArrowUp' || event.key === 'ArrowDown' ? 2 : null
     if (axis !== null) {
       event.preventDefault()
-      const position: Fixture['position'] = [...selected.position]
+      const { position } = previewFixture(selected)
       position[axis] = Number((position[axis] + (event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 1) * (event.shiftKey ? .5 : .1)).toFixed(4))
       move(selected.id, { position })
     }
   }
   return {
     selectedId, selected, error, keyDown, onRotate,
-    onSelect: (id: string | null) => { setSelectedId(id); setError(false) },
+    onSelect: (id: string | null) => { setSelectedId(id?.replace(/-extension$/, '') ?? null); setError(false) },
     onMove: (id: string, position: Fixture['position']) => move(id, { position }),
     onClearError: () => setError(false),
   }

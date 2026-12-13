@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import type { RootStore } from '@react-three/fiber'
 import { currentFixtures, assetCatalog } from '../src/data/current-state'
+import { previewFixture } from '../src/data/demo-preview'
 import { arrangementCard, selectedArrangementId } from './arrangement-helpers'
 
 // The shared apartment/solar scene spends up to 50s preparing software WebGL.
@@ -98,7 +99,8 @@ for (const mode of ['top', '3d'] as const) test(`public ${mode} WebGL drag saves
     const fixture = store.getState().scene.getObjectByName(id)!
     return { position: fixture.position.toArray(), rotation: fixture.rotation.y }
   }, selectedId)
-  expect(transform.position).toEqual(selected!.position)
+  // The fixed installation stays at its installed position in the enlarged preview.
+  expect(transform.position).toEqual(previewFixture(selected!).position)
   expect(transform.rotation).toBe(selected!.rotation)
   await expect(page.getByText('Podés quitar o incluir esta instalación. Su posición es fija.')).toBeVisible()
   expect(await page.evaluate(() => localStorage.getItem('t3-designer.demo-layout.v1'))).toBeNull()

@@ -3,7 +3,7 @@
 .settings-trigger, .settings-close { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 44px; min-height: 44px; padding: 10px; border: 1px solid transparent; border-radius: 7px; background: transparent; color: var(--settings-text); font: inherit; cursor: pointer; }
 .settings-trigger { flex-shrink: 0; font-size: 12px; }
 .settings-trigger:hover, .settings-close:hover { background: var(--settings-accent-soft); color: var(--settings-accent); }
-.settings-trigger svg, .settings-nav svg { flex-shrink: 0; }
+.settings-trigger svg, .settings-close svg, .settings-nav svg { flex-shrink: 0; width: var(--studio-icon-size); height: var(--studio-icon-size); }
 .settings-dialog { width: min(880px, calc(100vw - 32px)); height: min(600px, calc(100dvh - 32px)); max-width: none; max-height: none; margin: auto; padding: 0; overflow: hidden; border: 1px solid var(--settings-border); border-radius: 16px; background: var(--settings-bg); color: var(--settings-text); box-shadow: var(--settings-shadow); font: inherit; }
 .settings-dialog::backdrop { background: var(--settings-overlay); }
 .settings-layout { display: grid; grid-template-columns: 210px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); height: 100%; }

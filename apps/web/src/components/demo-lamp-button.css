@@ -1,0 +1,33 @@
+/* The schematic fallback has no lighting pass. Reuse the scene's WebGL check. */
+.apartment-viewport:not(:has(.scene-surface canvas)) .apartment-viewer-toolbar .demo-lamp { display: none; }
+.designer .apartment-viewer-toolbar .viewer-action.demo-lamp[aria-pressed=true],
+.walk-demo .walk-viewer-toolbar button.demo-lamp[aria-pressed=true] {
+  color: #693605;
+  background: #ffe2a3;
+}
+.demo-lamp[aria-pressed=true]:hover svg { color: #984601; }
+
+@media (max-width: 1150px) {
+  .apartment-viewer-toolbar .demo-lamp span { display: none; }
+}
+@media (max-width: 365px) {
+  .designer .apartment-viewport:has(.scene-surface canvas) .apartment-viewer-toolbar .viewer-action {
+    min-width: clamp(34px, (100vw - 125px) / 6, 40px);
+  }
+}
+
+/* Reserve space for the extra switch and, during a walk, the pause button. */
+@container walk (max-width: 700px) {
+  .walk-demo .walk-stage .walk-location { max-width: min(42%, calc(100% - 350px)); }
+}
+@container walk (max-width: 530px) {
+  .walk-demo .walk-stage .walk-location { max-width: calc(100% - 245px); }
+  .walk-demo.walk-running .walk-stage .walk-location { max-width: calc(100% - 285px); }
+}
+@container walk (max-width: 410px) {
+  .walk-demo.walk-running .walk-location svg:first-child { display: none; }
+}
+@container walk (max-width: 365px) {
+  .walk-demo .walk-stage .walk-location { max-width: calc(100% - 215px); }
+  .walk-demo.walk-running .walk-stage .walk-location { max-width: calc(100% - 250px); }
+}

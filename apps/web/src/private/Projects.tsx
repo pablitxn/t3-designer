@@ -1,15 +1,17 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { StudioIcon } from '../components/StudioIcon'
 import { goTo, mutate, request, type Project, type ProjectSummary } from './api'
 import type { PrivateCopy } from './copy'
-import { getFoundationsCopy } from './foundations-copy'
+import { getProjectStageCopy } from './project-stage'
+import { pages } from './workspace-pages'
 import { PlanMark } from './PlanMark'
 import { RouteLink } from './WorkspaceNavigation'
 import { WorkspaceIcon } from './WorkspaceIcon'
 import { button, Field, Feedback, input, muted, panel, primary } from './ui'
 
 export function Projects({ c, language }: { c: PrivateCopy; language: string }) {
-  const f = getFoundationsCopy(language)
+  const stages = getProjectStageCopy(language)
+  const dateFormat = useMemo(() => new Intl.DateTimeFormat(language), [language])
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null)
   const [error, setError] = useState('')
   const [name, setName] = useState<string | null>(null)
@@ -19,7 +21,9 @@ export function Projects({ c, language }: { c: PrivateCopy; language: string }) 
   const search = useRef<HTMLInputElement>(null)
   const creating = name !== null
   const filter = query.trim().toLocaleLowerCase(language)
-  const matches = projects?.filter(project => !filter || [project.name, project.notes].some(text => text?.toLocaleLowerCase(language).includes(filter))) ?? []
+  const matches = useMemo(() => !filter ? projects ?? [] : projects?.filter(project =>
+    project.name.toLocaleLowerCase(language).includes(filter) || project.notes?.toLocaleLowerCase(language).includes(filter)
+  ) ?? [], [projects, language, filter])
   function cancel() {
     setName(null)
     if (projects) setError('')
@@ -35,14 +39,16 @@ export function Projects({ c, language }: { c: PrivateCopy; language: string }) 
     event.preventDefault(); if (busy) return
     if (!name?.trim()) return
     setBusy(true); setError('')
+    pages.ProjectEditor.preload()
     try { const { project } = await mutate<{ project: Project }>('/api/projects', { name: name.trim() }); goTo(`/app/projects/${project.id}`) }
     catch { setError(c.genericError) } finally { setBusy(false) }
   }
-  async function duplicate(project: ProjectSummary) {
+  const duplicate = useCallback(async (project: ProjectSummary) => {
     if (busy) return; setBusy(true); setError('')
+    pages.ProjectEditor.preload()
     try { const { project: copy } = await mutate<{ project: Project }>(`/api/projects/${project.id}/clone`, {}); goTo(`/app/projects/${copy.id}`) }
     catch { setError(c.genericError) } finally { setBusy(false) }
-  }
+  }, [busy, c.genericError])
   return <section className="account-projects">
     <header className="projects-header">
       <h1>{c.projectsTitle}</h1>
@@ -82,25 +88,35 @@ export function Projects({ c, language }: { c: PrivateCopy; language: string }) 
           <p>{c.noMatches}</p>
           <button type="button" className={button} onClick={() => { setQuery(''); search.current?.focus() }}>{c.clearSearch}</button>
         </div>}
-        {matches.map(project => <article key={project.id} className="project-row">
-          <div className="project-summary">
-            <div className="project-symbol"><StudioIcon name={project.stage === 'setup' ? 'plan' : 'apartment'} size={23} /></div>
-            <div className="tw:min-w-0">
-              <h2><RouteLink href={`/app/projects/${project.id}`} className="project-name">{project.name}</RouteLink></h2>
-              <p>{project.notes || c.noNotes}</p>
-            </div>
-          </div>
-          <div className="project-info">
-            <span>{c[project.role]}</span>
-            <time dateTime={project.updatedAt}>{c.updated} {new Date(project.updatedAt).toLocaleDateString(language)}</time>
-          </div>
-          <span className="project-stage" data-stage={project.stage}>{project.stage === 'setup' ? f.setup : f.ready}</span>
-          <div className="project-actions">
-            <button type="button" className={button} aria-label={c.duplicate} title={c.duplicate} disabled={busy}
-              onClick={() => { void duplicate(project) }}><WorkspaceIcon name="copy" /><span>{c.duplicate}</span></button>
-            <RouteLink href={`/app/projects/${project.id}`} className="project-open">{c.open} <WorkspaceIcon name="arrow" /></RouteLink>
-          </div>
-        </article>)}
+        {matches.map(project => <ProjectRow key={project.id} project={project} c={c}
+          dateFormat={dateFormat} stage={project.stage === 'setup' ? stages.setup : stages.ready}
+          duplicate={duplicate} busy={busy} />)}
       </div>}
   </section>
 }
+
+const ProjectRow = memo(function ProjectRow({ project, c, dateFormat, stage, duplicate, busy }: {
+  project: ProjectSummary; c: PrivateCopy; dateFormat: Intl.DateTimeFormat; stage: string
+  duplicate: (project: ProjectSummary) => void; busy: boolean
+}) {
+  const updated = new Date(project.updatedAt)
+  return <article className="project-row">
+    <div className="project-summary">
+      <div className="project-symbol"><StudioIcon name={project.stage === 'setup' ? 'plan' : 'apartment'} size={23} /></div>
+      <div className="tw:min-w-0">
+        <h2><RouteLink href={`/app/projects/${project.id}`} className="project-name">{project.name}</RouteLink></h2>
+        <p>{project.notes || c.noNotes}</p>
+      </div>
+    </div>
+    <div className="project-info">
+      <span>{c[project.role]}</span>
+      <time dateTime={project.updatedAt}>{c.updated} {Number.isNaN(updated.getTime()) ? updated.toString() : dateFormat.format(updated)}</time>
+    </div>
+    <span className="project-stage" data-stage={project.stage}>{stage}</span>
+    <div className="project-actions">
+      <button type="button" className={button} aria-label={c.duplicate} title={c.duplicate} disabled={busy}
+        onClick={() => { void duplicate(project) }}><WorkspaceIcon name="copy" /><span>{c.duplicate}</span></button>
+      <RouteLink href={`/app/projects/${project.id}`} className="project-open">{c.open} <WorkspaceIcon name="arrow" /></RouteLink>
+    </div>
+  </article>
+})

@@ -105,6 +105,7 @@ export function WalkMap({ snapshot, context, levelId, pose, world, doorStates, r
 }
 
 type PickerProps = MapProps & {
+  reference?: boolean
   roomName: (room: WalkRoom) => string
   onClose: () => void
   onWalk: (roomId: string) => void
@@ -113,7 +114,7 @@ type PickerProps = MapProps & {
   notice: string
 }
 
-export function RoomPicker({ roomName, onClose, onWalk, onStart, canWalk, notice, ...props }: PickerProps) {
+export function RoomPicker({ reference, roomName, onClose, onWalk, onStart, canWalk, notice, ...props }: PickerProps) {
   const { locale } = useLocale(), c = walkCopy[locale]
   const { formatArea } = useUnits()
   const [floor, setFloor] = useState(props.levelId)
@@ -130,7 +131,7 @@ export function RoomPicker({ roomName, onClose, onWalk, onStart, canWalk, notice
       <div className="walk-room-list">
         {rooms.map(room => <button key={room.id} type="button" aria-pressed={room === selected} data-room-id={room.id}
           onClick={() => setSelection(room.id)}>
-          <span>{roomName(room)}</span><small>{formatArea(polygonArea(room.polygon), 1)}</small>
+          <span>{roomName(room)}</span><small>{reference ? formatArea(room.reportedArea) : formatArea(polygonArea(room.polygon), 1)}</small>
         </button>)}
       </div>
     </div>

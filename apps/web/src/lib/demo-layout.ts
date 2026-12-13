@@ -1,7 +1,9 @@
 import { isFixtureMovable, pointInEditorPolygon, type Fixture } from '@t3-designer/scene-schema'
 import { currentFixtures } from '../data/current-state.ts'
 import { demoAssets, demoFixtures } from '../data/demo-catalog.ts'
+import { mountPrint } from '../data/demo-decor.ts'
 import { t3Apartment } from '../data/t3.ts'
+import { recalibrateDemoPosition } from './demo-layout-calibration.ts'
 
 export const DEMO_LAYOUT_KEY = 't3-designer.demo-layout.v1'
 const fullTurn = Math.PI * 2
@@ -40,7 +42,10 @@ export function moveDemoFixture(fixtures: Fixture[], id: string, patch: { positi
   if (position[1] !== original.position[1] || !pointInEditorPolygon([position[0], position[2]], t3Apartment.perimeter)) throw new Error('Invalid placement')
   const roomId = t3Apartment.rooms.find(room => pointInEditorPolygon([position[0], position[2]], room.polygon))?.id
   if (!roomId) throw new Error('Object must be inside a room')
-  return fixtures.map(fixture => fixture.id === id ? { ...original, roomId, position: [...position], rotation: ((rotation % fullTurn) + fullTurn) % fullTurn } : fixture)
+  const turnDirection = patch.position ? 0 : Math.sign(rotation - current.rotation)
+  const placed = mountPrint({ ...original, roomId, position: [...position], rotation: ((rotation % fullTurn) + fullTurn) % fullTurn },
+    t3Apartment, turnDirection)
+  return fixtures.map(fixture => fixture.id === id ? placed : fixture)
 }
 
 function changed(fixture: Fixture, original: Fixture) {
@@ -90,9 +95,11 @@ export function decodeDemoLayout(raw: string | null): { fixtures: Fixture[]; sta
       try {
         if (!placement || !Array.isArray(placement.position) || typeof placement.rotation !== 'number') throw new Error('Incomplete placement')
         const original = (data.version === 1 ? originals : catalog).get(placement.id)
-        if (!original || seen.has(placement.id) || !placement.baseline || JSON.stringify(placement.baseline.position) !== JSON.stringify(original.position) || placement.baseline.rotation !== original.rotation) throw new Error('Changed baseline')
+        if (!original || seen.has(placement.id) || !placement.baseline) throw new Error('Unknown or duplicate placement')
+        const current = JSON.stringify(placement.baseline.position) === JSON.stringify(original.position) && placement.baseline.rotation === original.rotation
+        const position = current ? placement.position : recalibrateDemoPosition(original, placement.baseline, placement.position)
         seen.add(placement.id)
-        fixtures = moveDemoFixture(fixtures, placement.id, { position: placement.position, rotation: placement.rotation })
+        fixtures = moveDemoFixture(fixtures, placement.id, { position, rotation: placement.rotation })
       } catch { recovered = true }
     }
     return { fixtures, status: recovered ? 'recovered' : encodeDemoLayout(fixtures) ? 'saved' : 'original' }

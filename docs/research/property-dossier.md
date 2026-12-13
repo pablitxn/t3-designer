@@ -30,7 +30,7 @@ level 3 and UA residential zoning. These values are sample data; official guides
 explain methods and do not establish the scenario's energy, legal or site facts.
 The JSON snapshot records the scenario period, map reference and solar reference.
 
-The example preserves the original authored geometry and area values. The
+The wall positions account for thickness around the original room areas. The
 49.18 m² interior total is a demonstrative sum, **not a Carrez certificate or a
 measured net-area survey**. The third-floor placement is an explicit model
 assumption. Annexes remain outside the interior total, and the basement is not

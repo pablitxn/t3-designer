@@ -5,6 +5,7 @@ export const THEME_STORAGE_KEY = 't3-designer.theme'
 
 const subscribers = new Set<() => void>()
 let preference: ThemePreference = 'system'
+let resolvedTheme: Exclude<ThemePreference, 'system'> = 'light'
 
 function isThemePreference(value: unknown): value is ThemePreference {
   return value === 'system' || value === 'light' || value === 'dark'
@@ -19,18 +20,15 @@ function storedPreference(): ThemePreference {
   }
 }
 
-function applyTheme() {
-  const theme = preference === 'system'
+function updatePreference(next: ThemePreference) {
+  const theme = next === 'system'
     ? window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
-    : preference
+    : next
+  const changed = preference !== next || resolvedTheme !== theme
+  preference = next
+  resolvedTheme = theme
   document.documentElement.dataset.theme = theme
   document.documentElement.style.colorScheme = theme
-}
-
-function updatePreference(next: ThemePreference) {
-  const changed = preference !== next
-  preference = next
-  applyTheme()
   if (changed) subscribers.forEach(subscriber => subscriber())
 }
 
@@ -66,9 +64,14 @@ export function useThemePreference(): ThemePreference {
   return useSyncExternalStore(subscribe, getThemePreference, () => 'system')
 }
 
+/** Canvas renderers cannot inherit CSS, including changes while following the system. */
+export function useResolvedTheme(): 'light' | 'dark' {
+  return useSyncExternalStore(subscribe, () => resolvedTheme, () => 'light' as const)
+}
+
 export function listenForThemeChanges() {
   const media = window.matchMedia('(prefers-color-scheme: dark)')
-  const handleSystemChange = () => { if (preference === 'system') applyTheme() }
+  const handleSystemChange = () => { if (preference === 'system') updatePreference('system') }
   const handleStorageChange = (event: StorageEvent) => {
     if (event.key !== THEME_STORAGE_KEY && event.key !== null) return
     try {
@@ -80,7 +83,7 @@ export function listenForThemeChanges() {
   }
   media.addEventListener('change', handleSystemChange)
   window.addEventListener('storage', handleStorageChange)
-  applyTheme()
+  updatePreference(preference)
   return () => {
     media.removeEventListener('change', handleSystemChange)
     window.removeEventListener('storage', handleStorageChange)

@@ -1,7 +1,9 @@
 import { memo, useId } from 'react'
-import { APARTMENT_PLACEMENT as placement, apartmentToSite, splitTargetBuildingFootprint, type Point3 } from '../data/apartment-placement'
-import { SITE_BUILDINGS, SITE_PARCEL, SITE_ROADS, type BuildingFootprint, type SitePoint } from '../data/building-site'
-import { t3Apartment } from '../data/t3'
+import { apartmentToSite, type Point3 } from '../data/apartment-placement'
+import { SITE_BUILDINGS, SITE_PARCEL, type BuildingFootprint, type SitePoint } from '../data/building-site'
+import { bridges, channel } from '../data/odet'
+import { district, districtRoads } from '../lib/riverside'
+import { previewApartment, previewPlacement as placement, previewSections } from '../data/demo-preview'
 import { roofHeightAt, roofSurfaceFromBuilding } from '../energy/roof-layout'
 import type { SolarPosition } from '../lib/solar'
 import { useLocale } from '../i18n/useLocale'
@@ -10,7 +12,7 @@ import { path, useFallbackView, type FallbackLabels, type Projection } from './u
 
 type Props = BuildingSceneProps & FallbackLabels & { points: Point3[]; sunPoint?: Point3 }
 const target = SITE_BUILDINGS.find(item => item.isTarget)!
-const { before, after } = splitTargetBuildingFootprint()
+const { before, after } = previewSections
 const { bounds, floorElevation, wallHeight } = placement
 
 /** Group visible façades by facing instead of drawing each polygon edge as
@@ -60,7 +62,9 @@ function volume(camera: Projection, points: SitePoint[], building: BuildingFootp
 function Ground({ camera, sun }: { camera: Projection; sun: SolarPosition }) {
   const [dx, dy, dz] = sun.direction
   return <g transform={camera.floor()}>
-    {SITE_ROADS.map(road => <path key={road.id} d={path(road.points)} stroke={road.isPath ? '#e5e6eb' : '#c1c6d1'} strokeWidth={road.width} fill="none" strokeLinejoin="round" />)}
+    {districtRoads.map(road => <path key={road.id} d={path(road.points)} stroke={road.isPath ? '#e5e6eb' : '#c1c6d1'} strokeWidth={road.width} fill="none" strokeLinejoin="round" />)}
+    <path d={path(channel) + 'Z'} fill="#488a9b" stroke="#847f75" strokeWidth=".55" />
+    {bridges.map(({ a, b, width }) => <path key={a[1]} d={path([a, b])} stroke="#e9dcc6" strokeWidth={width} />)}
     <path d={path(SITE_PARCEL.footprint) + 'Z'} fill="#e1e4dc" stroke="#bcc3b3" strokeWidth=".08" />
     {/* As in the WebGL scene, hiding neighbors never removes solar obstacles.
         These ground projections approximate the shadow at eave height. */}
@@ -129,16 +133,16 @@ function Target({ camera, cutaway, id }: Pick<Props, 'cutaway'> & { camera: Proj
       </g>
     })}
     {cut ? <g stroke="#1758ff" strokeWidth=".09">
-      {t3Apartment.rooms.map(room => <path key={room.id} d={path(room.polygon.map(roomPoint)) + 'Z'} fill={room.color} />)}
-      {t3Apartment.walls.map(wall => <path key={wall.id} d={path([roomPoint(wall.from), roomPoint(wall.to)])} stroke="#6b7292" strokeWidth={wall.thickness} />)}
-      <path d={path(t3Apartment.perimeter.map(roomPoint)) + 'Z'} strokeWidth=".16" fill="none" />
+      {previewApartment.rooms.map(room => <path key={room.id} d={path(room.polygon.map(roomPoint)) + 'Z'} fill={room.color} />)}
+      {previewApartment.walls.map(wall => <path key={wall.id} d={path([roomPoint(wall.from), roomPoint(wall.to)])} stroke="#6b7292" strokeWidth={wall.thickness} />)}
+      <path d={path(previewApartment.perimeter.map(roomPoint)) + 'Z'} strokeWidth=".16" fill="none" />
     </g> : <path d={path([front(bounds.minX, 0), front(bounds.maxX, 0), front(bounds.maxX, wallHeight), front(bounds.minX, wallHeight)]) + 'Z'}
       stroke="#124dff" strokeWidth=".18" fill="#164bff" fillOpacity=".22" />}
   </>
 }
 
 const Massing = memo(function Massing({ camera, cutaway, id, showNeighbors, solarLayout }: Pick<Props, 'cutaway' | 'showNeighbors' | 'solarLayout'> & { camera: Projection; id: string }) {
-  const sorted = (showNeighbors ? SITE_BUILDINGS : [target]).map(building => ({
+  const sorted = (showNeighbors ? district : [target]).map(building => ({
     building, depth: building.footprint.reduce((sum, point) => sum + camera.depth(point), 0) / building.footprint.length,
   })).sort((a, b) => a.depth - b.depth)
   return sorted.map(({ building, depth }) => {
@@ -175,10 +179,12 @@ function SiteDrawing(props: Props) {
   const { locale } = useLocale()
   const id = useId()
   const { focusApartment, focusRoof, sun, view, cutaway, showNeighbors, solarLayout, showSunPath, points, sunPoint } = props
-  const center: Point3 = focusApartment ? apartmentToSite([bounds.width / 2, 1.2, bounds.depth / 2]) : [0, focusRoof ? target.height : 6, 0]
+  const wide = view.mode === 'district', river = view.mode === 'river'
+  const center: Point3 = wide ? [-32, 3, 5] : river ? [-65, 1, 15] : focusApartment ? apartmentToSite([bounds.minX + bounds.width / 2, 1.2, bounds.minZ + bounds.depth / 2]) : [0, focusRoof ? target.height : 6, 0]
   const { camera, svgProps, bounds: frame } = useFallbackView({
-    top: view.mode === 'top', center, angle: -.82, tilt: focusApartment || focusRoof ? .78 : .34,
-    span: focusApartment ? [23, 18] : focusRoof ? [58, 38] : [74, 52], overlay: props, reserveTimeline: 'building',
+    top: view.mode === 'top', center, angle: wide ? -.17 : river ? .41 : -.82,
+    tilt: wide ? .62 : focusApartment || focusRoof ? .78 : .34,
+    span: wide ? [140, 96] : river ? [57, 34] : focusApartment ? [23, 18] : focusRoof ? [58, 38] : [74, 52], overlay: props, reserveTimeline: 'building',
   })
   const note = {
     en: 'This view simplifies façades and ground shadows. Enable WebGL for a more detailed model.',

@@ -283,12 +283,15 @@ test('changing the solar moment shares it across floors without replacing their 
   for (const [index, { scene }] of next.levels.entries()) {
     assert.deepEqual(scene.solar, changed.solar)
     assert.notEqual(scene.solar, changed.solar)
+    assert.notEqual(scene.solar.selected.direction, changed.solar.selected.direction)
+    assert.notEqual(scene.solar.samples[0].direction, changed.solar.samples[0].direction)
     assert.deepEqual(scene.apartment, before.levels[index].scene.apartment)
     assert.deepEqual(scene.fixtures, before.levels[index].scene.fixtures)
     assert.deepEqual(scene.editor, before.levels[index].scene.editor)
     assert.deepEqual(ProjectSnapshotSchema.parse(scene), scene)
   }
   assert.notEqual(next.levels[0].scene.solar, next.levels[1].scene.solar)
+  assert.notEqual(next.levels[0].scene.solar.samples[0].direction, next.levels[1].scene.solar.samples[0].direction)
   assert.deepEqual(models, before)
 })
 

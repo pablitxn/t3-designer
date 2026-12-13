@@ -1,8 +1,8 @@
-import { useLayoutEffect, useMemo, useState } from 'react'
+import { memo, useLayoutEffect, useMemo, useState } from 'react'
 import { Canvas, useThree } from '@react-three/fiber'
 import { Line, OrbitControls } from '@react-three/drei'
 import { Path, PerspectiveCamera, Shape, Vector3 } from 'three'
-import type { FoundationCandidate, Point2D } from '@t3-designer/scene-schema'
+import type { Apartment, FoundationCandidate, Point2D } from '@t3-designer/scene-schema'
 import { WebGLGuard } from '../components/WebGLGuard'
 import { Floor } from '../components/Floor'
 import { Wall } from '../components/Wall'
@@ -10,7 +10,7 @@ import { ApartmentSurfaces } from '../components/ApartmentSurfaces'
 import { Staircase } from '../components/Staircase'
 import { button, Field, input, muted } from './ui'
 
-function Volume({ footprint, holes = [], height, elevation, target }: { footprint: Point2D[]; holes?: Point2D[][]; height: number; elevation: number; target: boolean }) {
+const Volume = memo(function Volume({ footprint, holes = [], height, elevation, target }: { footprint: Point2D[]; holes?: Point2D[][]; height: number; elevation: number; target: boolean }) {
   const shape = useMemo(() => {
     const shape = new Shape()
     footprint.forEach(([x, z], i) => i ? shape.lineTo(x, -z) : shape.moveTo(x, -z)); shape.closePath()
@@ -18,11 +18,20 @@ function Volume({ footprint, holes = [], height, elevation, target }: { footprin
     return shape
   }, [footprint, holes])
   return <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, elevation, 0]}><extrudeGeometry args={[shape, { depth: height, bevelEnabled: false }]} /><meshStandardMaterial color={target ? '#91a680' : '#d4d8ce'} transparent opacity={target ? 1 : .7} /></mesh>
-}
+})
+
+const PreviewLevel = memo(function PreviewLevel({ apartment }: { apartment: Apartment }) {
+  return <>
+    <ApartmentSurfaces apartment={apartment} floor={{ polygon: apartment.perimeter, elevation: 0, thickness: .15 }} />
+    {apartment.walls.map(wall => <Wall key={wall.id} wall={wall}
+      doors={apartment.doors.filter(door => door.wallId === wall.id)}
+      windows={apartment.windows.filter(window => window.wallId === wall.id)} cutaway />)}
+  </>
+})
 
 /** Fit projected bounds against the actual viewport, including long narrow plans. */
 function PreviewCamera({ bounds, view }: { bounds: [number, number, number, number, number, number]; view: 'oblique' | 'top' }) {
-  const { camera, size } = useThree()
+  const { camera, size, invalidate } = useThree()
   const [minX, maxX, minY, maxY, minZ, maxZ] = bounds
   const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2, cz = (minZ + maxZ) / 2
   useLayoutEffect(() => {
@@ -42,7 +51,8 @@ function PreviewCamera({ bounds, view }: { bounds: [number, number, number, numb
     camera.position.copy(center).addScaledVector(direction, distance * 1.16)
     camera.lookAt(center)
     camera.updateProjectionMatrix()
-  }, [camera, size.width, size.height, view, cx, cy, cz, minX, maxX, minY, maxY, minZ, maxZ])
+    invalidate()
+  }, [camera, invalidate, size.width, size.height, view, cx, cy, cz, minX, maxX, minY, maxY, minZ, maxZ])
   return <OrbitControls makeDefault target={[cx, cy, cz]} enableRotate={view !== 'top'} />
 }
 
@@ -93,10 +103,14 @@ export function FoundationPreview({ candidate, language }: { candidate: Foundati
     {candidate.target === 'building' && <div className="tw:flex tw:flex-wrap tw:gap-2" role="group" aria-label={buildingWords.view}>{(['context', 'target'] as const).map(view => <button key={view} type="button" className={`${button} tw:aria-pressed:bg-[var(--settings-accent-soft)]`} aria-pressed={buildingView === view} onClick={() => setBuildingView(view)}>{buildingWords[view]}</button>)}</div>}
     <div className="tw:mt-3 tw:flex tw:flex-wrap tw:items-center tw:gap-2" role="group" aria-label={inspection.camera}>{(['oblique', 'top'] as const).map(view => <button key={view} type="button" className={`${button} tw:min-h-9! tw:px-3! tw:py-1! tw:text-xs! tw:aria-pressed:bg-[var(--settings-accent-soft)]`} aria-pressed={cameraView === view} onClick={() => setCameraView(view)}>{inspection[view]}</button>)}{candidate.target === 'dwelling' && candidate.levels.length > 1 && <label className="tw:ml-1 tw:flex tw:items-center tw:gap-2 tw:text-xs"><input type="checkbox" checked={allFloors} onChange={event => setAllFloors(event.target.checked)} />{inspection.all}</label>}</div>
     <div className="tw:mt-3 tw:h-80 tw:overflow-hidden tw:rounded-xl tw:bg-[#e9ede3]" aria-label={candidate.summary}>
-      <WebGLGuard fallback={<p className={`${muted} tw:p-5`}>{language.startsWith('es') ? 'La vista 3D necesita WebGL. Podés revisar las medidas y observaciones del agente abajo.' : language.startsWith('fr') ? 'La vue 3D nécessite WebGL. Les détails restent disponibles ci-dessous.' : 'The 3D preview requires WebGL. Review the agent’s details below.'}</p>}><Canvas key={`${candidate.target}-${level?.levelId}-${buildingView}-${cameraView}-${allFloors}-${span}`} camera={{ fov: 45, near: .01, far: Math.max(3000, span * 10) }}>
+      <WebGLGuard fallback={<p className={`${muted} tw:p-5`}>{language.startsWith('es') ? 'La vista 3D necesita WebGL. Podés revisar las medidas y observaciones del agente abajo.' : language.startsWith('fr') ? 'La vue 3D nécessite WebGL. Les détails restent disponibles ci-dessous.' : 'The 3D preview requires WebGL. Review the agent’s details below.'}</p>}><Canvas frameloop="demand" camera={{ fov: 45, near: .01, far: Math.max(3000, span * 10) }}>
         <ambientLight intensity={1.2} /><directionalLight position={[cx + span, span * 2, cz - span]} intensity={2} />
-        <PreviewCamera bounds={[minX, maxX, low, high, minZ, maxZ]} view={cameraView} />
-        {visibleLevels.map(item => <group key={item.levelId} position={[0, allFloors ? item.elevation : 0, 0]}><ApartmentSurfaces apartment={item.apartment} floor={{ polygon: item.apartment.perimeter, elevation: 0, thickness: .15 }} />{item.apartment.walls.map(wall => <Wall key={wall.id} wall={wall} doors={item.apartment.doors.filter(door => door.wallId === wall.id)} windows={item.apartment.windows.filter(window => window.wallId === wall.id)} cutaway />)}{allFloors && item.levelId === level?.levelId && <Line points={[...item.apartment.perimeter, item.apartment.perimeter[0]].map(([x, z]) => [x, .025, z] as [number, number, number])} color="#397447" lineWidth={2} />}</group>)}
+        {/* Reset the orbit and its inertia while retaining the renderer and uploaded geometry. */}
+        <PreviewCamera key={`${candidate.target}-${level?.levelId}-${buildingView}-${cameraView}-${allFloors}-${span}`} bounds={[minX, maxX, low, high, minZ, maxZ]} view={cameraView} />
+        {visibleLevels.map(item => <group key={item.levelId} position={[0, allFloors ? item.elevation : 0, 0]}>
+          <PreviewLevel apartment={item.apartment} />
+          {allFloors && item.levelId === level?.levelId && <Line points={[...item.apartment.perimeter, item.apartment.perimeter[0]].map(([x, z]) => [x, .025, z] as [number, number, number])} color="#397447" lineWidth={2} />}
+        </group>)}
         {visibleStairs.map(connection => <Staircase key={connection.id} geometry={connection.geometry!} yOffset={-stairDatum} />)}
         {candidate.target === 'building' && <group>{!focused && <><Floor polygon={candidate.parcel.footprint} color="#e0dfc9" elevation={-.1} />{candidate.roads.flatMap(road => road.points.slice(1).map((end, index) => {
           const start = road.points[index], length = Math.hypot(end[0] - start[0], end[1] - start[1])

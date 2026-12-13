@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import type { RootStore } from '@react-three/fiber'
+import { demoFixtureCatalog } from '../src/data/demo-catalog'
 
 test.use({ locale: 'en-GB', viewport: { width: 1284, height: 926 } })
 
@@ -101,6 +102,8 @@ test('sun and furniture panels retain the Canvas, camera, lighting and fixture i
     const browser = await playwright.chromium.launch({ ...(process.env.T3_PLAYWRIGHT_CHANNEL ? { channel: process.env.T3_PLAYWRIGHT_CHANNEL } : {}), args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'] })
     const page = await browser.newPage({ baseURL, locale: 'en-GB', viewport: { width: 1284, height: 926 } })
     try {
+    // Keep the lazy walkthrough's module URL after the full gallery has loaded.
+    await page.addInitScript(() => performance.setResourceTimingBufferSize(4000))
     const loaded = page.waitForResponse(response => response.url().endsWith('/models/current/low-table.glb') && response.ok())
     await page.goto('/#apartment')
     const viewer = page.locator('.apartment-viewer')
@@ -166,7 +169,8 @@ test('sun and furniture panels retain the Canvas, camera, lighting and fixture i
     await page.keyboard.press('Escape')
     await expectScenePreserved()
     await viewer.getByRole('button', { name: 'Rearrange furniture', exact: true }).click()
-    for (const id of ['demo-strandmon-v1', 'demo-dyvlinge-v2', 'demo-fagelfjallet-v1']) {
+    const galleryIds = demoFixtureCatalog.filter(entry => entry.source === 'generated').map(entry => entry.fixture.id)
+    for (const id of galleryIds) {
       await page.locator(`.arrangement-catalog-card[data-fixture-id="${id}"]`).getByRole('checkbox').check()
       // Wait for the actual GLB scene, not just the selectable bounding box.
       await expect.poll(() => store.evaluate((store, id) => !!store.getState().scene.getObjectByName(id)?.children.some(child => child.type === 'Group' && child.children.length > 0), id), { timeout: 30_000 }).toBe(true)
@@ -197,7 +201,7 @@ test('sun and furniture panels retain the Canvas, camera, lighting and fixture i
       }
       throw new Error('The walkthrough renderer was not registered')
     })
-    for (const id of ['demo-strandmon-v1', 'demo-dyvlinge-v2', 'demo-fagelfjallet-v1']) {
+    for (const id of galleryIds) {
       await expect.poll(() => walkStore.evaluate((store, id) => !!store.getState().scene.getObjectByName(id)?.children.some(child => child.type === 'Group' && child.children.length > 0), id), { timeout: 30_000 }).toBe(true)
     }
     expect(await walkStore.evaluate(store => !!store.getState().scene.getObjectByName('b-washer'))).toBe(false)

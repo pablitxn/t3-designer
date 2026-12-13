@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { DoubleSide, Shape } from 'three'
 import type { Apartment, Fixture } from '@t3-designer/scene-schema'
-import { Wall } from './Wall'
+import { ApartmentWalls } from './ApartmentWalls'
 import { ShadowOnly } from './ShadowOnly'
 import { ServiceDetails } from './ServiceDetails'
 
@@ -13,9 +13,7 @@ export function ApartmentSolarEnvelope({ apartment, showFixtures, fixtures }: { 
     ceiling.closePath()
     return <>
       {showFixtures && <ServiceDetails apartment={apartment} cutaway={false} fixtures={fixtures} />}
-      {apartment.walls.map(wall => <Wall key={wall.id} wall={wall}
-        doors={apartment.doors.filter(door => door.wallId === wall.id)}
-        windows={apartment.windows.filter(window => window.wallId === wall.id)} cutaway={false} />)}
+      <ApartmentWalls apartment={apartment} cutaway={false} />
       <mesh position={[0, apartment.walls[0].height, 0]} rotation={[-Math.PI / 2, 0, 0]} castShadow>
         <extrudeGeometry args={[ceiling, { depth: .18, bevelEnabled: false }]} />
         <meshBasicMaterial side={DoubleSide} />

@@ -32,7 +32,13 @@ The registration in `apps/web/src/data/apartment-placement.ts` follows the user'
 
 Visual cuts must not create false sunlight. Complete apartment walls with their window and doorway apertures, the ceiling, and surrounding building masses remain shadow casters. The ceiling, hidden wall portions and hidden building context use shadow-only rendering (`colorWrite=false`, `depthWrite=false`), while windows transmit the directional light rather than casting opaque pane shadows. Showing or hiding the building context changes its visible presentation; it does not turn off surrounding shadows. This lets the user inspect room sunlight through a cutaway while retaining the physical barriers represented by the model.
 
-Seasonal placement tests check that the regional example’s 08:00 summer sun is in front of the northeast bedroom windows and its 15:00 winter sun is in front of the southwest living/kitchen windows after the same rotation. Those incidence checks do not assert unobstructed sunshine: neighboring masses and the reconstructed openings determine whether a sun patch reaches the room. Glazing transmission, diffuse interreflection, vegetation, clouds and measured irradiance remain outside this visual study.
+Seasonal placement tests check that the regional example’s 08:00 summer sun is in front of the northeast bedroom windows and its 15:00 winter sun is in front of the southwest living/kitchen windows after the same rotation. Neighboring masses and the reconstructed openings determine whether a direct sun patch reaches the room. Glazing transmission, diffuse interreflection and measured irradiance remain outside this study.
+
+## Landscape in WebGL
+
+The site, apartment context and walkthrough share a sky in site coordinates. The ridges, clouds, trees, ground finish, neighboring windows and their evening glow are illustrative. They never enter the solar geometry, navigation mesh or saved design. In walkthroughs the visible roof caps also remain outside the mass-based shadow pass. The exterior study retains its existing inferred roof silhouettes for shadows.
+
+The exterior overview projects shadows across the site. Close views reserve shadow resolution for the apartment. They keep surrounding blockers active but avoid projecting the cropped interior map across distant surfaces. The terrain is level and preserves floor openings. Neither the skyline nor the planting represents surveyed conditions.
 
 ## Offline Blender adapter
 

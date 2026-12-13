@@ -209,12 +209,30 @@ pnpm blender:validate
 
 The preview renderer reopens the apartment GLBs for transparent 384 px
 thumbnails. Add `--asset sink-cabinet` after the sample count to inspect one.
-The gallery command rebuilds STRANDMON v2, DYVLINGE v3 and FÅGELFJÄLLET v2
-in `apps/web/public/demo-assets`, including the three 512 px views per object and
-the byte counts and SHA-256 digests in `catalog.json`. Front and side cameras use
-1.3 times the longest dimension to match the measurement overlay. The script
-preserves the original workshop revisions. For a subsequent release, allocate
+The gallery command rebuilds the 23 authored models in
+`apps/web/public/demo-assets`. Append `-- --asset micke-v2 --asset marius-v2`
+to rebuild just those two models. It reads the metric envelope of each revision
+from `catalog.json`, renders three 512 px views per object and updates their
+byte counts and SHA-256 digests along with the GLB records. Front and side cameras use
+1.3 times the longest dimension to match the measurement overlay. The two
+rugs use an overhead camera for `front.png` with the width along the image
+X axis. Keep the gallery dimensions and camera orientation in sync. The script
+preserves all earlier gallery revisions. For a subsequent release, allocate
 new revision IDs and update the gallery metadata and translations together.
+
+Review the latest furniture at room scale and at close range. Check that
+the grain follows the boards, fabric seams follow the upholstery, and painted
+metal, plastic and timber have distinct roughness. Reopen the GLB to inspect
+the underside, rear connections, floor contact and narrow gaps. Verify both
+the standalone viewer and the furnished walkthrough. Preserve the floor pivot,
+measurement envelope, layout keys and documented uncertainty.
+
+The eight second editions and twelve decorative additions use a long-lens
+studio view with per-product angles.
+Only this view uses a transparent contact receiver. Orthographic views keep
+the measurement framing, and the apartment supplies its own shadows. Set
+`contactShadow` on previews that already contain the receiver to avoid
+stacking a second drop shadow in the gallery.
 
 The sample generator, `scripts/blender/create_door_frame.py`, exports
 `apps/web/public/models/door-frame.glb` and
@@ -232,8 +250,8 @@ Asset conventions:
   `export_yup=True` to return to glTF/Three.js Y-up coordinates.
 - Export only the asset selection, apply modifiers and use glTF-compatible PBR
   materials. Bake procedural textures before using them as web assets.
-- Canonical apartment geometry remains in `apps/web/src/data/t3.ts`; asset
-  creation does not turn estimated dimensions into measurements.
+- The apartment geometry in `apps/web/src/data/t3-geometry.ts` is validated
+  by `apps/web/src/data/t3.ts`. Dimensions remain estimates after asset creation.
 
 ## Generate an isolated asset job
 

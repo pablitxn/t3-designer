@@ -1,3 +1,4 @@
+import { RoundedBox } from '@react-three/drei'
 import type { DesignCustomization, Window as WindowData, Wall as WallData } from '@t3-designer/scene-schema'
 
 type WindowCustomization = DesignCustomization['windows'][string]
@@ -93,7 +94,20 @@ export function Window({ window: opening, wall, visibleWallHeight, customization
                 <meshStandardMaterial color={frameColor} roughness={0.44} />
               </mesh>
             )}
-            {height > 0.65 && customization?.style !== 'fixed' && (
+            {opening.kind === 'balcony-door' && panels === 2 && customization?.style !== 'sliding' ? (
+              index === 0 && height >= 1.15 && <group position={[panelWidth / 2 - .016, 1.06, .044]}>
+                <RoundedBox args={[.03, .14, .012]} radius={.005} smoothness={2}>
+                  <meshStandardMaterial color="#a6a296" metalness={.58} roughness={.4} />
+                </RoundedBox>
+                <mesh position={[0, .018, .027]} rotation={[Math.PI / 2, 0, 0]}>
+                  <cylinderGeometry args={[.012, .012, .045, 16]} />
+                  <meshStandardMaterial color="#878175" metalness={.55} roughness={.4} />
+                </mesh>
+                <RoundedBox args={[.12, .02, .021]} position={[-.049, .018, .05]} radius={.008} smoothness={2}>
+                  <meshStandardMaterial color="#bdb6a4" metalness={.54} roughness={.36} />
+                </RoundedBox>
+              </group>
+            ) : height > 0.65 && customization?.style !== 'fixed' && (
               <mesh position={[panelWidth / 2 - 0.035, Math.min(0.73, height * 0.55), 0.062]} castShadow>
                 <boxGeometry args={[0.019, 0.11, 0.024]} />
                 <meshStandardMaterial color="#cbd1c9" metalness={0.3} roughness={0.32} />

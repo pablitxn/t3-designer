@@ -5,6 +5,8 @@ import { apartmentBounds } from '@t3-designer/geometry'
 import { type Fixture, type ProjectSnapshot, type StairGeometry } from '@t3-designer/scene-schema'
 import { Group, Mesh, PCFShadowMap, PerspectiveCamera } from 'three'
 import { useTranslation } from 'react-i18next'
+import { useResolvedTheme } from '../lib/theme'
+import { apartmentBackdrop, selectionColor } from '../components/apartment-backdrop'
 import { Floor } from '../components/Floor'
 import { ApartmentSurfaces } from '../components/ApartmentSurfaces'
 import { Staircase } from '../components/Staircase'
@@ -88,11 +90,11 @@ function PlacedObject({ fixture, asset, selected, projectId, objects, lightActiv
     </mesh>
     {selected && <mesh position={[0, asset.dimensions[1] / 2, 0]} renderOrder={10} raycast={() => {}}>
       <boxGeometry args={asset.dimensions.map(value => value + .035) as [number, number, number]} />
-      <meshBasicMaterial color="#124dff" wireframe depthTest={false} depthWrite={false} />
+      <meshBasicMaterial color={selectionColor} toneMapped={false} wireframe depthTest={false} depthWrite={false} />
     </mesh>}
     {selected && <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, .008, 0]} renderOrder={9} raycast={() => {}}>
       <planeGeometry args={[asset.dimensions[0] + .06, asset.dimensions[2] + .06]} />
-      <meshBasicMaterial color="#619aff" transparent opacity={.25} depthWrite={false} />
+      <meshBasicMaterial color={selectionColor} toneMapped={false} transparent opacity={.25} depthWrite={false} />
     </mesh>}
   </group>
 }
@@ -128,6 +130,7 @@ function SceneCamera({ scene, mode, controls, cutaway }: Pick<EditorSceneProps, 
 
 
 function EditorWorld(props: EditorSceneProps) {
+  const backdrop = apartmentBackdrop[useResolvedTheme()]
   const { scene, selectedId, projectId } = props
   const controls = useRef<Controls>(null)
   const objects = useRef(new Map<string, Group>())
@@ -139,14 +142,14 @@ function EditorWorld(props: EditorSceneProps) {
   const regional = !!(scene.apartment.floorRegions?.length || scene.apartment.floorOpenings?.length)
   const gridSize = Math.max(20, Math.ceil(Math.max(bounds.width, bounds.depth) * 2))
   return <>
-    <color attach="background" args={['#edf2fa']} />
+    <color attach="background" args={[backdrop.background]} />
     {props.lighting === 'studio' ? <>
       <ambientLight intensity={.7} />
       <hemisphereLight args={['#f4f8ff', '#c5bca4', 1.2]} />
       <directionalLight position={[bounds.center[0] + 4, 14, bounds.center[1] + 5]} intensity={2} castShadow shadow-mapSize={[1024, 1024]} shadow-camera-left={-12} shadow-camera-right={12} shadow-camera-top={12} shadow-camera-bottom={-12} shadow-normalBias={.025} />
     </> : <><DesignLighting scene={scene} /><DesignEnvelope scene={scene} cutaway={cutaway} /></>}
     <SceneCamera scene={scene} mode={props.mode} controls={controls} cutaway={cutaway} />
-    <gridHelper position={[bounds.center[0], floor.elevation - floor.thickness - .01, bounds.center[1]]} args={[gridSize, gridSize, '#b3c0d6', '#d5dfea']} />
+    <gridHelper position={[bounds.center[0], floor.elevation - floor.thickness - .01, bounds.center[1]]} args={[gridSize, gridSize, backdrop.axis, backdrop.grid]} material-toneMapped={false} />
     {regional ? <ApartmentSurfaces apartment={scene.apartment} floor={floor} ceiling={scene.geometry.ceiling} customization={scene.customization} /> : <><Floor polygon={floor.polygon} color="#c5c8b9" thickness={floor.thickness} elevation={floor.elevation} />
     {scene.apartment.rooms.map(room => {
       const finish = scene.customization?.floors[room.id]

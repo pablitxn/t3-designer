@@ -2,6 +2,7 @@ import { expect, test, type Page, type TestInfo } from '@playwright/test'
 import { openApartmentDetails, openSolarControls } from './viewer-helpers'
 import { closeSettings, openSettings } from './settings-helpers'
 import { arrangementPresence, selectArrangementObject } from './arrangement-helpers'
+import { publicAssets } from '../src/data/public-assets'
 
 const layoutKey = 't3-designer.demo-layout.v1'
 test.afterEach(async ({ page, browser }, info) => {
@@ -25,7 +26,7 @@ test('visitor inventory: every workspace, direct links, reload, history and unkn
   await expect(page.locator('.building-studio')).toBeVisible()
   const nav = page.locator('.workspace-switcher button')
   for (const [index, hash, selector] of [
-    [1, 'walkthrough', '[data-testid="walkthrough"]'], [2, 'building', '.building-studio'],
+    [2, 'walkthrough', '[data-testid="walkthrough"]'], [1, 'building', '.building-studio'],
     [3, 'documentation', '.dossier-hero'], [4, 'assets', '.public-asset-gallery'], [0, 'apartment', '.apartment-viewer'],
   ] as const) {
     await nav.nth(index).click()
@@ -93,7 +94,7 @@ test('solar clock: night, noon, seasons, invalid/empty input, DST and stopped pl
   await evidence(page, info, 'solar')
   await page.getByRole('button', { name: 'Play day timeline', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Pause day timeline', exact: true })).toBeVisible()
-  await page.locator('.workspace-switcher button').nth(2).click(); await openSolarControls(page)
+  await page.getByRole('button', { name: 'Building and sun', exact: true }).click(); await openSolarControls(page)
   await expect(page.getByRole('button', { name: 'Play day timeline', exact: true })).toBeVisible()
   const time = await page.locator('#solar-time').inputValue()
   await page.locator('.workspace-switcher button').first().click(); await openSolarControls(page)
@@ -131,7 +132,7 @@ test('gallery: every bundled object/version/image, download and login CTA', asyn
   const api: string[] = []; page.on('request', request => { if (new URL(request.url()).pathname.startsWith('/api/')) api.push(request.url()) })
   await page.goto('/#assets')
   const cards = page.locator('.public-gallery-grid .workshop-card')
-  await expect(cards).toHaveCount(3)
+  await expect(cards).toHaveCount(publicAssets.length)
   for (const card of await cards.all()) {
     await card.click()
     const history = page.locator('.public-gallery-history button')

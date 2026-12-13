@@ -50,6 +50,32 @@ identified building. BDNB and cadastral entities are different from apartments,
 legal lots or ownership. Visual reconstruction details remain authored estimates.
 No Google Maps/Earth meshes or textures are redistributed.
 
+## Odet riverfront in the Building view
+
+The riverfront is an illustrative extension of the 99-building scene. Its
+position and distance from the fictional residence are design choices.
+The source is [© IGN BD TOPO®, Licence Ouverte 2.0](https://www.data.gouv.fr/datasets/bd-topo-r),
+retrieved on 2026-12-12 through the [Géoplateforme WFS](https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetCapabilities).
+The `BDTOPO_V3` layers were `surface_hydrographique`, `troncon_hydrographique`,
+`construction_lineaire`, `batiment` and `troncon_de_route`.
+
+We converted coordinates to local metres relative to Place Saint-Corentin,
+the existing public map reference, then rotated the scenery 73° and translated
+it to fit the demo. We rounded coordinates to 0.1 m and removed source IDs
+and addresses. Source horizontal accuracy ranges from 2.5 to 5 m.
+`odet-blocks.ts` retains 194 footprints with courtyard rings where present
+and 96 clipped street and path segments. We adjusted streets by hand and
+added short links and promenades in `riverside.ts`. In `odet.ts` we redrew
+the bend from sampled bank sections and fitted nine illustrative crossings.
+Water level, bridge profiles, planting and roof shapes are estimates.
+
+Quimper's [project renderings](https://www.quimper.bzh/2062-presentation-du-projet.htm),
+[quay photographs](https://www.quimper.bzh/1998-reamenagement-des-quais-de-l-odet.htm),
+[landscape guide, p. 4](https://www.quimper.bzh/cms_viewFile.php?idtf=16450&path=Le-guide-de-la-gestion-differenciee.pdf#page=4)
+and [planning report, p. 21](https://www.quimper.bzh/cms_viewFile.php?idtf=51095&path=Rapport-de-presentation.pdf#page=21)
+guided the visual treatment. Project renderings show proposals. The demo
+reuses no image pixels.
+
 ## Applying the method to another authorized dataset
 
 1. Establish the permissions and publication scope before collecting references.

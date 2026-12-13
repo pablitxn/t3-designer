@@ -2,9 +2,33 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { ProjectSnapshotSchema } from '@t3-designer/scene-schema'
+import { createDefaultBuildingEnergy } from '../src/energy/model.ts'
+import { updateFoundationFloor } from '../src/private/foundation-scenes.ts'
 import { addProjectFixture, projectModelUrl, removeProjectFixture, siteDirectionInProject, updateProjectFixture } from '../src/private/project-scene.ts'
 
 const original = ProjectSnapshotSchema.parse(JSON.parse(readFileSync(new URL('../../../assets/scenes/t3-project.json', import.meta.url), 'utf8')))
+
+test('floor changes share immutable building data and retain untouched layouts and earlier revisions', () => {
+  const ground = structuredClone(original)
+  const upper = structuredClone(original)
+  const floors = { dwelling: null, building: null, activeLevelId: 'ground', levels: [
+    { id: 'ground', name: 'Ground', scene: ground }, { id: 'upper', name: 'Upper', scene: upper },
+  ] }
+  const energy = createDefaultBuildingEnergy(ground.site.targetId)
+  const installed = updateFoundationFloor(floors, { ...ground, buildingEnergy: energy })
+  const edited = updateFoundationFloor(installed, { ...installed.levels[0].scene, fixtures: [] })
+  assert.equal(edited.levels[1], installed.levels[1])
+  assert.equal(edited.levels[1].scene.fixtures, upper.fixtures)
+  assert.equal(edited.levels[1].scene.solar, ground.solar)
+  assert.equal(edited.levels[1].scene.buildingEnergy, energy)
+  assert.equal(installed.levels[0].scene.fixtures, ground.fixtures)
+
+  const reset = updateFoundationFloor({ ...edited, activeLevelId: 'upper' }, { ...upper, buildingEnergy: undefined })
+  assert.equal(reset.levels[0].scene.solar, upper.solar)
+  assert.equal(reset.levels[0].scene.buildingEnergy, undefined)
+  assert.equal(reset.levels[0].scene.fixtures, edited.levels[0].scene.fixtures)
+  assert.equal(edited.levels[0].scene.buildingEnergy, energy)
+})
 
 test('editing an instance preserves the source template, model, project IDs and architectural/solar context', () => {
   const snapshot = structuredClone(original)

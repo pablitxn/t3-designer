@@ -10,36 +10,36 @@
   },
   "perimeter": [
     [
-      0.6645552560646903,
+      0.5967604884771252,
       0
     ],
     [
-      6.701698113207549,
+      6.913903345619984,
       0
     ],
     [
-      6.701698113207549,
-      4.463636363636364
+      6.913903345619984,
+      4.743636363636364
     ],
     [
-      5.601698113207548,
-      4.463636363636364
+      5.673903345619983,
+      4.743636363636364
     ],
     [
-      5.601698113207548,
-      8.318181818181817
-    ],
-    [
-      0,
-      8.318181818181817
+      5.673903345619983,
+      8.898456251305623
     ],
     [
       0,
-      3.5
+      8.898456251305623
     ],
     [
-      0.6645552560646903,
-      3.5
+      0,
+      3.64
+    ],
+    [
+      0.5967604884771252,
+      3.64
     ]
   ],
   "rooms": [
@@ -48,20 +48,20 @@
       "name": "Chambre 1",
       "polygon": [
         [
-          0.6645552560646903,
+          0.5967604884771252,
           0
         ],
         [
-          4.038840970350405,
+          4.111046202762839,
           0
         ],
         [
-          4.038840970350405,
-          3.5
+          4.111046202762839,
+          3.64
         ],
         [
-          0.6645552560646903,
-          3.5
+          0.5967604884771252,
+          3.64
         ]
       ],
       "reportedArea": 11.81,
@@ -72,20 +72,20 @@
       "name": "Chambre 2",
       "polygon": [
         [
-          4.038840970350405,
+          4.111046202762839,
           0
         ],
         [
-          6.701698113207549,
+          6.913903345619984,
           0
         ],
         [
-          6.701698113207549,
-          3.5
+          6.913903345619984,
+          3.64
         ],
         [
-          4.038840970350405,
-          3.5
+          4.111046202762839,
+          3.64
         ]
       ],
       "reportedArea": 9.32,
@@ -96,20 +96,20 @@
       "name": "Salon / séjour",
       "polygon": [
         [
-          2.2,
-          3.5
+          2.3400000000000003,
+          3.64
         ],
         [
-          5.601698113207548,
-          3.5
+          5.673903345619983,
+          3.64
         ],
         [
-          5.601698113207548,
-          8.318181818181817
+          5.673903345619983,
+          8.898456251305623
         ],
         [
-          2.2,
-          8.318181818181817
+          2.3400000000000003,
+          8.898456251305623
         ]
       ],
       "reportedArea": 16.39,
@@ -121,19 +121,19 @@
       "polygon": [
         [
           0,
-          3.5
+          3.64
         ],
         [
-          2.2,
-          3.5
+          2.3400000000000003,
+          3.64
         ],
         [
-          2.2,
-          4.527272727272727
+          2.3400000000000003,
+          4.776486554335928
         ],
         [
           0,
-          4.527272727272727
+          4.776486554335928
         ]
       ],
       "reportedArea": 2.26,
@@ -145,19 +145,19 @@
       "polygon": [
         [
           0,
-          4.527272727272727
+          4.776486554335928
         ],
         [
-          0.72,
-          4.527272727272727
+          0.86,
+          4.776486554335928
         ],
         [
-          0.72,
-          5.735606060606061
+          0.86,
+          6.08481988766926
         ],
         [
           0,
-          5.735606060606061
+          6.08481988766926
         ]
       ],
       "reportedArea": 0.87,
@@ -168,28 +168,28 @@
       "name": "Salle d’eau",
       "polygon": [
         [
-          0.72,
-          4.527272727272727
+          0.86,
+          4.776486554335928
         ],
         [
-          2.2,
-          4.527272727272727
+          2.3400000000000003,
+          4.776486554335928
         ],
         [
-          2.2,
-          6.381818181818182
-        ],
-        [
-          0,
-          6.381818181818182
+          2.3400000000000003,
+          6.822092614941988
         ],
         [
           0,
-          5.735606060606061
+          6.822092614941988
         ],
         [
-          0.72,
-          5.735606060606061
+          0,
+          6.08481988766926
+        ],
+        [
+          0.86,
+          6.08481988766926
         ]
       ],
       "reportedArea": 3.21,
@@ -201,19 +201,19 @@
       "polygon": [
         [
           0,
-          6.381818181818182
+          6.822092614941988
         ],
         [
-          2.2,
-          6.381818181818182
+          2.3400000000000003,
+          6.822092614941988
         ],
         [
-          2.2,
-          8.318181818181817
+          2.3400000000000003,
+          8.898456251305623
         ],
         [
           0,
-          8.318181818181817
+          8.898456251305623
         ]
       ],
       "reportedArea": 4.26,
@@ -224,20 +224,20 @@
       "name": "Placard",
       "polygon": [
         [
-          5.601698113207548,
-          3.5
+          5.673903345619983,
+          3.64
         ],
         [
-          6.701698113207549,
-          3.5
+          6.913903345619984,
+          3.64
         ],
         [
-          6.701698113207549,
-          4.463636363636364
+          6.913903345619984,
+          4.743636363636364
         ],
         [
-          5.601698113207548,
-          4.463636363636364
+          5.673903345619983,
+          4.743636363636364
         ]
       ],
       "reportedArea": 1.06,
@@ -248,11 +248,11 @@
     {
       "id": "exterior-north",
       "from": [
-        0.6645552560646903,
+        0.5967604884771252,
         0
       ],
       "to": [
-        6.701698113207549,
+        6.913903345619984,
         0
       ],
       "height": 2.7,
@@ -263,12 +263,12 @@
     {
       "id": "exterior-east",
       "from": [
-        6.701698113207549,
+        6.913903345619984,
         0
       ],
       "to": [
-        6.701698113207549,
-        4.463636363636364
+        6.913903345619984,
+        4.743636363636364
       ],
       "height": 2.7,
       "thickness": 0.18,
@@ -278,12 +278,12 @@
     {
       "id": "exterior-closet-south",
       "from": [
-        6.701698113207549,
-        4.463636363636364
+        6.913903345619984,
+        4.743636363636364
       ],
       "to": [
-        5.601698113207548,
-        4.463636363636364
+        5.673903345619983,
+        4.743636363636364
       ],
       "height": 2.7,
       "thickness": 0.18,
@@ -293,12 +293,12 @@
     {
       "id": "exterior-living-east",
       "from": [
-        5.601698113207548,
-        4.463636363636364
+        5.673903345619983,
+        4.743636363636364
       ],
       "to": [
-        5.601698113207548,
-        8.318181818181817
+        5.673903345619983,
+        8.898456251305623
       ],
       "height": 2.7,
       "thickness": 0.18,
@@ -308,12 +308,12 @@
     {
       "id": "exterior-south",
       "from": [
-        5.601698113207548,
-        8.318181818181817
+        5.673903345619983,
+        8.898456251305623
       ],
       "to": [
         0,
-        8.318181818181817
+        8.898456251305623
       ],
       "height": 2.7,
       "thickness": 0.18,
@@ -324,11 +324,11 @@
       "id": "exterior-west",
       "from": [
         0,
-        8.318181818181817
+        8.898456251305623
       ],
       "to": [
         0,
-        3.5
+        3.64
       ],
       "height": 2.7,
       "thickness": 0.18,
@@ -339,11 +339,11 @@
       "id": "exterior-entrance-north",
       "from": [
         0,
-        3.5
+        3.64
       ],
       "to": [
-        0.6645552560646903,
-        3.5
+        0.5967604884771252,
+        3.64
       ],
       "height": 2.7,
       "thickness": 0.18,
@@ -353,11 +353,11 @@
     {
       "id": "exterior-bedroom-west",
       "from": [
-        0.6645552560646903,
-        3.5
+        0.5967604884771252,
+        3.64
       ],
       "to": [
-        0.6645552560646903,
+        0.5967604884771252,
         0
       ],
       "height": 2.7,
@@ -368,12 +368,12 @@
     {
       "id": "bedroom-divider",
       "from": [
-        4.038840970350405,
+        4.111046202762839,
         0
       ],
       "to": [
-        4.038840970350405,
-        3.5
+        4.111046202762839,
+        3.64
       ],
       "height": 2.7,
       "thickness": 0.1,
@@ -383,12 +383,12 @@
     {
       "id": "bedroom-1-south",
       "from": [
-        0.6645552560646903,
-        3.5
+        0.5967604884771252,
+        3.64
       ],
       "to": [
-        4.038840970350405,
-        3.5
+        4.111046202762839,
+        3.64
       ],
       "height": 2.7,
       "thickness": 0.1,
@@ -398,12 +398,12 @@
     {
       "id": "bedroom-2-south",
       "from": [
-        4.038840970350405,
-        3.5
+        4.111046202762839,
+        3.64
       ],
       "to": [
-        6.701698113207549,
-        3.5
+        6.913903345619984,
+        3.64
       ],
       "height": 2.7,
       "thickness": 0.1,
@@ -413,12 +413,12 @@
     {
       "id": "service-spine",
       "from": [
-        2.2,
-        3.5
+        2.3400000000000003,
+        3.64
       ],
       "to": [
-        2.2,
-        6.381818181818182
+        2.3400000000000003,
+        6.822092614941988
       ],
       "height": 2.7,
       "thickness": 0.1,
@@ -429,11 +429,11 @@
       "id": "entrance-service",
       "from": [
         0,
-        4.527272727272727
+        4.776486554335928
       ],
       "to": [
-        2.2,
-        4.527272727272727
+        2.3400000000000003,
+        4.776486554335928
       ],
       "height": 2.7,
       "thickness": 0.1,
@@ -443,12 +443,12 @@
     {
       "id": "wc-east",
       "from": [
-        0.72,
-        4.527272727272727
+        0.86,
+        4.776486554335928
       ],
       "to": [
-        0.72,
-        5.735606060606061
+        0.86,
+        6.08481988766926
       ],
       "height": 2.7,
       "thickness": 0.1,
@@ -459,11 +459,11 @@
       "id": "wc-south",
       "from": [
         0,
-        5.735606060606061
+        6.08481988766926
       ],
       "to": [
-        0.72,
-        5.735606060606061
+        0.86,
+        6.08481988766926
       ],
       "height": 2.7,
       "thickness": 0.1,
@@ -474,11 +474,11 @@
       "id": "bathroom-south",
       "from": [
         0,
-        6.381818181818182
+        6.822092614941988
       ],
       "to": [
-        2.2,
-        6.381818181818182
+        2.3400000000000003,
+        6.822092614941988
       ],
       "height": 2.7,
       "thickness": 0.1,
@@ -488,12 +488,12 @@
     {
       "id": "kitchen-living",
       "from": [
-        2.2,
-        6.381818181818182
+        2.3400000000000003,
+        6.822092614941988
       ],
       "to": [
-        2.2,
-        8.318181818181817
+        2.3400000000000003,
+        8.898456251305623
       ],
       "height": 2.7,
       "thickness": 0.1,
@@ -503,12 +503,12 @@
     {
       "id": "closet-west",
       "from": [
-        5.601698113207548,
-        3.5
+        5.673903345619983,
+        3.64
       ],
       "to": [
-        5.601698113207548,
-        4.463636363636364
+        5.673903345619983,
+        4.743636363636364
       ],
       "height": 2.7,
       "thickness": 0.1,
@@ -520,7 +520,7 @@
     {
       "id": "main-entry",
       "wallId": "exterior-west",
-      "offset": 4.0281818181818165,
+      "offset": 4.468456251305623,
       "width": 0.68,
       "height": 2.04,
       "estimated": true,
@@ -546,7 +546,7 @@
     {
       "id": "bedroom-1-entry",
       "wallId": "bedroom-1-south",
-      "offset": 1.75544474393531,
+      "offset": 1.9632395115228753,
       "width": 0.73,
       "height": 2.04,
       "estimated": true,
@@ -559,7 +559,7 @@
     {
       "id": "bedroom-2-entry",
       "wallId": "bedroom-2-south",
-      "offset": 0.38,
+      "offset": 0.26,
       "width": 0.73,
       "height": 2.04,
       "estimated": true,
@@ -572,7 +572,7 @@
     {
       "id": "bathroom-entry",
       "wallId": "entrance-service",
-      "offset": 1.38,
+      "offset": 1.52,
       "width": 0.68,
       "height": 2.04,
       "estimated": true,
@@ -641,7 +641,7 @@
     {
       "id": "bedroom-2-window",
       "wallId": "exterior-north",
-      "offset": 3.9942857142857147,
+      "offset": 4.134285714285714,
       "width": 1.4,
       "height": 1.36,
       "estimated": true,
@@ -653,7 +653,7 @@
     {
       "id": "kitchen-window",
       "wallId": "exterior-south",
-      "offset": 3.941698113207548,
+      "offset": 4.013903345619983,
       "width": 1.3,
       "height": 1.12,
       "estimated": true,
@@ -680,20 +680,20 @@
     "name": "Balcon",
     "polygon": [
       [
-        3.201698113207548,
-        8.318181818181817
+        3.2739033456199835,
+        8.988456251305623
       ],
       [
-        5.601698113207548,
-        8.318181818181817
+        5.673903345619983,
+        8.988456251305623
       ],
       [
-        5.601698113207548,
-        8.843181818181817
+        5.673903345619983,
+        9.513456251305623
       ],
       [
-        3.201698113207548,
-        8.843181818181817
+        3.2739033456199835,
+        9.513456251305623
       ]
     ],
     "reportedArea": 1.26
@@ -705,11 +705,11 @@
     "reportedBasementArea": 8.54,
     "assumptions": [
       "All polygon coordinates, wall lengths, thicknesses, heights, opening sizes, offsets, door swings, and balcony dimensions are estimated.",
-      "Estimated anchors: bedroom depth 3.50 m, west strip width 2.20 m (revised for U kitchen), closet width 1.10 m, WC width 0.72 m, balcony width 2.40 m. Remaining dimensions follow from reported areas.",
-      "Conceptual room polygons preserve the eight reported areas, totaling 49.18 m². Walls are centered on zone boundaries and overlap the floor polygons; wall thickness is not deducted. This is not a measured net-area or Carrez model.",
+      "Estimated clear spans: bedroom depth 3.50 m, west strip width 2.20 m (revised for U kitchen), closet width 1.10 m, WC width 0.72 m, balcony width 2.40 m. Remaining dimensions follow from reported areas.",
+      "Estimated floor areas between wall faces total 49.18 m², excluding thresholds. The room polygons extend to wall axes for continuous finishes. This reconstruction is not a survey or a Carrez certificate.",
       "Wall height 2.70 m (estimated to accommodate observed utility recess above doors), exterior thickness 0.18 m, interior thickness 0.10 m, door height 2.04 m, and door widths 0.55–0.73 m are assumptions.",
       "Openings combine the schematic with visual evidence: bedroom portals widened apart, WC access confirmed, kitchen passage and balcony access observed. Unseen leaf swings remain estimates.",
-      "The kitchen has a cased opening to the living room. Its reconstructed short dimension is 1.936 m, allowing two 0.60 m cabinet runs and a roughly 0.74 m conceptual aisle; real clear widths need measurement.",
+      "The kitchen has a cased opening to the living room. Its estimated clear depth is 1.936 m, allowing two 0.60 m cabinet runs and a roughly 0.74 m nominal aisle before handles and appliances. Actual clearances require measurement.",
       "Material colors and surface grain are visual approximations. Wear/damage is selectively represented, not a complete condition survey.",
       "Stored plan axes use the historical east/south labels: +X is drawing-right, +Z is drawing-down, +Y is up. The drawing arrow is not a surveyed compass alignment. The separate apartment-placement transform provisionally aligns the living/kitchen to the southwest courtyard and bedrooms to the northeast as an illustrative placement."
     ],

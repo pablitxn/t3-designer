@@ -136,8 +136,7 @@ export function getLocalMinutes(date: Date, timeZone = DEFAULT_TIME_ZONE): numbe
 
 /** Resolve a wall-clock selection without silently changing a missing/repeated time. */
 function resolveWallTime(dateTimestamp: number, minutes: number, timeZone: string): LocalDateTimeResolution {
-  const date = new Date(dateTimestamp).toISOString().slice(0, 10)
-  const key = `${timeZone}/${date}`
+  const key = `${timeZone}/${dateTimestamp}`
   let offsets = dayOffsets.get(key)
   if (!offsets) {
     const candidates = new Set<number>()
@@ -154,7 +153,10 @@ function resolveWallTime(dateTimestamp: number, minutes: number, timeZone: strin
   }
   const wallTimestamp = dateTimestamp + minutes * MINUTE_MS
   const instants = offsets.map(offset => new Date(wallTimestamp - offset))
-    .filter(instant => getLocalDate(instant, timeZone) === date && getLocalMinutes(instant, timeZone) === minutes)
+    .filter(instant => {
+      const { year, month, day, hour, minute } = localParts(instant, timeZone)
+      return Date.UTC(year, month - 1, day, hour, minute) === wallTimestamp
+    })
     .sort((a, b) => a.getTime() - b.getTime())
   return { status: instants.length === 0 ? 'nonexistent' : instants.length === 1 ? 'exact' : 'ambiguous', instants }
 }

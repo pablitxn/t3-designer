@@ -290,7 +290,7 @@ const dossier = {
     "apartment-area-sum": {
       "label": "Sum of the eight rooms",
       "value": "{{value}}",
-      "note": "Value retained as a model example. It is not a verified characteristic of an identified property or an independent measurement."
+      "note": "The eight areas are modeled between wall faces, excluding door thresholds. Dimensions are estimates."
     },
     "balcony-area": {
       "label": "Balcony",

@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
-import type { Texture } from 'three'
+import { useEffect, useMemo, useState } from 'react'
+import { BoxGeometry, type Texture } from 'three'
 import type { Apartment, Fixture } from '@t3-designer/scene-schema'
 import { assetCatalog, currentFixtures } from '../data/current-state'
-import { loadOak } from '../materials/surfaces'
+import { floorSurface, loadOak } from '../materials/surfaces'
+import { DemoShower } from './DemoShower'
 
 type Vec3 = [number, number, number]
 type Rect = { west: number; east: number; north: number; south: number }
@@ -15,6 +16,23 @@ function DetailBox({ name, position, size, color, rotation }: BoxProps) {
       <meshStandardMaterial color={color} roughness={0.72} />
     </mesh>
   )
+}
+
+function Backsplash({ position, width, height, side = false }: {
+  position: Vec3; width: number; height: number; side?: boolean
+}) {
+  const tile = floorSurface('ivory-tile')
+  const geometry = useMemo(() => {
+    const panel = new BoxGeometry(width, height, .01)
+    const uv = panel.getAttribute('uv')
+    // Four courses of glazed ceramic above the counter.
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * width, uv.getY(i) * height * 2.12)
+    return panel
+  }, [width, height])
+  useEffect(() => () => geometry.dispose(), [geometry])
+  return <mesh position={position} rotation-y={side ? Math.PI / 2 : 0} geometry={geometry} receiveShadow>
+    <meshStandardMaterial color="#c6d9d4" map={tile.color} bumpMap={tile.relief} bumpScale={.005} roughness={.28} />
+  </mesh>
 }
 
 function WasherCap({ washer }: { washer: Rect & { top: number } }) {
@@ -99,9 +117,10 @@ export function ServiceDetails({ apartment, cutaway, fixtures = currentFixtures 
   const wc = roomBounds(apartment, 'wc')
   const sink = fixtureBounds(fixtures, 'k-sink')
   const cooking = fixtureBounds(fixtures, 'k-oven')
-  const drawers = fixtureBounds(fixtures, 'k-drawers')
+  const drawers = fixtureBounds(fixtures, 'k-drawers-extension') ?? fixtureBounds(fixtures, 'k-drawers')
   const southCabinet = fixtureBounds(fixtures, 'k-south-cabinet')
   const washer = fixtureBounds(fixtures, 'b-washer')
+  const shower = fixtureBounds(fixtures, 'b-shower')
   const panel = fixtureBounds(fixtures, 'entry-electrics')
   const ceiling = Math.min(...apartment.walls.map(wall => wall.height))
   const shelfFront = panel ? panel.west - 0.085 : 0
@@ -114,19 +133,19 @@ export function ServiceDetails({ apartment, cutaway, fixtures = currentFixtures 
   const fillers: { name: string; rect: Rect }[] = sink && cooking && southCabinet ? [
     {
       name: 'Kitchen northwest corner',
-      rect: { west: sink.west, east: cooking.west, north: cooking.north, south: sink.north },
+      rect: { west: sink.west, east: sink.east, north: cooking.north, south: sink.north },
     },
     {
       name: 'Kitchen north counter joint',
-      rect: { west: sink.east, east: cooking.west, north: sink.north, south: cooking.south },
+      rect: { west: sink.east, east: cooking.west, north: cooking.north, south: cooking.south },
     },
     {
       name: 'Kitchen southwest corner',
-      rect: { west: sink.west, east: southCabinet.west, north: sink.south, south: southCabinet.south },
+      rect: { west: sink.west, east: sink.east, north: sink.south, south: southCabinet.south },
     },
     {
       name: 'Kitchen south counter joint',
-      rect: { west: sink.east, east: southCabinet.west, north: southCabinet.north, south: sink.south },
+      rect: { west: sink.east, east: southCabinet.west, north: southCabinet.north, south: southCabinet.south },
     },
   ] : []
 
@@ -140,14 +159,17 @@ export function ServiceDetails({ apartment, cutaway, fixtures = currentFixtures 
       {fillers.map(filler => <CounterFiller key={filler.name} {...filler} top={counterTop} />)}
 
       {kitchen && sink && drawers && splashTop > splashBottom && (
-        <group name="Kitchen charcoal backsplashes">
-          <DetailBox name="Kitchen north backsplash"
-            position={[(sink.west + drawers.east) / 2, (splashBottom + splashTop) / 2, kitchen.north + 0.055]}
-            size={[drawers.east - sink.west, splashTop - splashBottom, 0.01]} color="#25292a" />
-          <DetailBox name="Kitchen west backsplash"
+        <group name="Kitchen ceramic backsplashes">
+          <Backsplash position={[(sink.west + drawers.east) / 2, (splashBottom + splashTop) / 2, kitchen.north + 0.055]}
+            width={drawers.east - sink.west} height={splashTop - splashBottom} />
+          <Backsplash side
             position={[kitchen.west + 0.095, (splashBottom + splashTop) / 2, (kitchen.north + kitchen.south) / 2]}
-            size={[0.01, splashTop - splashBottom, kitchen.south - kitchen.north - 0.16]} color="#25292a" />
+            width={kitchen.south - kitchen.north - 0.16} height={splashTop - splashBottom} />
         </group>
+      )}
+
+      {shower && (
+        <DemoShower position={[(shower.west + shower.east) / 2, shower.bottom, shower.south]} cutaway={cutaway} />
       )}
 
       {washer && (

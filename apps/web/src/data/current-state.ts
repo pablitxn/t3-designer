@@ -1,4 +1,4 @@
-import { AssetSchema, FixtureSchema, type Asset, type Fixture, type Mobility } from '@t3-designer/scene-schema'
+import { AssetSchema, FixtureSchema, type Apartment, type Asset, type Fixture, type Mobility } from '@t3-designer/scene-schema'
 import { t3Apartment } from './t3.ts'
 
 // Visual replicas, never manufacturer-verified dimensions. Individual GLBs remain
@@ -27,44 +27,53 @@ export const assetCatalog: Asset[] = catalog.map(([id, label, dimensions, eviden
   id, label, dimensions, evidence, mobility, url: `/models/current/${id}.glb`, dimensionalStatus: 'estimated',
 }))
 
-function bounds(id: string) {
-  const room = t3Apartment.rooms.find(room => room.id === id)!
-  return {
-    west: Math.min(...room.polygon.map(p => p[0])), east: Math.max(...room.polygon.map(p => p[0])),
-    north: Math.min(...room.polygon.map(p => p[1])), south: Math.max(...room.polygon.map(p => p[1])),
+/** Keep appliance runs and wall clearances in meters when the enclosing rooms change. */
+export function fixturesForApartment(apartment: Apartment, preview = false): Fixture[] {
+  function bounds(id: string) {
+    const room = apartment.rooms.find(room => room.id === id)!
+    return {
+      west: Math.min(...room.polygon.map(p => p[0])), east: Math.max(...room.polygon.map(p => p[0])),
+      north: Math.min(...room.polygon.map(p => p[1])), south: Math.max(...room.polygon.map(p => p[1])),
+    }
   }
+  const k = bounds('kitchen'), b = bounds('bathroom'), wc = bounds('wc'), entrance = bounds('entrance'), living = bounds('living')
+  const halfTurn = Math.PI, quarterTurn = Math.PI / 2
+  // The preview seats the 80 cm receptor against the two tiled walls. The
+  // screen stands beside the rolled rim, leaving the full north edge open.
+  const showerX = b.east - 0.47, showerZ = b.south - 0.47
+  const raw: Omit<Fixture, 'placementStatus' | 'evidence' | 'label'>[] = [
+    { id: 'k-fridge', assetId: 'fridge-freezer', roomId: 'kitchen', position: [preview ? k.west + 2.30 : k.east - 0.43, 0.015, k.south - 0.43], rotation: halfTurn },
+    { id: 'k-sink', assetId: 'sink-cabinet', roomId: 'kitchen', position: [k.west + 0.40, 0.015, (k.north + k.south) / 2], rotation: quarterTurn },
+    { id: 'k-oven', assetId: 'oven-cooktop', roomId: 'kitchen', position: [k.west + 1.06, 0.015, k.north + 0.36], rotation: 0 },
+    { id: 'k-drawers', assetId: 'base-cabinet', roomId: 'kitchen', position: [k.west + 1.67, 0.015, k.north + 0.36], rotation: 0 },
+    { id: 'k-south-cabinet', assetId: 'base-cabinet', roomId: 'kitchen', position: [k.west + 1.02, 0.015, k.south - 0.39], rotation: halfTurn },
+    { id: 'k-microwave', assetId: 'microwave', roomId: 'kitchen', position: [k.west + 1.67, 0.925, k.north + 0.36], rotation: 0 },
+    { id: 'k-hood', assetId: 'extractor-hood', roomId: 'kitchen', position: [k.west + 1.06, 1.52, k.north + 0.30], rotation: 0 },
+    { id: 'k-boiler', assetId: 'boiler', roomId: 'kitchen', position: [k.west + 0.49, 1.20, k.north + 0.22], rotation: 0 },
+    { id: 'k-upper', assetId: 'wall-cabinet', roomId: 'kitchen', position: [k.west + 0.25, 1.48, (k.north + k.south) / 2], rotation: quarterTurn },
+    { id: 'b-washer', assetId: 'washing-machine', roomId: 'bathroom', position: [wc.east + 0.36, 0.015, b.north + 0.45], rotation: quarterTurn },
+    { id: 'b-vanity', assetId: 'bathroom-vanity', roomId: 'bathroom', position: [wc.east + 0.31, 0.015, b.north + 1.06], rotation: quarterTurn },
+    { id: 'b-shower', assetId: 'shower-tray', roomId: 'bathroom', position: [showerX, 0.015, showerZ], rotation: preview ? -quarterTurn : 0 },
+    { id: 'b-glass', assetId: 'glass-block-screen', roomId: 'bathroom',
+      position: preview ? [showerX - .40 - .04, 0.015, showerZ] : [wc.east + .18, 0.015, b.south - 0.24], rotation: preview ? quarterTurn : 0 },
+    { id: 'b-towel', assetId: 'towel-rail', roomId: 'bathroom', position: [b.east - 0.11, 0.50, b.north + 0.53], rotation: -quarterTurn },
+    { id: 'b-mirror', assetId: 'wall-mirror', roomId: 'bathroom', position: [wc.east + 0.075, 0.98, b.north + 0.755], rotation: quarterTurn },
+    { id: 'wc-toilet', assetId: 'toilet', roomId: 'wc', position: [(wc.west + wc.east) / 2, 0.015, wc.south - 0.405], rotation: halfTurn },
+    { id: 'living-radiator', assetId: 'radiator', roomId: 'living', position: [living.west + 0.11, 0.18, b.north + 1], rotation: quarterTurn },
+    { id: 'living-table', assetId: 'low-table', roomId: 'living', position: [living.east - 0.50, 0.015, living.south - 0.60], rotation: 0 },
+    { id: 'entry-electrics', assetId: 'electrical-panel', roomId: 'entrance', position: [living.west - 0.13, 2.07, (entrance.north + entrance.south) / 2], rotation: -quarterTurn },
+    ...apartment.windows.filter(w => w.id.startsWith('bedroom')).map((window, i) => ({
+      id: `bedroom-${i + 1}-radiator`, assetId: 'radiator', roomId: `bedroom-${i + 1}`,
+      position: [apartment.walls[0].from[0] + window.offset + window.width / 2, 0.14, apartment.walls[0].from[1] + 0.16] as [number, number, number], rotation: 0,
+    })),
+  ]
+  return raw.map(fixture => {
+    const asset = assetCatalog.find(a => a.id === fixture.assetId)!
+    return FixtureSchema.parse({ ...fixture, label: asset.label, evidence: asset.evidence, mobility: asset.mobility, placementStatus: 'estimated' })
+  })
 }
-const k = bounds('kitchen'), b = bounds('bathroom'), wc = bounds('wc'), living = bounds('living')
-const halfTurn = Math.PI, quarterTurn = Math.PI / 2
-const raw: Omit<Fixture, 'placementStatus' | 'evidence' | 'label'>[] = [
-  { id: 'k-fridge', assetId: 'fridge-freezer', roomId: 'kitchen', position: [k.east - 0.43, 0.015, k.south - 0.43], rotation: halfTurn },
-  { id: 'k-sink', assetId: 'sink-cabinet', roomId: 'kitchen', position: [k.west + 0.40, 0.015, (k.north + k.south) / 2], rotation: quarterTurn },
-  { id: 'k-oven', assetId: 'oven-cooktop', roomId: 'kitchen', position: [k.west + 1.06, 0.015, k.north + 0.36], rotation: 0 },
-  { id: 'k-drawers', assetId: 'base-cabinet', roomId: 'kitchen', position: [k.west + 1.67, 0.015, k.north + 0.36], rotation: 0 },
-  { id: 'k-south-cabinet', assetId: 'base-cabinet', roomId: 'kitchen', position: [k.west + 1.02, 0.015, k.south - 0.39], rotation: halfTurn },
-  { id: 'k-microwave', assetId: 'microwave', roomId: 'kitchen', position: [k.west + 1.67, 0.925, k.north + 0.36], rotation: 0 },
-  { id: 'k-hood', assetId: 'extractor-hood', roomId: 'kitchen', position: [k.west + 1.06, 1.52, k.north + 0.30], rotation: 0 },
-  { id: 'k-boiler', assetId: 'boiler', roomId: 'kitchen', position: [k.west + 0.49, 1.20, k.north + 0.22], rotation: 0 },
-  { id: 'k-upper', assetId: 'wall-cabinet', roomId: 'kitchen', position: [k.west + 0.25, 1.48, (k.north + k.south) / 2], rotation: quarterTurn },
-  { id: 'b-washer', assetId: 'washing-machine', roomId: 'bathroom', position: [wc.east + 0.36, 0.015, b.north + 0.45], rotation: quarterTurn },
-  { id: 'b-vanity', assetId: 'bathroom-vanity', roomId: 'bathroom', position: [wc.east + 0.31, 0.015, b.north + 1.06], rotation: quarterTurn },
-  { id: 'b-shower', assetId: 'shower-tray', roomId: 'bathroom', position: [b.east - 0.47, 0.015, b.south - 0.47], rotation: 0 },
-  { id: 'b-glass', assetId: 'glass-block-screen', roomId: 'bathroom', position: [0.90, 0.015, b.south - 0.24], rotation: 0 },
-  { id: 'b-towel', assetId: 'towel-rail', roomId: 'bathroom', position: [b.east - 0.11, 0.50, b.north + 0.53], rotation: -quarterTurn },
-  { id: 'b-mirror', assetId: 'wall-mirror', roomId: 'bathroom', position: [wc.east + 0.075, 0.98, b.north + 0.755], rotation: quarterTurn },
-  { id: 'wc-toilet', assetId: 'toilet', roomId: 'wc', position: [(wc.west + wc.east) / 2, 0.015, wc.south - 0.405], rotation: halfTurn },
-  { id: 'living-radiator', assetId: 'radiator', roomId: 'living', position: [living.west + 0.11, 0.18, 5.53], rotation: quarterTurn },
-  { id: 'living-table', assetId: 'low-table', roomId: 'living', position: [living.east - 0.50, 0.015, living.south - 0.60], rotation: 0 },
-  { id: 'entry-electrics', assetId: 'electrical-panel', roomId: 'entrance', position: [living.west - 0.13, 2.07, 4.04], rotation: -quarterTurn },
-  ...t3Apartment.windows.filter(w => w.id.startsWith('bedroom')).map((window, i) => ({
-    id: `bedroom-${i + 1}-radiator`, assetId: 'radiator', roomId: `bedroom-${i + 1}`,
-    position: [t3Apartment.walls[0].from[0] + window.offset + window.width / 2, 0.14, 0.16] as [number, number, number], rotation: 0,
-  })),
-]
-export const currentFixtures: Fixture[] = raw.map(fixture => {
-  const asset = assetCatalog.find(a => a.id === fixture.assetId)!
-  return FixtureSchema.parse({ ...fixture, label: asset.label, evidence: asset.evidence, mobility: asset.mobility, placementStatus: 'estimated' })
-})
+
+export const currentFixtures = fixturesForApartment(t3Apartment)
 
 export const reconstructionNotes = [
   'Pisos, colores, aberturas y equipamiento reconstruidos con 11 fotos y 4 videos.',
