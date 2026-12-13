@@ -352,20 +352,15 @@ test('Usage: local date periods, type/status filters and navigating away during 
   await expect(page.getByRole('button', { name: 'Actualizar', exact: true })).toBeDisabled()
   await select('Período').selectOption('all')
   await expect(page.getByTestId('usage-credits-consumed')).toHaveText('60')
-  let requested: () => void = () => {}
-  const pending = new Promise<void>(resolve => { requested = resolve })
-  let release: () => void = () => {}
-  const released = new Promise<void>(resolve => { release = resolve })
-  await page.route('**/api/usage?*', async route => {
-    requested(); await released
-    try { await route.continue() } catch { /* Navigation aborted this fixture request. */ }
-  }, { times: 1 })
-  await page.getByRole('button', { name: 'Actualizar', exact: true }).click()
-  await pending
-  const navigation = page.getByRole('link', { name: 'Personas e invitaciones', exact: true })
-  if (info.project.use.hasTouch) await navigation.tap()
-  else await navigation.click()
-  release()
+  const { pending, release } = f.holdNextUsage()
+  try {
+    await page.getByRole('button', { name: 'Actualizar', exact: true }).click()
+    await pending
+    const navigation = page.getByRole('link', { name: 'Personas e invitaciones', exact: true })
+    if (info.project.use.hasTouch) await navigation.tap()
+    else await navigation.click()
+    await expect(page).toHaveURL(`${f.origin}/app/users`)
+  } finally { release() }
   await expect(page.getByRole('heading', { name: 'Standard QA', exact: true })).toBeVisible()
   await expect(page.getByTestId('usage-credits-consumed')).toHaveCount(0)
   await page.goBack()

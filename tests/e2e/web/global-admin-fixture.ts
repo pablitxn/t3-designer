@@ -22,8 +22,27 @@ export async function globalAdminFixture(mode: 'disabled' | 'mock' = 'mock') {
   if (!address || typeof address === 'string') throw new Error('No local port')
   const apiPort = address.port
   socket.close(); await once(socket, 'close')
+  // Hold only the requested refresh in the local proxy. Chromium can then
+  // abort it during navigation without pausing unrelated account requests.
+  let pauseUsage: (() => Promise<void>) | undefined
+  function holdNextUsage() {
+    let started!: () => void
+    let release!: () => void
+    const pending = new Promise<void>(resolve => { started = resolve })
+    const held = new Promise<void>(resolve => { release = resolve })
+    pauseUsage = () => { started(); return held }
+    return { pending, release }
+  }
   const vite = await startQaServer({ mode: 'full', cacheDir: join(directory, 'vite-cache'), root: join(root, 'apps/web'), configFile: join(root, 'apps/web/vite.config.ts'),
-    server: { host: '127.0.0.1', port: 0, strictPort: true, proxy: { '/api': `http://127.0.0.1:${apiPort}` } } })
+    server: { host: '127.0.0.1', port: 0, strictPort: true, proxy: { '/api': {
+      target: `http://127.0.0.1:${apiPort}`,
+      bypass(request) {
+        if (!pauseUsage || !request.url?.startsWith('/api/usage?')) return
+        const pause = pauseUsage
+        pauseUsage = undefined
+        return pause()
+      },
+    } } } })
   const origin = vite.resolvedUrls!.local[0].replace(/\/$/, '')
   const password = randomBytes(24).toString('base64url')
   const secret = randomBytes(48).toString('base64url')
@@ -59,7 +78,7 @@ export async function globalAdminFixture(mode: 'disabled' | 'mock' = 'mock') {
       if (api!.exitCode !== null) throw new Error(`Local API stopped: ${logs}`)
       return fetch(`http://127.0.0.1:${apiPort}/api/live`).then(response => response.status, () => 0)
     }, { timeout: 20_000 }).toBe(200)
-    return { origin, directory, password, admin, standard, premium, secondAdmin, database, accounts, usage, close }
+    return { origin, directory, password, admin, standard, premium, secondAdmin, database, accounts, usage, close, holdNextUsage }
   } catch (error) { await close(); throw error }
 }
 export type AdminFixture = Awaited<ReturnType<typeof globalAdminFixture>>

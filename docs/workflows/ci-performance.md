@@ -210,6 +210,18 @@ the workspace. A local `pnpm check` with the previous small cache reran
 lint, the API and Web type checks, API tests, root tests and both builds.
 That check, the public file and English audits and `git diff --check` passed.
 
+The main browser job on 1430 passed in 673.35s. Management failed on
+the second admin profile. The trace showed navigation to the people page,
+a 10ms user-list response and two unfinished invitation requests while
+the usage refresh was intercepted. The test now pauses that single refresh
+at the disposable Vite proxy instead of enabling browser interception
+during navigation. It checks the destination URL before releasing the
+request and retains the original visibility and back-navigation checks.
+The cause of the two incomplete requests is not proven. The focused case
+passed nine preview runs across three viewports and one development run.
+All 42 admin cases passed locally in 71.95s without skips or retries.
+The same local quality and language checks passed with the fixture change.
+
 ## Measurement protocol
 
 Compare runs on the same revision, machine and toolchain. Time the history
