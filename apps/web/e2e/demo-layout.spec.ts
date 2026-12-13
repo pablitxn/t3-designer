@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { currentFixtures } from '../src/data/current-state'
-import { demoFixtureCatalog } from '../src/data/demo-catalog'
+import { defaultDemoFixtures, demoFixtureCatalog } from '../src/data/demo-catalog'
 import { previewFixture, referencePosition } from '../src/data/demo-preview'
 import { closeSettings, openSettings } from './settings-helpers'
 import { arrangementCard, arrangementPresence, selectArrangementObject } from './arrangement-helpers'
@@ -84,6 +84,7 @@ test('public layout persists across reload, navigation and reset without touchin
 test('the visual catalog adds generated furniture and synchronizes presence, history and reset', async ({ page, context }) => {
   const choices = demoFixtureCatalog.filter(entry => entry.source === 'generated')
   const generated = choices.map(entry => entry.fixture.id)
+  const defaults = new Set(defaultDemoFixtures.map(fixture => fixture.id))
   const original = 'b-washer'
   const savedLayout = (tab: Page) => tab.evaluate(key => {
     const value = localStorage.getItem(key)
@@ -107,7 +108,7 @@ test('the visual catalog adds generated furniture and synchronizes presence, his
     const card = arrangementCard(page, id)
     await expect(card.locator('img')).toHaveAttribute('src', `/demo-assets/${revisions[index]}/preview.png`)
     await expect(card.locator('.arrangement-catalog-draft')).toBeVisible()
-    await expect(arrangementPresence(page, id)).not.toBeChecked()
+    await expect(arrangementPresence(page, id)).toBeChecked({ checked: defaults.has(id) })
     await arrangementPresence(page, id).check()
     await selectArrangementObject(page, id)
   }
@@ -143,9 +144,23 @@ test('the visual catalog adds generated furniture and synchronizes presence, his
   await page.getByRole('button', { name: 'Restaurar distribución original' }).click()
   expect(await savedLayout(page)).toBeNull()
   for (const tab of [page, other]) {
-    for (const id of generated) await expect(arrangementPresence(tab, id)).not.toBeChecked()
+    for (const id of generated) await expect(arrangementPresence(tab, id)).toBeChecked({ checked: defaults.has(id) })
     await expect(arrangementPresence(tab, original)).toBeChecked()
   }
+
+  const bed = choices.find(entry => entry.asset.id === 'fagelfjallet-v2')!.fixture
+  await selectArrangementObject(page, bed.id)
+  await move(page, 'ArrowLeft', 'r')
+  const edited = (await placement(page, bed.id))!
+  expectMove(edited, bed, 0, -.1)
+  expect(edited.rotation).toBeCloseTo(Math.PI / 2)
+  await arrangementPresence(page, bed.id).uncheck()
+  await page.reload()
+  await page.getByRole('button', { name: 'Reacomodar muebles' }).click()
+  await expect(arrangementPresence(page, bed.id)).not.toBeChecked()
+  await page.getByRole('button', { name: 'Restaurar distribución original' }).click()
+  await expect(arrangementPresence(page, bed.id)).toBeChecked()
+  expect(await placement(page, bed.id)).toBeNull()
 })
 
 test('fixed installations stay locked; invalid furniture positions are rejected and keyboard movement works', async ({ page }) => {

@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
-import { demoFixtureCatalog } from '../src/data/demo-catalog'
+import { defaultDemoFixtures, demoFixtureCatalog } from '../src/data/demo-catalog'
 import { siteConfigFixture } from './site-config-fixture'
 import { arrangementCard, arrangementPresence, selectArrangementObject } from './arrangement-helpers'
 import { openSettings } from './settings-helpers'
@@ -31,13 +31,14 @@ test('the default production demo excludes account chunks and works with no oper
   await expect(arrangementCard(page, 'living-table').locator('img')).toHaveAttribute('src', '/models/current/previews/low-table.png')
   await page.locator('.scene-surface').press('r')
   const saved = await page.evaluate(() => localStorage.getItem('t3-designer.demo-layout.v1'))
-  expect(JSON.parse(saved!)).toMatchObject({ version: 2, hidden: [], added: [] })
+  const gallery = demoFixtureCatalog.filter(entry => entry.source === 'generated')
+  const included = gallery.filter(entry => defaultDemoFixtures.includes(entry.fixture)).map(entry => entry.fixture.id)
+  expect(JSON.parse(saved!)).toMatchObject({ version: 2, hidden: [], added: included })
   expect(JSON.parse(saved!).placements[0]).toMatchObject({ id: 'living-table', rotation: Math.PI / 2 })
   await page.reload()
   await page.getByRole('button', { name: 'Rearrange furniture' }).click()
   await selectArrangementObject(page, 'living-table')
   expect(await page.evaluate(() => localStorage.getItem('t3-designer.demo-layout.v1'))).toBe(saved)
-  const gallery = demoFixtureCatalog.filter(entry => entry.source === 'generated')
   for (const { fixture, previewUrl } of gallery) {
     await expect(arrangementCard(page, fixture.id).locator('img')).toHaveAttribute('src', previewUrl)
     await arrangementPresence(page, fixture.id).check()

@@ -1,6 +1,6 @@
 import { isFixtureMovable, pointInEditorPolygon, type Fixture } from '@t3-designer/scene-schema'
 import { currentFixtures } from '../data/current-state.ts'
-import { demoAssets, demoFixtures } from '../data/demo-catalog.ts'
+import { defaultDemoFixtures, demoAssets, demoFixtures } from '../data/demo-catalog.ts'
 import { mountPrint } from '../data/demo-decor.ts'
 import { t3Apartment } from '../data/t3.ts'
 import { recalibrateDemoPosition } from './demo-layout-calibration.ts'
@@ -11,10 +11,11 @@ const assets = new Map(demoAssets.map(asset => [asset.id, asset]))
 const originals = new Map(currentFixtures.map(fixture => [fixture.id, fixture]))
 const catalog = new Map(demoFixtures.map(fixture => [fixture.id, fixture]))
 const generated = new Set(demoFixtures.filter(fixture => !originals.has(fixture.id)).map(fixture => fixture.id))
+const defaultGeneratedIds = defaultDemoFixtures.filter(fixture => generated.has(fixture.id)).map(fixture => fixture.id)
 export type DemoLayoutStatus = 'original' | 'saved' | 'unavailable' | 'recovered'
 type Placement = { id: string; position: Fixture['position']; rotation: number; baseline: { position: Fixture['position']; rotation: number } }
 
-export function originalDemoFixtures(): Fixture[] { return structuredClone(currentFixtures) }
+export function originalDemoFixtures(): Fixture[] { return structuredClone(defaultDemoFixtures) }
 export function movableDemoFixture(fixture: Fixture): boolean {
   const original = catalog.get(fixture.id)
   return !!original && isFixtureMovable(original, assets.get(original.assetId))
@@ -66,7 +67,9 @@ export function encodeDemoLayout(fixtures: Fixture[]): string | null {
     if (!changed(checked, original)) continue
     placements.push({ id: original.id, position: checked.position, rotation: checked.rotation, baseline: { position: original.position, rotation: original.rotation } })
   }
-  return hidden.length || added.length || placements.length ? JSON.stringify({ version: 2, apartmentId: t3Apartment.id, hidden, added, placements }) : null
+  // Saved v2 layouts list every active catalog item, including furnished defaults.
+  const membershipChanged = hidden.length > 0 || added.length !== defaultGeneratedIds.length || defaultGeneratedIds.some(id => !active.has(id))
+  return membershipChanged || placements.length ? JSON.stringify({ version: 2, apartmentId: t3Apartment.id, hidden, added, placements }) : null
 }
 
 export function decodeDemoLayout(raw: string | null): { fixtures: Fixture[]; status: DemoLayoutStatus } {

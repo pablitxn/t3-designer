@@ -60,7 +60,7 @@ const generated: DemoCatalogEntry[] = publicAssets.map(product => {
   return { fixture, asset, category: product.category, previewUrl: publicAssetFile(revision, 'preview.png'), studioBackground: product.studioBackground, source: 'generated' }
 })
 
-/** Published choices only. Generated drafts are available without appearing by default. */
+/** Published choices for the public arrangement editor. */
 export const demoFixtureCatalog: DemoCatalogEntry[] = [
   ...currentFixtures.map(fixture => ({
     fixture, asset: assetCatalog.find(asset => asset.id === fixture.assetId)!,
@@ -71,3 +71,13 @@ export const demoFixtureCatalog: DemoCatalogEntry[] = [
 
 export const demoAssets: Asset[] = [...assetCatalog, ...generated.map(entry => entry.asset)]
 export const demoFixtures: Fixture[] = demoFixtureCatalog.map(entry => entry.fixture)
+
+const furnishedProducts: PublicAssetId[] = [
+  'strandmon', 'fagelfjallet', 'klippan', 'gladom', 'kallax', 'micke', 'marius',
+  'hemnes', 'monstera', 'sansevieria', 'rodalm', 'elsystem',
+]
+const furnishedIds = new Set(furnishedProducts.map(product => seeds[product].id))
+export const defaultDemoFixtures: Fixture[] = [
+  ...currentFixtures,
+  ...generated.map(entry => entry.fixture).filter(fixture => furnishedIds.has(fixture.id)),
+]

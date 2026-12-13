@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import type { RootStore } from '@react-three/fiber'
 import { currentFixtures, assetCatalog } from '../src/data/current-state'
+import { defaultDemoFixtures } from '../src/data/demo-catalog'
 import { previewFixture } from '../src/data/demo-preview'
 import { arrangementCard, selectedArrangementId } from './arrangement-helpers'
 
@@ -79,7 +80,7 @@ for (const mode of ['top', '3d'] as const) test(`public ${mode} WebGL drag saves
   await page.getByRole('button', { name: 'Reacomodar muebles' }).click()
   await expect(arrangementCard(page, 'living-table').getByRole('button')).toHaveAttribute('aria-pressed', 'true')
   const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('t3-designer.demo-layout.v1')!))
-  expect(stored).toMatchObject({ version: 2, hidden: [], added: [] })
+  expect(stored).toMatchObject({ version: 2, hidden: [], added: defaultDemoFixtures.slice(currentFixtures.length).map(fixture => fixture.id) })
   expect(stored.placements).toHaveLength(1)
   expect(stored.placements[0].id).toBe('living-table')
   expect(stored.placements[0].position).not.toEqual(currentFixtures.find(item => item.id === 'living-table')!.position)

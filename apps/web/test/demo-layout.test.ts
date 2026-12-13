@@ -17,6 +17,8 @@ const position: Fixture['position'] = [x, fridge.position[1], z]
 const generated = demoFixtureCatalog.filter(entry => entry.source === 'generated')
 const chair = generated.find(entry => entry.asset.id === 'strandmon-v2')!.fixture
 const bed = generated.find(entry => entry.asset.id === 'fagelfjallet-v2')!.fixture
+const optionalChair = generated.find(entry => entry.asset.id === 'dyvlinge-v3')!.fixture
+const defaultAdded = originals.slice(currentFixtures.length).map(fixture => fixture.id)
 function moved() { return moveDemoFixture(originalDemoFixtures(), fridge.id, { position, rotation: 5 * Math.PI / 2 }) }
 function payload(id: string, at: Fixture['position'] = position) {
   const fixture = demoFixtures.find(item => item.id === id) ?? fridge
@@ -78,7 +80,7 @@ test('storage roundtrip keeps only placement deltas and reconstructs canonical m
   assert.deepEqual(Object.keys(document), ['version', 'apartmentId', 'hidden', 'added', 'placements'])
   assert.equal(document.version, 2)
   assert.deepEqual(document.hidden, [])
-  assert.deepEqual(document.added, [])
+  assert.deepEqual(document.added, defaultAdded)
   assert.equal(document.placements.length, 1)
   assert.deepEqual(Object.keys(document.placements[0]), ['id', 'position', 'rotation', 'baseline'])
   assert.equal(encoded.includes('private'), false)
@@ -185,7 +187,10 @@ test('the demo catalog adds only the latest drafts, with separate footprints ins
   assert.equal(new Set(demoAssets.map(asset => asset.id)).size, demoAssets.length)
   assert.equal(new Set(demoFixtures.map(fixture => fixture.id)).size, demoFixtures.length)
   assert.deepEqual(demoAssets.slice(0, assetCatalog.length), assetCatalog)
-  assert.deepEqual(originalDemoFixtures(), currentFixtures, 'generated choices are never enabled by default')
+  assert.deepEqual(originals.slice(0, currentFixtures.length), currentFixtures)
+  assert.equal(defaultAdded.length, 12)
+  assert.ok(defaultAdded.includes(chair.id) && defaultAdded.includes(bed.id))
+  assert.ok(!defaultAdded.includes(optionalChair.id))
   const footprints = []
   for (const entry of demoFixtureCatalog) {
     assert.deepEqual(AssetSchema.parse(entry.asset), entry.asset)
@@ -228,7 +233,8 @@ test('presence toggles fixed and generated fixtures without mutating the catalog
   const hidden = toggleDemoFixture(originals, toilet.id, false)
   assert.equal(hidden.some(fixture => fixture.id === toilet.id), false)
   assert.deepEqual(toggleDemoFixture(hidden, toilet.id, true), originals)
-  const added = toggleDemoFixture(hidden, chair.id, true)
+  const added = toggleDemoFixture(hidden, optionalChair.id, true)
+  assert.notEqual(added.find(fixture => fixture.id === optionalChair.id)!.position, optionalChair.position)
   assert.equal(added.filter(fixture => fixture.id === chair.id).length, 1)
   assert.deepEqual(added.find(fixture => fixture.id === chair.id), chair)
   assert.notEqual(added.find(fixture => fixture.id === chair.id)!.position, chair.position)
@@ -238,20 +244,19 @@ test('presence toggles fixed and generated fixtures without mutating the catalog
   assert.equal(toggleDemoFixture(removed, chair.id, false), removed)
   assert.deepEqual(toggleDemoFixture(removed, chair.id, true).find(fixture => fixture.id === chair.id), chair, 're-adding restores the canonical seed')
   assert.equal(JSON.stringify(demoFixtures), canonical)
-  assert.deepEqual(originals, currentFixtures)
+  assert.deepEqual(originals, originalDemoFixtures())
   assert.throws(() => toggleDemoFixture(originals, 'private-fixture', true), /Unknown object/)
   assert.throws(() => toggleDemoFixture(originals, 'private-fixture', false), /Unknown object/)
 })
 
 test('v2 roundtrip preserves hidden installations, added drafts and their independent placement deltas', () => {
   let fixtures = toggleDemoFixture(moved(), toilet.id, false)
-  fixtures = toggleDemoFixture(fixtures, chair.id, true)
-  fixtures = toggleDemoFixture(fixtures, bed.id, true)
+  fixtures = toggleDemoFixture(fixtures, optionalChair.id, true)
   fixtures = moveDemoFixture(fixtures, chair.id, { position, rotation: Math.PI / 2 })
   const encoded = encodeDemoLayout(fixtures)!, document = JSON.parse(encoded)
   assert.equal(document.version, 2)
   assert.deepEqual(document.hidden, [toilet.id])
-  assert.deepEqual(document.added, [chair.id, bed.id])
+  assert.deepEqual(document.added, generated.map(entry => entry.fixture.id).filter(id => id === optionalChair.id || defaultAdded.includes(id)))
   assert.deepEqual(document.placements.map((item: { id: string }) => item.id), [fridge.id, chair.id])
   assert.equal(document.placements.some((item: { id: string }) => item.id === bed.id), false, 'a draft at its seed needs only membership')
   assert.deepEqual(decodeDemoLayout(encoded), { fixtures, status: 'saved' })
@@ -259,7 +264,7 @@ test('v2 roundtrip preserves hidden installations, added drafts and their indepe
   assert.equal(encodeDemoLayout(originalDemoFixtures()), null)
 })
 
-test('v1 placements migrate to v2 on save using the existing key without enabling generated furniture', () => {
+test('v1 placements overlay the furnished baseline and migrate to v2 on save using the existing key', () => {
   const store = storage(), legacy = serialized([payload(fridge.id)])
   store.setItem(DEMO_LAYOUT_KEY, legacy)
   const loaded = readDemoLayout(store)
@@ -270,7 +275,7 @@ test('v1 placements migrate to v2 on save using the existing key without enablin
   const document = JSON.parse(store.getItem(DEMO_LAYOUT_KEY)!)
   assert.equal(document.version, 2)
   assert.deepEqual(document.hidden, [])
-  assert.deepEqual(document.added, [])
+  assert.deepEqual(document.added, defaultAdded)
   assert.deepEqual(readDemoLayout(store), loaded)
   const forgedLegacy = serialized([payload(fridge.id), payload(chair.id)], { hidden: [toilet.id], added: [chair.id] })
   assert.deepEqual(decodeDemoLayout(forgedLegacy), { fixtures: moved(), status: 'recovered' })
@@ -282,7 +287,8 @@ test('membership allowlists recover valid choices without accepting foreign IDs,
     [chair.id, { id: bed.id, url: 'https://example.com/private.glb' }, 'demo-dyvlinge-v1'],
     [payload(fridge.id)],
   ))
-  const expected = toggleDemoFixture(toggleDemoFixture(moved(), toilet.id, false), chair.id, true)
+  const sparse = moved().filter(fixture => currentFixtures.some(current => current.id === fixture.id))
+  const expected = toggleDemoFixture(toggleDemoFixture(sparse, toilet.id, false), chair.id, true)
   assert.deepEqual(result, { fixtures: expected, status: 'recovered' })
   const duplicate = decodeDemoLayout(serializedV2([], [chair.id, chair.id]))
   assert.equal(duplicate.status, 'recovered')
@@ -299,11 +305,21 @@ test('membership allowlists recover valid choices without accepting foreign IDs,
 
 test('placements cannot activate hidden or unadded fixtures, and stale added-object deltas keep only the canonical seed', () => {
   const inactive = decodeDemoLayout(serializedV2([fridge.id], [], [payload(fridge.id), payload(chair.id)]))
-  assert.deepEqual(inactive, { fixtures: toggleDemoFixture(originals, fridge.id, false), status: 'recovered' })
+  assert.deepEqual(inactive, { fixtures: currentFixtures.filter(fixture => fixture.id !== fridge.id), status: 'recovered' })
   const stale = { ...payload(chair.id), baseline: { position: [1, .015, 1], rotation: 0 } }
   const added = decodeDemoLayout(serializedV2([], [chair.id], [stale]))
-  assert.deepEqual(added, { fixtures: toggleDemoFixture(originals, chair.id, true), status: 'recovered' })
-  assert.throws(() => moveDemoFixture(originals, chair.id, { position }), /Fixed or unknown object/)
+  assert.deepEqual(added, { fixtures: toggleDemoFixture(currentFixtures, chair.id, true), status: 'recovered' })
+  assert.throws(() => moveDemoFixture(originals, optionalChair.id, { position }), /Fixed or unknown object/)
+})
+
+test('removing a furnished piece persists while a prior sparse v2 layout keeps its exact membership', () => {
+  const store = storage()
+  const withoutBed = toggleDemoFixture(originalDemoFixtures(), bed.id, false)
+  assert.equal(saveDemoLayout(store, withoutBed), 'saved')
+  assert.deepEqual(readDemoLayout(store), { fixtures: withoutBed, status: 'saved' })
+  assert.deepEqual(decodeDemoLayout(serializedV2()), { fixtures: currentFixtures, status: 'saved' })
+  assert.equal(saveDemoLayout(store, originalDemoFixtures()), 'original')
+  assert.deepEqual(readDemoLayout(store), { fixtures: originals, status: 'original' })
 })
 
 test('unsupported membership structures fail closed and invalid generated transforms cannot erase a saved layout', () => {

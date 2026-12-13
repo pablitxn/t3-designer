@@ -6,8 +6,9 @@ the scene or the floating catalog, then drag it or use the rotation buttons.
 To move with the keyboard, select an object and focus the viewer. Arrows move
 it and R rotates it. The catalog includes 21 apartment objects and 23 optional
 models. Filter the latter by furniture, plants, art, rugs or decor. Changing
-filters preserves the layout. **In the scene** adds or removes each object. Selecting an absent object
-adds it at its original catalog placement. Generated drafts start out absent.
+filters preserves the layout. **In the scene** adds or removes each object.
+Selecting an absent object adds it at its original catalog placement. The
+starting layout includes twelve editable catalog pieces. Other models are optional.
 Floor plan and perspective share one renderer, camera state and solar lighting;
 opening the furniture or sunlight panel keeps the current view. Expand the
 viewer to give the scene more room. The catalog and keyboard controls remain
@@ -32,16 +33,17 @@ available when WebGL is unavailable, with no rendered placement preview.
   their horizontal coordinates and return to floor height.
 - The normal apartment view and walkthrough use the same modified fixtures.
   The building/site reference and downloadable baseline snapshots remain canonical.
-- Version 2 stores allowlisted IDs for hidden originals and added generated
-  objects, plus changed positions/rotations, under the existing
-  `t3-designer.demo-layout.v1` key. Version 1 layouts still load and migrate on
-  the next saved change. No private project, model URL, free text or account
+- Version 2 stores allowlisted IDs for hidden originals and every active catalog
+  piece, plus changed positions/rotations, under the existing
+  `t3-designer.demo-layout.v1` key. Previously saved version 2 layouts retain their
+  exact membership. Version 1 placement overrides load on the starting layout
+  and migrate on the next saved change. No private project, model URL, free text or account
   identifier is written. Public edits are never sent to the API or analytics.
 - Reload restores the layout; same-origin tabs synchronize changes. The most
   recent completed edit wins. Undo/redo history is not persisted and is reset
   when another tab changes the layout.
-- **Restore original layout** removes only that key and restores the original
-  apartment objects and placements, with generated drafts absent. It preserves
+- **Restore original layout** removes only that key and restores the furnished
+  starting layout. It preserves
   language, theme, consent and all unrelated storage.
   Reset itself can be undone during the current session.
 - Invalid JSON, unsupported versions, unknown catalog IDs, movement of fixed
@@ -77,8 +79,9 @@ material response and construction details at the same physical size.
 The [catalog review](../qa/demo-furniture-2026-12-13.md) records their sources,
 dimensions and estimates. The starting layout pairs MICKE with MARIUS in the
 second bedroom and places HEMNES beside the bed in the first. KALLAX faces into
-the second bedroom. KLIPPAN, GLADOM and LISABO start in the living room. EKRAR
-starts in the closet. Each piece appears only when selected.
+the second bedroom. The living room starts with KLIPPAN, STRANDMON and GLADOM,
+plus ELSYSTEM and RÖDALM. LISABO and EKRAR have optional placements in the living
+room and closet respectively.
 
 `apps/web/src/data/public-assets.ts` is the allowlisted public metadata; ES/EN/FR
 descriptions explain provenance and limitations. `apps/web/public/demo-assets/`
