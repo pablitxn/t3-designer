@@ -83,16 +83,19 @@ quality:
 browser:
   extends: .browser
   script:
-    - run_shards fast 8 --grep-invert @webgl
+    - ./node_modules/.bin/vite build --mode full --outDir dist/ci-full
+    - T3_CI_PREBUILT=true run_shards fast 8 --grep-invert @webgl
 
 browser:public:
   extends: .browser
   script:
+    - ./node_modules/.bin/vite build --mode full --outDir dist/ci-full
     - ./node_modules/.bin/playwright test --workers=1 --config playwright.analytics.config.ts
     - node --test test/private-auth.browser.ts
     - ./node_modules/.bin/playwright test --config playwright.demo.config.ts
     # Passing traces are duplicated in HTML reports and can exceed the artifact quota.
-    - run_shards ui 3 --trace=retain-on-failure anonymous.spec.ts anonymous-details.spec.ts --config playwright.anonymous.config.ts
+    - T3_CI_PREBUILT=true run_shards ui 3 --trace=retain-on-failure anonymous.spec.ts anonymous-details.spec.ts --config playwright.anonymous.config.ts
+    # WebGL checks inspect live Vite modules. Keep their dev server.
     - T3_ANONYMOUS_WEBGL=1 run_shards webgl 3 --trace=retain-on-failure anonymous-webgl.spec.ts --config playwright.anonymous.config.ts
 
 browser:management:

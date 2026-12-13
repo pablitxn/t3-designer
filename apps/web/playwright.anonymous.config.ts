@@ -13,6 +13,10 @@ const dataDirectory = process.env.T3_ANONYMOUS_DATA_DIR ?? mkdtempSync(join(tmpd
 const port = Number(process.env.T3_ANONYMOUS_WEB_PORT ?? 4190)
 const apiPort = Number(process.env.T3_ANONYMOUS_API_PORT ?? 8790)
 const baseURL = `http://127.0.0.1:${port}`
+// Compile before launching Chromium to keep the CI container within 2 GiB.
+const server = process.env.CI === 'true' && process.env.T3_CI_PREBUILT === 'true' && !webgl
+  ? './node_modules/.bin/vite preview --mode full --outDir dist/ci-full'
+  : 'pnpm exec vite --mode full'
 const browserName = process.env.T3_ANONYMOUS_BROWSER === 'webkit' ? 'webkit' : 'chromium'
 const executablePath = process.env.T3_ANONYMOUS_EXECUTABLE
 
@@ -53,7 +57,7 @@ export default defineConfig({
         T3_AUTH_SECRET: '', OTEL_EXPORTER_OTLP_ENDPOINT: '', OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: '' },
     },
     {
-      command: `pnpm exec vite --mode full --host 127.0.0.1 --port ${port} --strictPort`, url: baseURL, reuseExistingServer: false,
+      command: `${server} --host 127.0.0.1 --port ${port} --strictPort`, url: baseURL, reuseExistingServer: false,
       env: { T3_VITE_CACHE_DIR: join(dataDirectory, 'vite-cache'), T3_API_PROXY_URL: `http://127.0.0.1:${apiPort}` },
     },
   ],
