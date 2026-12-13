@@ -35,6 +35,9 @@ export default {
     privacyDescription: 'Choisissez de partager ou non des données d’usage facultatives. Vous pouvez changer d’avis à tout moment.',
     automatic: 'Les modifications sont appliquées et enregistrées automatiquement dans ce navigateur.',
     sessionOnly: 'Le navigateur n’a pas pu enregistrer une modification. Elle s’applique pour cette session mais peut être perdue au rechargement.',
+    resetViews: 'Réinitialiser les paramètres de vue',
+    resetViewsDescription: 'Rétablissez les caméras, les calques, les commandes de visite, le thème, les icônes et le contrôle solaire par défaut.',
+    viewsRestored: 'Les paramètres de vue ont été réinitialisés.',
   },
   language: {
     label: 'Langue',

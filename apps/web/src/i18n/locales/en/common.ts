@@ -34,6 +34,9 @@ export default {
     privacy: 'Privacy',
     privacyDescription: 'Choose whether to share optional usage data. You can change your choice at any time.',
     automatic: 'Changes apply and save automatically in this browser.',
+    resetViews: 'Reset view settings',
+    resetViewsDescription: 'Restore the default cameras, layers, walkthrough controls, theme, icons and solar timeline.',
+    viewsRestored: 'View settings restored.',
     sessionOnly: 'The browser could not save a change. It applies for this session but may be lost when you reload.',
   },
   language: {

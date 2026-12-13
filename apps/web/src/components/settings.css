@@ -28,12 +28,16 @@
 .settings-dialog :is(button, select):focus-visible, .settings-trigger:focus-visible { outline: 2px solid var(--settings-accent); outline-offset: 3px; }
 .settings-feedback { margin-top: 24px; font-size: 12px; }
 .settings-feedback-warning { color: var(--settings-text); }
+.settings-view-reset { margin-top: 24px; }
+.settings-view-reset p { margin: 8px 0 0; color: var(--settings-muted); font-size: 13px; line-height: 1.65; }
+.settings-view-reset p:empty { margin: 0; }
 .settings-privacy h4 { margin: 28px 0 12px; font-size: 14px; }
 .settings-privacy p { color: var(--settings-muted); font-size: 13px; line-height: 1.65; }
 .settings-privacy-status { margin: 24px 0; padding: 8px 16px; border: 1px solid var(--settings-border); border-radius: 8px; background: var(--settings-surface); }
 .settings-privacy-actions { display: flex; flex-wrap: wrap; gap: 10px; }
-.settings-privacy-actions button { flex: 1 1 190px; min-height: 44px; padding: 10px 14px; border: 1px solid var(--settings-border); border-radius: 7px; background: var(--settings-bg); color: var(--settings-text); font: inherit; font-size: 13px; cursor: pointer; }
-.settings-privacy-actions button:hover:not(:disabled) { background: var(--settings-accent-soft); border-color: var(--settings-accent); }
+.settings-privacy-actions button { flex: 1 1 190px; }
+.settings-privacy-actions button, .settings-view-reset button { min-height: 44px; padding: 10px 14px; border: 1px solid var(--settings-border); border-radius: 7px; background: var(--settings-bg); color: var(--settings-text); font: inherit; font-size: 13px; cursor: pointer; }
+.settings-privacy-actions button:hover:not(:disabled), .settings-view-reset button:hover { background: var(--settings-accent-soft); border-color: var(--settings-accent); }
 .settings-privacy-actions button:disabled { opacity: .5; cursor: default; }
 @media (max-width: 800px) { .header-actions { gap: 10px; } }
 @media (max-width: 700px) {

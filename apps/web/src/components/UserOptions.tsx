@@ -5,8 +5,8 @@ import { backendEnabled } from '../lib/build-mode'
 import { PRIVACY_PATH } from '../lib/privacy-route'
 import { privacyCopy } from '../lib/privacy-copy'
 import { setThemePreference, useThemePreference } from '../lib/theme'
-import { iconFamilies, setIconFamily, useIconFamily } from '../lib/icon-family'
-import { setTimelineDesign, timelineDesigns, useTimelineDesign, type TimelineDesign } from '../lib/timeline-design'
+import { iconFamilies, resetIconFamily, setIconFamily, useIconFamily } from '../lib/icon-family'
+import { resetTimelineDesign, setTimelineDesign, timelineDesigns, useTimelineDesign, type TimelineDesign } from '../lib/timeline-design'
 import { ApplicationSettings, PrivacyIcon } from './ApplicationSettings'
 import { FamilyIcon } from './FamilyIcon'
 import { AvatarSettings, ProfileAvatar } from './ProfileAvatar'
@@ -32,9 +32,10 @@ function TimelineSymbol({ design }: { design: TimelineDesign }) {
   </svg>
 }
 
-export function UserOptions({ triggerRef, onOpenPrivacy }: {
+export function UserOptions({ triggerRef, onOpenPrivacy, onResetViews }: {
   triggerRef: RefObject<HTMLButtonElement | null>
   onOpenPrivacy: (event: MouseEvent<HTMLAnchorElement>) => void
+  onResetViews: () => boolean
 }) {
   const { t } = useTranslation('common')
   const { locale } = useLocale()
@@ -51,6 +52,14 @@ export function UserOptions({ triggerRef, onOpenPrivacy }: {
   function dismiss() {
     menu.current?.hidePopover()
     triggerRef.current?.focus({ preventScroll: true })
+  }
+  function resetViews() {
+    const theme = setThemePreference('system')
+    const timeline = resetTimelineDesign()
+    const icons = resetIconFamily()
+    const viewers = onResetViews()
+    setUnsaved({ theme: !theme, timeline: !timeline, icons: !icons })
+    return theme && timeline && icons && viewers
   }
 
   return <div className="header-actions">
@@ -100,7 +109,7 @@ export function UserOptions({ triggerRef, onOpenPrivacy }: {
         </div>
       </fieldset>
       {Object.values(unsaved).some(Boolean) && <p role="status">{t('settings.sessionOnly')}</p>}
-      <ApplicationSettings onBeforeOpen={dismiss} onOpenPrivacy={onOpenPrivacy} />
+      <ApplicationSettings onBeforeOpen={dismiss} onOpenPrivacy={onOpenPrivacy} onResetViews={resetViews} />
       <a href={PRIVACY_PATH} onClick={event => { dismiss(); onOpenPrivacy(event) }}>
         <FamilyIcon name="privacy" size={18}><PrivacyIcon /></FamilyIcon>{privacyCopy[locale].policy}
       </a>

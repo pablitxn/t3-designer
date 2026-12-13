@@ -34,6 +34,9 @@ export default {
     privacy: 'Privacidad',
     privacyDescription: 'Elegí si querés compartir datos de uso opcionales. Podés cambiar tu decisión cuando quieras.',
     automatic: 'Los cambios se aplican y se guardan automáticamente en este navegador.',
+    resetViews: 'Restablecer ajustes de vista',
+    resetViewsDescription: 'Volvé a las cámaras, capas, controles del recorrido, tema, iconos y control solar iniciales.',
+    viewsRestored: 'Se restablecieron los ajustes de vista.',
     sessionOnly: 'El navegador no permitió guardar algún cambio. Se aplicó para esta sesión; al recargar puede perderse.',
   },
   language: {

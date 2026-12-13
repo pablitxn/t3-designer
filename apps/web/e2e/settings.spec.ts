@@ -1,10 +1,72 @@
 import { openSolarControls } from './viewer-helpers'
 import { expect, test } from '@playwright/test'
 import { appearanceLabel, closeSettings, languageLabel, openSettings } from './settings-helpers'
+import { selectArrangementObject } from './arrangement-helpers'
+import { CONSENT_KEY, POLICY_VERSION } from '../src/lib/analytics-policy'
 
 const themeKey = 't3-designer.theme'
 
 test.use({ locale: 'en-GB', colorScheme: 'light' })
+
+test('view settings persist and reset across tabs while saved furniture and consent are preserved', async ({ page, context }) => {
+  test.setTimeout(60_000)
+  await page.goto('/#building')
+  const river = page.getByRole('button', { name: 'Odet', exact: true })
+  const neighbors = page.getByRole('checkbox', { name: 'Nearby buildings', exact: true })
+  await river.click()
+  await neighbors.uncheck()
+  await page.reload()
+  await expect(river).toHaveAttribute('aria-pressed', 'true')
+  await expect(neighbors).not.toBeChecked()
+  const other = await context.newPage()
+  await other.goto('/#building')
+  await expect(other.getByRole('button', { name: 'Odet', exact: true })).toHaveAttribute('aria-pressed', 'true')
+
+  await page.goto('/#walkthrough')
+  const openVisitSettings = () => page.getByRole('button', { name: 'Set up your visit', exact: true }).click()
+  const fov = page.getByRole('slider', { name: /^Field of view/ })
+  await openVisitSettings()
+  await fov.press('End')
+  await expect(fov).toHaveValue('95')
+  await page.reload()
+  await openVisitSettings()
+  await expect(fov).toHaveValue('95')
+
+  await page.goto('/#apartment')
+  const plan = page.getByRole('button', { name: 'Floor plan', exact: true })
+  await plan.click()
+  await page.reload()
+  await expect(plan).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: 'Rearrange furniture', exact: true }).click()
+  await selectArrangementObject(page, 'demo-fagelfjallet-v1')
+  await page.locator('.scene-surface').press('r')
+  const layoutKey = 't3-designer.demo-layout.v1'
+  const before = await page.evaluate(({ consent, version, layout }) => {
+    const record = JSON.stringify({ choice: 'rejected', version, expiresAt: Date.now() + 60_000 })
+    localStorage.setItem(consent, record)
+    return [localStorage.getItem(layout), record]
+  }, { consent: CONSENT_KEY, version: POLICY_VERSION, layout: layoutKey })
+  expect(before[0]).toBeTruthy()
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'User options', exact: true }).click()
+  await page.getByRole('button', { name: 'Dark', exact: true }).click()
+  await page.getByRole('radio', { name: 'Sun arc', exact: true }).check()
+  await page.getByRole('radio', { name: 'Trazo', exact: true }).check()
+  const dialog = await openSettings(page)
+  await dialog.getByRole('button', { name: 'Reset view settings', exact: true }).click()
+  await expect(dialog.getByText('View settings restored.', { exact: true })).toBeVisible()
+  await expect(dialog.getByRole('combobox', { name: appearanceLabel })).toHaveValue('system')
+  await closeSettings(page)
+  await expect(page.getByRole('button', { name: 'Perspective', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.studio-timeline')).toHaveAttribute('data-design', 'original')
+  await expect(page.locator('.apartment-viewer-toolbar .camera-reset svg')).toHaveAttribute('data-icon-family', 'gelato')
+  await expect(other.getByRole('button', { name: 'Neighborhood', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(other.getByRole('checkbox', { name: 'Nearby buildings', exact: true })).toBeChecked()
+  expect(await page.evaluate(keys => keys.map(key => localStorage.getItem(key)), [layoutKey, CONSENT_KEY])).toEqual(before)
+  await page.goto('/#walkthrough')
+  await openVisitSettings()
+  await expect(fov).toHaveValue('60')
+})
 
 test('public navigation and user shortcuts preserve the active building view', async ({ page }) => {
   await page.goto('/#building')

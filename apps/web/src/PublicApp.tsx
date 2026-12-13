@@ -16,6 +16,7 @@ import { isPrivacyPath, PRIVACY_PATH } from './lib/privacy-route'
 import { privacyCopy } from './lib/privacy-copy'
 import { useDemoLayout } from './lib/useDemoLayout'
 import { useDemoEnergy } from './energy/useDemoEnergy'
+import { apartmentPreferences, buildingPreferences, walkthroughPreferences } from './lib/view-preferences'
 
 import { preloadWorkspace, publicPages } from './public-pages'
 
@@ -35,6 +36,7 @@ export default function PublicApp() {
   const demoEnergy = useDemoEnergy()
   const [workspaceView, setWorkspaceView] = useState<WorkspaceView>(() => workspaceFromHash(window.location.hash))
   const [privacyPage, setPrivacyPage] = useState(() => isPrivacyPath(window.location.pathname))
+  const [viewReset, setViewReset] = useState(0)
   const { setPlaying } = solar
   useEffect(listenForThemeChanges, [])
   useEffect(() => {
@@ -75,6 +77,14 @@ export default function PublicApp() {
     setPrivacyPage(true)
   }
 
+  function resetViews() {
+    const saved = [apartmentPreferences.reset(), buildingPreferences.reset(), walkthroughPreferences.reset()]
+    apartmentView.resetSession()
+    setPlaying(false)
+    setViewReset(previous => previous + 1)
+    return saved.every(Boolean)
+  }
+
   return (
     <IconFamilyContext value={family}>
     <main className={`designer${privacyPage ? ' privacy-designer' : workspaceView === 'documentation' ? ' documentation-designer' : ''}`}>
@@ -83,7 +93,7 @@ export default function PublicApp() {
           <StudioMark />
           {privacyPage ? <div className="privacy-brand-heading">T3 Designer</div> : <h1>T3 Designer <span className="sr-only">{t(`workspaces.${workspaceView}.title`)}</span></h1>}
         </div>
-        <UserOptions triggerRef={optionsTrigger} onOpenPrivacy={openPrivacy} />
+        <UserOptions triggerRef={optionsTrigger} onOpenPrivacy={openPrivacy} onResetViews={resetViews} />
       </header>
 
       <nav className="workspace-switcher" aria-label={t('app.navigation')}>
@@ -98,7 +108,7 @@ export default function PublicApp() {
         event.preventDefault()
         switchWorkspace(workspaceView)
       }} /> :
-      <PublicCanvases>{workspaceView === 'walkthrough'
+      <PublicCanvases key={viewReset}>{workspaceView === 'walkthrough'
         ? <ReferenceWalkthrough solar={solar} fixtures={demoLayout.fixtures} onClose={() => switchWorkspace('apartment')} />
         : workspaceView === 'assets'
         ? <PublicAssetsExplorer />

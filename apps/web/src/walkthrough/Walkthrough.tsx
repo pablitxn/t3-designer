@@ -5,6 +5,7 @@ import { PCFShadowMap, PerspectiveCamera, PointLight } from 'three'
 import { polygonArea } from '@t3-designer/geometry'
 import type { ProjectSnapshot } from '@t3-designer/scene-schema'
 import { useLocale } from '../i18n/useLocale'
+import { walkthroughPreferences } from '../lib/view-preferences'
 import { useUnits } from '../lib/useUnits'
 import { roomLabel } from '../i18n/workspace-labels'
 import { WebGLGuard } from '../components/WebGLGuard'
@@ -128,13 +129,19 @@ export function Walkthrough({ snapshot: source, onClose, initialMoment, referenc
     const rooms = [...initialWorld.rooms].sort((a, b) => polygonArea(b.polygon) - polygonArea(a.polygon))
     return rooms.find(room => findWalkSpawn(initialWorld, room.id))?.id ?? ''
   })
-  const [eyeHeight, setEyeHeight] = useState(1.65), [sensitivity, setSensitivity] = useState(1)
+  const savedView = walkthroughPreferences.useValue()
+  const [localEyeHeight, setLocalEyeHeight] = useState(1.65)
+  const [localSensitivity, setLocalSensitivity] = useState(1)
   // Three uses vertical degrees. A wide viewport otherwise exaggerates depth
   // in the demo. Retain the visitor's adjustment through changes of orientation.
-  const [fov, setFov] = useState(() => reference && window.matchMedia('(orientation: landscape)').matches ? 60 : 70)
+  const [defaultFov] = useState(() => reference && window.matchMedia('(orientation: landscape)').matches ? 60 : 70)
+  const [localFov, setLocalFov] = useState(defaultFov)
+  const eyeHeight = reference ? savedView.eyeHeight : localEyeHeight
+  const sensitivity = reference ? savedView.sensitivity : localSensitivity
+  const fov = reference ? savedView.fov ?? defaultFov : localFov
   // Once a visit begins, changing eye height must animate in place, not search
   // for a new spawn in the initial door configuration and teleport the visitor.
-  const [spawnHeight, setSpawnHeight] = useState(1.65)
+  const [spawnHeight, setSpawnHeight] = useState(eyeHeight)
   const spawn = useMemo(() => {
     const room = initialWorld.rooms.find(room => room.id === roomId)
     const start = findWalkSpawn(initialWorld, room?.id, spawnHeight)
@@ -378,7 +385,7 @@ export function Walkthrough({ snapshot: source, onClose, initialMoment, referenc
         {message && <p role="status">{message}</p>}
         {panel === 'settings' && <div className="walk-version">
           <span className="walk-eyebrow">{c.version}</span><strong>{reference ? c.reference : snapshot.project.name}</strong>
-          {architecture && <span>{architecture.name} / {layout?.name}</span>}<p>{c.draft}</p>
+          {architecture && <span>{architecture.name} / {layout?.name}</span>}<p>{reference ? c.publicDraft : c.draft}</p>
           {architecture && snapshot.editor && snapshot.editor.architectures.length > 1 && <label>{editorCopy[locale].architecture}
             <select value={architecture.id} onChange={event => setPreview({ source, scene: selectArchitecture(snapshot, event.target.value) })}>
               {snapshot.editor.architectures.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
@@ -406,9 +413,22 @@ export function Walkthrough({ snapshot: source, onClose, initialMoment, referenc
           <label className="walk-check"><input type="checkbox" checked={artificialLights} onChange={event => setArtificialLights(event.target.checked)} />{c.artificial}</label>
           <label className="walk-check"><input type="checkbox" checked={torch} onChange={event => setTorch(event.target.checked)} />{c.torch}</label>
           {panel === 'settings' && <>
-          <label htmlFor={`${settingsId}-height`}>{c.height} <output htmlFor={`${settingsId}-height`}>{formatLength(eyeHeight)}</output><input id={`${settingsId}-height`} type="range" min="1.2" max="1.9" step=".05" value={eyeHeight} onChange={event => { const height = Number(event.target.value); setEyeHeight(height); if (!entered) setSpawnHeight(height) }} /></label>
-          <label htmlFor={`${settingsId}-fov`}>{c.fov} <output htmlFor={`${settingsId}-fov`}>{fov}°</output><input id={`${settingsId}-fov`} type="range" min="50" max="95" step="1" value={fov} onChange={event => setFov(Number(event.target.value))} /></label>
-          <label htmlFor={`${settingsId}-sensitivity`}>{c.sensitivity} <output htmlFor={`${settingsId}-sensitivity`}>{sensitivity.toFixed(1)}×</output><input id={`${settingsId}-sensitivity`} type="range" min=".3" max="2" step=".1" value={sensitivity} onChange={event => setSensitivity(Number(event.target.value))} /></label>
+          <label htmlFor={`${settingsId}-height`}>{c.height} <output htmlFor={`${settingsId}-height`}>{formatLength(eyeHeight)}</output><input id={`${settingsId}-height`} type="range" min="1.2" max="1.9" step=".05" value={eyeHeight} onChange={event => {
+            const height = Number(event.target.value)
+            if (reference) walkthroughPreferences.update({ eyeHeight: height })
+            else setLocalEyeHeight(height)
+            if (!entered) setSpawnHeight(height)
+          }} /></label>
+          <label htmlFor={`${settingsId}-fov`}>{c.fov} <output htmlFor={`${settingsId}-fov`}>{fov}°</output><input id={`${settingsId}-fov`} type="range" min="50" max="95" step="1" value={fov} onChange={event => {
+            const angle = Number(event.target.value)
+            if (reference) walkthroughPreferences.update({ fov: angle })
+            else setLocalFov(angle)
+          }} /></label>
+          <label htmlFor={`${settingsId}-sensitivity`}>{c.sensitivity} <output htmlFor={`${settingsId}-sensitivity`}>{sensitivity.toFixed(1)}×</output><input id={`${settingsId}-sensitivity`} type="range" min=".3" max="2" step=".1" value={sensitivity} onChange={event => {
+            const speed = Number(event.target.value)
+            if (reference) walkthroughPreferences.update({ sensitivity: speed })
+            else setLocalSensitivity(speed)
+          }} /></label>
           <label className="walk-check"><input type="checkbox" checked={screenControls} onChange={event => setScreenControls(event.target.checked)} />{c.controls}</label>
           </>}
         </fieldset>

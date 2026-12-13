@@ -13,10 +13,16 @@ import { SettingsDialog, SettingsIcon, SettingsRow, SettingsSelect, type Setting
 import './settings.css'
 
 /** The app owns preferences; new groups can be supplied as sections. */
-export function ApplicationSettings({ sections = [], onBeforeOpen, onOpenPrivacy }: { sections?: readonly SettingsSection[]; onBeforeOpen?: () => void; onOpenPrivacy?: (event: MouseEvent<HTMLAnchorElement>) => void }) {
+export function ApplicationSettings({ sections = [], onBeforeOpen, onOpenPrivacy, onResetViews }: {
+  sections?: readonly SettingsSection[]
+  onBeforeOpen?: () => void
+  onOpenPrivacy?: (event: MouseEvent<HTMLAnchorElement>) => void
+  onResetViews?: () => boolean
+}) {
   const { t } = useTranslation('common')
   const [open, setOpen] = useState(false)
   const [unsaved, setUnsaved] = useState({ language: false, theme: false, units: false })
+  const [resetFeedback, setResetFeedback] = useState<'viewsRestored' | 'sessionOnly'>()
   const theme = useThemePreference()
   const units = useUnits()
   const themeId = useId()
@@ -24,7 +30,7 @@ export function ApplicationSettings({ sections = [], onBeforeOpen, onOpenPrivacy
   const sessionOnly = unsaved.language || unsaved.theme || unsaved.units
 
   return <>
-    <button type="button" className="settings-trigger" aria-label={t('settings.title')} aria-haspopup="dialog" onClick={() => { onBeforeOpen?.(); setOpen(true) }}>
+    <button type="button" className="settings-trigger" aria-label={t('settings.title')} aria-haspopup="dialog" onClick={() => { onBeforeOpen?.(); setResetFeedback(undefined); setOpen(true) }}>
       <FamilyIcon name="preferences" size={18}><SettingsIcon /></FamilyIcon><span>{t('settings.title')}</span>
     </button>
     {open && <SettingsDialog
@@ -62,6 +68,15 @@ export function ApplicationSettings({ sections = [], onBeforeOpen, onOpenPrivacy
             <p className={`settings-feedback${sessionOnly ? ' settings-feedback-warning' : ''}`} role="status">
               {t(sessionOnly ? 'settings.sessionOnly' : 'settings.automatic')}
             </p>
+            {onResetViews && <div className="settings-view-reset">
+              <button type="button" onClick={() => {
+                const saved = onResetViews()
+                if (saved) setUnsaved(previous => ({ ...previous, theme: false }))
+                setResetFeedback(saved ? 'viewsRestored' : 'sessionOnly')
+              }}>{t('settings.resetViews')}</button>
+              <p>{t('settings.resetViewsDescription')}</p>
+              <p className="settings-view-reset-status" role="status">{resetFeedback ? t(`settings.${resetFeedback}`) : ''}</p>
+            </div>}
           </>,
         },
         {

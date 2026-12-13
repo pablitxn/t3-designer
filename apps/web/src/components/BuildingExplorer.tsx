@@ -13,6 +13,7 @@ import type { SolarStudy } from '../lib/useSolarStudy'
 import { useTranslation } from 'react-i18next'
 import { useLocale } from '../i18n/useLocale'
 import { useUnits } from '../lib/useUnits'
+import { buildingPreferences, type BuildingCamera } from '../lib/view-preferences'
 import '../building.css'
 import { EnergyWorkbench } from '../energy/EnergyWorkbench'
 import { createRoofSolarLayout, TARGET_SOLAR_ROOF } from '../energy/roof-layout'
@@ -20,8 +21,6 @@ import { energyIntegrationCopy } from '../energy/integration-copy'
 import type { DemoEnergy } from '../energy/useDemoEnergy'
 import '../energy/integration.css'
 import './building-studio.css'
-
-type ViewMode = '3d' | 'district' | 'river' | 'map'
 
 const targetBuilding = SITE_BUILDINGS.find(building => building.isTarget)
 
@@ -34,44 +33,38 @@ export function BuildingExplorer({ solar, energy, onOpenApartment }: { solar: So
   const { expanded, setExpanded, container, trigger } = useExpandedWorkspace()
   const [layersOpen, setLayersOpen] = useState(true)
   const [controlsOpen, setControlsOpen] = useState(false)
-  const [mode, setMode] = useState<'light' | 'energy'>('light')
-  const [showPanels, setShowPanels] = useState(false)
+  const { camera, mode, cutaway, focusApartment, showNeighbors, showSunPath, showLabels, showPanels } = buildingPreferences.useValue()
   const installation = energy.value.installation
   const layout = useMemo(() => createRoofSolarLayout(TARGET_SOLAR_ROOF, installation), [installation.panelCount, installation.tiltDeg, installation.azimuthDeg])
   const { sun, day } = solar
-  const [cutaway, setCutaway] = useState<'none' | 'floor' | 'apartment'>('none')
-  const [focusApartment, setFocusApartment] = useState(false)
-  const [showNeighbors, setShowNeighbors] = useState(true)
-  const [showSunPath, setShowSunPath] = useState(true)
-  const [showLabels, setShowLabels] = useState(true)
-  const [view, setView] = useState<{ mode: ViewMode; revision: number }>({ mode: 'district', revision: 0 })
-  const sceneView = useMemo(() => ({ mode: view.mode === 'map' ? '3d' : view.mode, revision: view.revision } as const), [view])
-  function resetView(mode: ViewMode) {
-    if (mode === 'map') solar.setPlaying(false)
-    if (mode === 'district' || mode === 'river') {
-      setFocusApartment(false)
-      setCutaway('none')
-    }
-    setView(previous => ({ mode, revision: previous.revision + 1 }))
+  const [revision, setRevision] = useState(0)
+  const sceneView = useMemo(() => ({ mode: camera === 'map' ? '3d' : camera, revision } as const), [camera, revision])
+  function resetView(next: BuildingCamera, apartment?: { cutaway?: typeof cutaway; focusApartment: boolean }) {
+    if (next === 'map') solar.setPlaying(false)
+    buildingPreferences.update({
+      camera: next,
+      ...(next === 'district' || next === 'river' ? { focusApartment: false, cutaway: 'none' } : apartment),
+    })
+    setRevision(previous => previous + 1)
   }
 
   return <>
     <section ref={container} className={`building-studio${expanded ? ' is-expanded' : ''}`} role={expanded ? 'dialog' : undefined} aria-modal={expanded || undefined} aria-label={studio.scene}>
     <div className="workspace building-workspace">
       <section className={`viewport building-viewport ${sun.isDaylight ? 'is-day' : 'is-night'}`} aria-label={t('building.sceneAria')}>
-        {view.mode === 'map' ? <BuildingMap resetRevision={view.revision} /> : <BuildingScene day={day} sun={sun} showNeighbors={showNeighbors} showSunPath={showSunPath} showLabels={showLabels} view={sceneView} cutaway={cutaway} focusApartment={focusApartment} solarLayout={showPanels ? layout : undefined} />}
+        {camera === 'map' ? <BuildingMap resetRevision={revision} /> : <BuildingScene day={day} sun={sun} showNeighbors={showNeighbors} showSunPath={showSunPath} showLabels={showLabels} view={sceneView} cutaway={cutaway} focusApartment={focusApartment} solarLayout={showPanels ? layout : undefined} />}
         <div className="viewer-toolbar building-studio-toolbar">
           <div className="view-buttons" role="group" aria-label={t('building.camera')}>
-            <button aria-pressed={view.mode === '3d'} onClick={() => resetView('3d')}><StudioIcon name="perspective" /><span>{t('apartment.perspective')}</span></button>
-            <button aria-pressed={view.mode === 'district'} onClick={() => resetView('district')}><StudioIcon name="neighborhood" /><span>{studio.district}</span></button>
-            <button aria-pressed={view.mode === 'river'} onClick={() => resetView('river')} title={studio.river}><StudioIcon name="river" /><span>Odet</span></button>
-            <button aria-pressed={view.mode === 'map'} onClick={() => resetView('map')}><StudioIcon name="map" /><span>{studio.map}</span></button>
+            <button aria-pressed={camera === '3d'} onClick={() => resetView('3d')}><StudioIcon name="perspective" /><span>{t('apartment.perspective')}</span></button>
+            <button aria-pressed={camera === 'district'} onClick={() => resetView('district')}><StudioIcon name="neighborhood" /><span>{studio.district}</span></button>
+            <button aria-pressed={camera === 'river'} onClick={() => resetView('river')} title={studio.river}><StudioIcon name="river" /><span>Odet</span></button>
+            <button aria-pressed={camera === 'map'} onClick={() => resetView('map')}><StudioIcon name="map" /><span>{studio.map}</span></button>
           </div>
-          <button className="viewer-action camera-reset" aria-label={t('apartment.resetView')} title={t('apartment.resetView')} onClick={() => resetView(view.mode)}><ViewerIcon kind="reset" /></button>
+          <button className="viewer-action camera-reset" aria-label={t('apartment.resetView')} title={t('apartment.resetView')} onClick={() => resetView(camera)}><ViewerIcon kind="reset" /></button>
           <button className="viewer-action" aria-label={controlsOpen ? studio.hideControls : studio.showControls} title={controlsOpen ? studio.hideControls : studio.showControls} aria-expanded={controlsOpen} aria-controls="building-inspector" onClick={() => setControlsOpen(previous => !previous)}><ViewerIcon kind="settings" /></button>
           <button ref={trigger} className="viewer-action" aria-label={expanded ? studio.collapse : studio.expand} title={expanded ? studio.collapse : studio.expand} aria-pressed={expanded} onClick={() => { setControlsOpen(false); setExpanded(previous => !previous) }}><ViewerIcon kind={expanded ? 'collapse' : 'expand'} /></button>
         </div>
-        {view.mode !== 'map' && <>
+        {camera !== 'map' && <>
         {!controlsOpen && <SolarTimeline solar={solar} />}
         <div className="building-legend">
           <span><i className="target-key" />{t('building.buildingPart')}</span>
@@ -86,13 +79,13 @@ export function BuildingExplorer({ solar, energy, onOpenApartment }: { solar: So
           <fieldset id="building-layers" className="building-layers">
             <legend className="sr-only">{studio.layers}</legend>
             {([
-              ['neighborhood', t('building.neighbors'), showNeighbors, setShowNeighbors],
-              ['sun', t('building.solarOrbit'), showSunPath, setShowSunPath],
-              ['labels', t('apartment.labels'), showLabels, setShowLabels],
-              ['panels', copy.panels, showPanels, setShowPanels],
-            ] as const).map(([icon, text, checked, onChange]) => <label key={icon} title={text}>
+              ['neighborhood', t('building.neighbors'), showNeighbors, 'showNeighbors'],
+              ['sun', t('building.solarOrbit'), showSunPath, 'showSunPath'],
+              ['labels', t('apartment.labels'), showLabels, 'showLabels'],
+              ['panels', copy.panels, showPanels, 'showPanels'],
+            ] as const).map(([icon, text, checked, layer]) => <label key={icon} title={text}>
               <StudioIcon name={icon} size={19} /><span>{text}</span>
-              <input type="checkbox" checked={checked} aria-label={text} onChange={event => onChange(event.target.checked)} />
+              <input type="checkbox" checked={checked} aria-label={text} onChange={event => buildingPreferences.update({ [layer]: event.target.checked })} />
             </label>)}
           </fieldset>
         </div>
@@ -100,8 +93,8 @@ export function BuildingExplorer({ solar, energy, onOpenApartment }: { solar: So
 
       {controlsOpen && <ViewerPanel id="building-inspector" title={studio.controls} onClose={() => setControlsOpen(false)} className={`building-viewer-panel${mode === 'energy' ? ' wide' : ''}`}>
         <div className="building-study-switcher" role="group" aria-label={copy.modeLabel}>
-          <button aria-pressed={mode === 'light'} onClick={() => setMode('light')}>{copy.light}</button>
-          <button aria-pressed={mode === 'energy'} onClick={() => setMode('energy')}>{copy.energy}</button>
+          <button aria-pressed={mode === 'light'} onClick={() => buildingPreferences.update({ mode: 'light' })}>{copy.light}</button>
+          <button aria-pressed={mode === 'energy'} onClick={() => buildingPreferences.update({ mode: 'energy' })}>{copy.energy}</button>
         </div>
         {mode === 'energy' ? <section className="building-energy-intro">
           <span className="eyebrow">{copy.scope}</span><h2>{copy.title}</h2><p>{copy.intro}</p>
@@ -112,9 +105,9 @@ export function BuildingExplorer({ solar, energy, onOpenApartment }: { solar: So
           <span className="eyebrow">{t('building.department')}</span><h2>{t('building.apartmentLocationTitle')}</h2>
           <p>{t('building.apartmentLabel')} · {t('building.apartmentFloor', { floor: formatNumber(APARTMENT_PLACEMENT.floorIndex) })}<br /><small>{t('building.courtyardAssumption')}</small></p>
           <div className="building-section-options" role="group" aria-label={t('building.buildingCuts')}>
-            {([{ mode: 'none', label: t('building.wholeBuilding') }, { mode: 'floor', label: t('building.floorCut') }, { mode: 'apartment', label: t('building.interior') }] as const).map(option => <button key={option.mode} aria-pressed={cutaway === option.mode} onClick={() => { setCutaway(option.mode); setFocusApartment(option.mode !== 'none'); resetView('3d') }}>{option.label}</button>)}
+            {([{ mode: 'none', label: t('building.wholeBuilding') }, { mode: 'floor', label: t('building.floorCut') }, { mode: 'apartment', label: t('building.interior') }] as const).map(option => <button key={option.mode} aria-pressed={cutaway === option.mode} onClick={() => resetView('3d', { cutaway: option.mode, focusApartment: option.mode !== 'none' })}>{option.label}</button>)}
           </div>
-          <button className="apartment-locate" aria-pressed={focusApartment} onClick={() => { setFocusApartment(previous => !previous); resetView('3d') }}>{focusApartment ? t('building.wholeBuildingLink') : t('building.locateApartment')}</button>
+          <button className="apartment-locate" aria-pressed={focusApartment} onClick={() => resetView('3d', { focusApartment: !focusApartment })}>{focusApartment ? t('building.wholeBuildingLink') : t('building.locateApartment')}</button>
           <button className="apartment-enter" onClick={onOpenApartment}>{t('building.exploreApartment')} <span>→</span></button>
         </section>
         <div className="solar-heading"><span className="eyebrow">{t('building.solarStudy')}</span><h2>{t('building.annualLightLine1')} {t('building.annualLightLine2')}</h2><p>{t('building.sharedMoment')}</p></div>
@@ -149,7 +142,7 @@ export function BuildingExplorer({ solar, energy, onOpenApartment }: { solar: So
     </div>
     </section>
     <footer className="app-footer building-footer"><span className="studio-hint"><StudioIcon name="mouse" size={18} />{t('building.navigationHelp')}</span>
-      <p>{view.mode === 'district' || view.mode === 'river' ? studio.note : t('building.footerDescription')}</p>
+      <p>{camera === 'district' || camera === 'river' ? studio.note : t('building.footerDescription')}</p>
       <a href={BUILDING_SITE.mapUrl} target="_blank" rel="noreferrer">{t('building.mapLink')}</a></footer>
   </>
 }

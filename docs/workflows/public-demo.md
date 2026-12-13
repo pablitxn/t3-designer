@@ -14,6 +14,15 @@ opening the furniture or sunlight panel keeps the current view. Expand the
 viewer to give the scene more room. The catalog and keyboard controls remain
 available when WebGL is unavailable, with no rendered placement preview.
 
+## View settings
+
+The browser remembers apartment and building cameras and layers, the building
+study mode, and the walkthrough eye height, field of view and sensitivity.
+Open **User options → Settings → Reset view settings** to restore these
+choices, the theme, icon family and solar timeline design. The selected
+workspace, furniture edits, energy study, avatar and privacy choices are
+preserved.
+
 ## Placement and persistence
 
 - Asset/fixture `mobility` metadata distinguishes movable furniture from fixed
