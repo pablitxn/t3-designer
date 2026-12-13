@@ -94,16 +94,22 @@ browser:public:
   script:
     - ./node_modules/.bin/vite build --mode full --outDir dist/ci-full
     - ./node_modules/.bin/playwright test --workers=1 --config playwright.analytics.config.ts
-    - node --test test/private-auth.browser.ts
+    - node --run test:accounts
     - ./node_modules/.bin/playwright test --config playwright.demo.config.ts
     # Passing traces are duplicated in HTML reports and can exceed the artifact quota.
     - T3_CI_PREBUILT=true run_shards ui 3 --trace=retain-on-failure anonymous.spec.ts anonymous-details.spec.ts --config playwright.anonymous.config.ts
-    # WebGL checks inspect live Vite modules. Keep their dev server.
-    - T3_ANONYMOUS_WEBGL=1 run_shards webgl 3 --trace=retain-on-failure anonymous-webgl.spec.ts --config playwright.anonymous.config.ts
+
+browser:webgl:
+  extends: .browser
+  script:
+    - node ci-webgl.mjs
+    - T3_ANONYMOUS_WEBGL=1 T3_CI_PREBUILT=true run_shards webgl 3 anonymous-webgl.spec.ts --config playwright.anonymous.config.ts
 
 browser:management:
   extends: .browser
   script:
+    - node ci-webgl.mjs
+    - export T3_CI_PREBUILT=true NODE_ENV=development
     - run_shards admin 3 --config playwright.admin.config.ts
     - run_shards owner 3 --config playwright.owner.config.ts
     - T3_QA_WEBGL=true run_shards owner-webgl 3 --config playwright.owner.config.ts
@@ -111,6 +117,8 @@ browser:management:
 browser:collaboration:
   extends: .browser
   script:
+    - node ci-webgl.mjs
+    - export T3_CI_PREBUILT=true NODE_ENV=development
     - run_shards shared-editor 3 --config playwright.shared-editor.config.ts --project chromium-mobile-narrow --project chromium-mobile-wide --project chromium-desktop
     - run_shards viewer 3 --config playwright.viewer.config.ts
 
