@@ -177,6 +177,39 @@ users only when the scenario needs them. GitLab keeps failure traces and
 screenshots alongside explicit captures for admin, owner and viewer.
 Local evidence settings stay unchanged.
 
+### Results on the shared runner
+
+Pipeline 1430 at `1dc6842` had a cold cache. Quality passed in 268.51s
+after a separate 270.12s queue. The runner successfully saved the Turbo
+entries. Checkout fell from 32.8s to 13.6s. Lint fell from 41.0s to 21.7s
+and test execution from 102.4s to 72.7s. The main browser job reached its
+first shard after 55s including image startup, down from 81s. Pipeline
+1426 had already passed its main browser job in 689.78s with 137 passes
+and two optional acquisitions skipped when the next push superseded it.
+
+The interrupted WebGL job on 1426 had recorded a 90s screenshot timeout
+after the apartment controls responded. The next local experiment reused
+the viewer's frame freeze and lossless viewport capture for the apartment,
+building and walking interactions. Both runs passed all three cases at
+320 by 568 pixels. The original took 138.0s and the new capture took 98.5s.
+The three desktop cases passed in 83.1s. These are single runs with changing
+host load. They do not establish the result on a one-CPU runner. The
+anonymous capture deadline remains 90s and the viewer default remains 15s.
+
+Four alternating runs of the main settings, localization and building
+studio files passed 36/36 each. Keeping failure screenshots, DOM snapshots
+and sources while omitting the continuous screenshot stream reduced total
+CPU time across the two runs from 106.1s to 93.9s and elapsed time from
+51.1s to 49.2s. Only GitLab's prebuilt main suite uses this trace change.
+
+API type checking and building both invoke `tsc --noEmit`. Reusing local
+compiler metadata reduced the second invocation from 1.80s to 0.57s.
+A temporary input with an incompatible assignment caused TS2322 on the
+next incremental check and passed after correction. The metadata stays in
+the workspace. A local `pnpm check` with the previous small cache reran
+lint, the API and Web type checks, API tests, root tests and both builds.
+That check, the public file and English audits and `git diff --check` passed.
+
 ## Measurement protocol
 
 Compare runs on the same revision, machine and toolchain. Time the history

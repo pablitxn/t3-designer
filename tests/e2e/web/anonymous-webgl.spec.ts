@@ -1,6 +1,7 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
 import { openSolarControls } from './viewer-helpers'
 import { selectArrangementObject } from './arrangement-helpers'
+import { captureWebGL } from './webgl-capture'
 
 test.use({ launchOptions: {
   ...(process.env.T3_ANONYMOUS_EXECUTABLE ? { executablePath: process.env.T3_ANONYMOUS_EXECUTABLE } : {}),
@@ -39,6 +40,12 @@ test.afterEach(async ({ page, browser }, info) => {
 })
 
 async function evidence(page: Page, info: TestInfo, name: string) {
+  // Software rendering can starve the screenshot compositor after a camera
+  // change. Read back one real frame and resume rendering before more input.
+  if (process.env.GITLAB_CI === 'true' && process.env.CI === 'true' && process.env.T3_CI_PREBUILT === 'true'
+      && ['apartment-webgl', 'building-webgl', 'walkthrough-movement'].includes(name)) {
+    return captureWebGL(page, info, name, undefined, 90_000)
+  }
   const path = info.outputPath(`${name}.png`)
   if (name === 'object-webgl') await page.locator('.workshop-model').screenshot({ path, timeout: 90_000 })
   else await page.screenshot({ path, fullPage: !process.env.CI, timeout: 90_000 })

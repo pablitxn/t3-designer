@@ -5,7 +5,7 @@ import type { CDPSession, Page, TestInfo } from '@playwright/test'
  * Inputs, geometry, shadows, DPR and assertions are unchanged. This avoids
  * continuous software WebGL repaint starving Chromium's screenshot compositor.
  */
-export async function captureWebGL(page: Page, info: TestInfo, name: string, selector?: string) {
+export async function captureWebGL(page: Page, info: TestInfo, name: string, selector?: string, timeoutMs = 15_000) {
   const loops = await page.locator('canvas').evaluateAll(async canvases => {
     const resource = performance.getEntriesByType('resource').find(entry => entry.name.includes('/@react-three_fiber.js'))
     if (!resource) return []
@@ -30,12 +30,12 @@ export async function captureWebGL(page: Page, info: TestInfo, name: string, sel
     const path = info.outputPath(`${name}.png`)
     if (!selector && page.context().browser()?.browserType().name() === 'chromium') {
       // Use lossless speed-oriented PNG encoding for the same viewport pixels.
-      // The protocol request retains the original 15-second capture deadline.
+      // Keep the caller's existing deadline across all capture phases.
       let session: CDPSession | undefined
       let timeout: ReturnType<typeof setTimeout> | undefined
       let phase = 'font readiness'
       try {
-        const deadline = new Promise<never>((_, reject) => { timeout = setTimeout(() => reject(new Error(`Viewport PNG ${phase} exceeded 15000ms`)), 15_000) })
+        const deadline = new Promise<never>((_, reject) => { timeout = setTimeout(() => reject(new Error(`Viewport PNG ${phase} exceeded ${timeoutMs}ms`)), timeoutMs) })
         await Promise.race([page.evaluate(() => document.fonts.ready), deadline])
         phase = 'session setup'
         session = await page.context().newCDPSession(page)
@@ -54,8 +54,8 @@ export async function captureWebGL(page: Page, info: TestInfo, name: string, sel
         }
         await writeFile(path, png)
       } finally { clearTimeout(timeout); await session?.detach() }
-    } else if (selector) await page.locator(selector).screenshot({ path, timeout: 15_000 })
-    else await page.screenshot({ path, fullPage: false, timeout: 15_000 })
+    } else if (selector) await page.locator(selector).screenshot({ path, timeout: timeoutMs })
+    else await page.screenshot({ path, fullPage: false, timeout: timeoutMs })
     await info.attach(name, { path, contentType: 'image/png' })
   } catch (error) {
     throw new Error(`Capture ${name}, loops=${JSON.stringify(loops)}: ${error instanceof Error ? error.message : String(error)}`, { cause: error })

@@ -1,5 +1,9 @@
 {
   "extends": "../../tsconfig.base.json",
-  "compilerOptions": { "types": ["node"] },
+  "compilerOptions": {
+    "types": ["node"],
+    "incremental": true,
+    "tsBuildInfoFile": ".turbo/api.tsbuildinfo"
+  },
   "include": ["src", "../../tests/units/api", "../../tests/integration/api", "../../tests/e2e/api"]
 }

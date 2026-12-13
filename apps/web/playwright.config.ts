@@ -3,7 +3,8 @@ import { defineConfig } from '@playwright/test'
 const port = Number(process.env.T3_E2E_PORT ?? 4173)
 const baseURL = `http://127.0.0.1:${port}`
 // Compile before launching Chromium to keep the CI container within 2 GiB.
-const server = process.env.CI === 'true' && process.env.T3_CI_PREBUILT === 'true'
+const prebuilt = process.env.CI === 'true' && process.env.T3_CI_PREBUILT === 'true'
+const server = prebuilt
   ? './node_modules/.bin/vite preview --mode full --outDir artifacts/ci-full'
   : 'pnpm dev:full'
 
@@ -23,7 +24,9 @@ export default defineConfig({
   use: {
     baseURL,
     viewport: { width: 1440, height: 1000 },
-    trace: 'retain-on-failure',
+    trace: prebuilt && process.env.GITLAB_CI === 'true'
+      ? { mode: 'retain-on-failure', screenshots: false, snapshots: true, sources: true }
+      : 'retain-on-failure',
     screenshot: 'only-on-failure',
     // Exercise the documented fallback without depending on a host GPU.
     launchOptions: { args: ['--disable-webgl'], ...(process.env.T3_PLAYWRIGHT_CHANNEL ? { channel: process.env.T3_PLAYWRIGHT_CHANNEL } : {}), ...(process.env.T3_PLAYWRIGHT_EXECUTABLE_PATH ? { executablePath: process.env.T3_PLAYWRIGHT_EXECUTABLE_PATH } : {}) },
