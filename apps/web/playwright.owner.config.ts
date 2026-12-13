@@ -4,6 +4,7 @@ const port = Number(process.env.T3_QA_WEB_PORT ?? 4189)
 const apiPort = Number(process.env.T3_QA_API_PORT ?? 8798)
 const webgl = process.env.T3_QA_WEBGL === 'true'
 const prebuilt = process.env.CI === 'true' && process.env.T3_CI_PREBUILT === 'true'
+const gitlabPreview = prebuilt && process.env.GITLAB_CI === 'true'
 const server = prebuilt
   ? './node_modules/.bin/vite preview --mode full --outDir artifacts/ci-webgl'
   : 'pnpm dev:full'
@@ -14,7 +15,7 @@ process.env.T3_QA_DIRECTORY = directory
 
 // Avoid continuous screen recording during software WebGL. Keep explicit
 // screenshots and retain DOM snapshots and sources for failed cases.
-const trace = prebuilt && webgl
+const trace = gitlabPreview || (prebuilt && webgl)
   ? { mode: 'retain-on-failure' as const, screenshots: false, snapshots: true, sources: true }
   : 'on' as const
 
@@ -23,7 +24,8 @@ export default defineConfig({
   forbidOnly: true, retries: 0, timeout: 90_000, expect: { timeout: 10_000 },
   outputDir: `../../${directory}/browser-results`,
   reporter: [['list'], ['json', { outputFile: `../../${directory}/results.json` }], ['html', { outputFolder: `../../${directory}/html`, open: 'never' }]],
-  use: { actionTimeout: 20_000, baseURL, locale: 'es-AR', trace, screenshot: 'on',
+  use: { actionTimeout: 20_000, baseURL, locale: 'es-AR', trace,
+    screenshot: gitlabPreview ? 'only-on-failure' : 'on',
     launchOptions: { ...(process.env.T3_QA_CHROMIUM ? { executablePath: process.env.T3_QA_CHROMIUM } : {}), args: webgl ? ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'] : ['--disable-webgl'] } },
   projects: [
     { name: 'chromium-touch-360', use: { viewport: { width: 360, height: 800 }, hasTouch: true, isMobile: true } },

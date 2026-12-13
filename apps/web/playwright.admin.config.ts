@@ -1,6 +1,7 @@
 import { defineConfig } from '@playwright/test'
 
 const evidenceDir = process.env.T3_ADMIN_EVIDENCE_DIR ?? '../../artifacts/qa-global-admin'
+const gitlabPreview = process.env.GITLAB_CI === 'true' && process.env.T3_CI_PREBUILT === 'true'
 
 const viewports = [
   { name: 'mobile-narrow', viewport: { width: 320, height: 740 }, isMobile: true, hasTouch: true },
@@ -12,7 +13,9 @@ export default defineConfig({
   testDir: '../../tests/e2e/web', testMatch: 'global-admin.browser.ts', workers: 1, timeout: 90_000, fullyParallel: false,
   outputDir: `${evidenceDir}/browser`,
   reporter: [['list'], ['json', { outputFile: `${evidenceDir}/results.json` }], ['html', { outputFolder: `${evidenceDir}/report`, open: 'never' }]],
-  use: { locale: 'es-AR', timezoneId: 'America/Argentina/Buenos_Aires', trace: 'on', screenshot: 'on',
+  use: { locale: 'es-AR', timezoneId: 'America/Argentina/Buenos_Aires',
+    trace: gitlabPreview ? { mode: 'retain-on-failure', screenshots: false } : 'on',
+    screenshot: gitlabPreview ? 'only-on-failure' : 'on',
     launchOptions: { args: ['--disable-webgl'] } },
   projects: engines.flatMap(browserName => viewports.map(({ name, ...use }) => ({ name: `${browserName}-${name}`, use: { ...use, browserName,
     ...(browserName === 'chromium' && process.env.T3_QA_CHROMIUM_PATH ? { launchOptions: { executablePath: process.env.T3_QA_CHROMIUM_PATH, args: ['--disable-webgl'] } } : {}) } }))),

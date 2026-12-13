@@ -56,25 +56,30 @@ export async function startSharedEditorScenario() {
       await new Promise(resolve => setTimeout(resolve, 100))
     }
   } catch (error) { await close(); throw error }
+  async function member(label: string, suffix: string) {
+    const email = `${label}-${suffix}@example.test`
+    const invitation = await accounts.createInvitation(email, admin.id)
+    return accounts.acceptInvitation({ token: invitation.token, email, name: `QA ${label}`, password })
+  }
+  async function seedEditor(suffix = randomUUID().slice(0, 8)) {
+    const owner = await member('owner', suffix), editor = await member('editor', suffix)
+    const scene = ProjectSnapshotSchema.parse(JSON.parse(await readFile(join(root, 'assets/scenes/t3-project.json'), 'utf8')))
+    scene.project = { id: randomUUID(), name: `Shared editor ${suffix}` }
+    scene.fixtures = [{ ...scene.fixtures[0], position: [2, .015, 7] }]
+    const project = await projects.createGenerated(owner, scene)
+    await database.db.updateTable('t3_project').set({ notes: 'Fictional shared project' }).where('id', '=', project.id).execute()
+    await database.db.insertInto('t3_project_member').values({ projectId: project.id, userId: editor.id, role: 'editor', createdAt: new Date().toISOString() }).execute()
+    const own = await projects.create(editor, { name: `Own editor ${suffix}` })
+    return { owner, editor, project, own }
+  }
   return {
-    origin, directory, database, accounts, projects, admin, password, close,
+    origin, directory, database, accounts, projects, admin, password, close, seedEditor,
     async seed() {
       const suffix = randomUUID().slice(0, 8)
-      async function member(label: string) {
-        const email = `${label}-${suffix}@example.test`
-        const invitation = await accounts.createInvitation(email, admin.id)
-        return accounts.acceptInvitation({ token: invitation.token, email, name: `QA ${label}`, password })
-      }
-      const owner = await member('owner'), editor = await member('editor'), stranger = await member('stranger'), empty = await member('empty')
-      const scene = ProjectSnapshotSchema.parse(JSON.parse(await readFile(join(root, 'assets/scenes/t3-project.json'), 'utf8')))
-      scene.project = { id: randomUUID(), name: `Shared editor ${suffix}` }
-      scene.fixtures = [{ ...scene.fixtures[0], position: [2, .015, 7] }]
-      const project = await projects.createGenerated(owner, scene)
-      await database.db.updateTable('t3_project').set({ notes: 'Fictional shared project' }).where('id', '=', project.id).execute()
-      await database.db.insertInto('t3_project_member').values({ projectId: project.id, userId: editor.id, role: 'editor', createdAt: new Date().toISOString() }).execute()
-      const own = await projects.create(editor, { name: `Own editor ${suffix}` })
+      const shared = await seedEditor(suffix)
+      const stranger = await member('stranger', suffix), empty = await member('empty', suffix)
       const foreign = await projects.create(stranger, { name: `Private stranger ${suffix}` })
-      return { owner, editor, stranger, empty, project, own, foreign }
+      return { ...shared, stranger, empty, foreign }
     },
   }
 }

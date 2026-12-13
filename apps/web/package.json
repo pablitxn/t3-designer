@@ -9,7 +9,7 @@
     "build": "vite build --mode demo",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "node --test ../../tests/units/web/*.test.ts ../../tests/integration/web/*.test.ts",
+    "test": "node --test --experimental-test-isolation=none ../../tests/units/web/*.test.ts ../../tests/integration/web/*.test.ts",
     "preview": "vite preview",
     "test:e2e": "playwright test",
     "test:e2e:fast": "playwright test --grep-invert @webgl --workers=1",

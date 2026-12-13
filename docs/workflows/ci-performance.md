@@ -117,9 +117,65 @@ synthetic policy found no difference in 4,514 comparisons.
   production renderer or assertions. The separate public movement, jump,
   landing and pause test also passed with the early settings.
 
-The complete browser matrix and the modified workflows on hosted runners
-remain unverified. A partial failed run cannot establish a full-pipeline
-speedup. No workflow was dispatched as part of this audit.
+The first local pass did not dispatch any workflows. A partial failed run
+cannot establish a full-pipeline speedup.
+
+## GitLab follow-up
+
+The push of `d04fa97` started pipeline 1426. Both quality jobs passed.
+Queue time is separate from the time GitLab reports for a running job.
+
+| Metric | 1425 at `712bdc1` | 1426 at `d04fa97` |
+| --- | ---: | ---: |
+| Quality job | 500.96s | 347.12s |
+| History scan inside quality | 142.66s | 18.02s |
+
+Pipeline 1426 spent 74.25s queued before quality. Checkout took 32.8s,
+lint 41.0s, type checking 74.8s and Node and Python tests 102.4s. The
+preceding collaboration job failed five cases on its first viewport.
+An API response could arrive within 200ms while the browser took nearly
+30s to complete the click that initiated it.
+
+The next iteration runs ESLint once over the same 509 paths. The two
+file lists matched exactly. In a one-CPU Linux container with Node 24.20,
+all 262 Web tests and all 36 scene-schema tests passed, with one process
+per suite. API and tooling tests keep process isolation. A Turbo dry run
+covered the local TypeScript import graphs. In a disposable checkout, a
+Web browser test change invalidated Web type checking and the root tests
+without invalidating package unit tests. The root tests still cover
+documentation links. Keep external fixture and import paths in sync with
+the package inputs in `turbo.json`.
+
+GitLab caches small Turbo entries by ref, protection status, CI definition
+and lockfile. A hit also requires the task input hash to match. The demo
+archive exceeds the 1 MiB transfer cutoff. The history, scene and output
+audits and Playwright still run on every pipeline. The browser image pins
+the Playwright version including both Chromium executables. The first
+image pull can add latency on a new runner.
+
+On the loaded Mac, `pnpm check` with an empty Turbo directory took 150.33s.
+All 730 Node tests and 35 Python tests passed. Running the GitLab export
+script in Linux copied 212 KiB of small records. After restoring those
+records into a fresh directory, the same command took 28.30s. Turbo
+reported hits for lint, all seven type checks and all seven test tasks.
+Only the Web build missed during the build stage. The scene and distribution
+checks ran again. This local comparison excludes checkout, dependency
+installation, the history scan, full build, artifact upload and browsers.
+
+GitLab CI Lint simulated all six jobs without warnings. The shell blocks
+passed `sh -n` and ShellCheck. The public file audit, English audit and
+whitespace check passed. Human review preserved localized UI selectors
+and test inputs. The English check cannot verify meaning or remote prose.
+No pull request text changed.
+
+GitLab preview runs use the WebGL fallback for 84 UI-only collaboration
+cases. The 117 editor and viewer cases retain their names, viewports,
+assertions and timeouts. Cases that inspect rendered content still use
+Chromium software rendering. The first local editor and viewer profiles
+passed 17/17 and 22/22 respectively. The editor fixture creates two extra
+users only when the scenario needs them. GitLab keeps failure traces and
+screenshots alongside explicit captures for admin, owner and viewer.
+Local evidence settings stay unchanged.
 
 ## Measurement protocol
 

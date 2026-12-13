@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { readFile, rename } from 'node:fs/promises'
 import { expect, test as base, type Page } from '@playwright/test'
 import { captureWebGL } from './webgl-capture'
+import { configureCollaborationRendering, disableWebGL } from './collaboration-rendering'
 import { demoPassword, startViewerScenario } from '../../../scripts/qa/project-viewer-scenario.mjs'
 
 type Scenario = Awaited<ReturnType<typeof startViewerScenario>>
@@ -44,12 +45,8 @@ async function browserFetch(page: Page, path: string, method = 'GET', body?: unk
     return { status: response.status, headers: Object.fromEntries(response.headers), text: method === 'HEAD' ? '' : await response.text() }
   }, { path, method, body })
 }
-async function disableWebGL(page: Page) {
-  await page.addInitScript(() => {
-    const original = HTMLCanvasElement.prototype.getContext
-    Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', { value: function (kind: string, ...args: unknown[]) { return /webgl/i.test(kind) ? null : Reflect.apply(original, this, [kind, ...args]) } })
-  })
-}
+
+test.beforeEach(configureCollaborationRendering)
 
 for (const role of ['user', 'admin'] as const) for (const tier of ['standard', 'premium'] as const) {
   test(`${tier} ${role} with viewer membership stays read-only and loses access on revocation`, async ({ page, scenario }, info) => {
@@ -165,7 +162,7 @@ test('listing, reviewed bases, plans, histories, floors, variants, context and e
   expect(writes).toEqual([]); expect(errors).toEqual([]); await unchanged(scenario)
 })
 
-test('empty shared project, own empty library and unrelated URL attempts expose no foreign data', async ({ page, scenario }, info) => {
+test('empty shared project, own empty library and unrelated URL attempts expose no foreign data', { tag: '@non3d' }, async ({ page, scenario }, info) => {
   await login(page, scenario)
   await page.goto(`${scenario.origin}/app/projects/${scenario.empty.id}`)
   await expect(page.getByRole('heading', { name: 'Las bases de tu proyecto', exact: true })).toBeVisible()
@@ -187,7 +184,7 @@ test('empty shared project, own empty library and unrelated URL attempts expose 
   await unchanged(scenario)
 })
 
-test('project-scoped plan popup and GLB download work; source artifacts and mutations are denied', async ({ page, scenario }, info) => {
+test('project-scoped plan popup and GLB download work; source artifacts and mutations are denied', { tag: '@non3d' }, async ({ page, scenario }, info) => {
   await login(page, scenario); await openReady(page, scenario)
   const creditsBefore = JSON.parse((await browserFetch(page, '/api/credits')).text)
   const attachmentsBefore = scenario.store.projectAssets(scenario.ready.id)
@@ -228,7 +225,7 @@ test('project-scoped plan popup and GLB download work; source artifacts and muta
   expect(JSON.parse((await browserFetch(page, '/api/credits')).text)).toEqual(creditsBefore)
 })
 
-test('revocation while mounted clears private view on focus and permits a clean retry after regrant', async ({ page, scenario }, info) => {
+test('revocation while mounted clears private view on focus and permits a clean retry after regrant', { tag: '@non3d' }, async ({ page, scenario }, info) => {
   await login(page, scenario); await openReady(page, scenario)
   await scenario.revoke()
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
@@ -244,7 +241,7 @@ test('revocation while mounted clears private view on focus and permits a clean 
   await unchanged(scenario)
 })
 
-test('expired real session clears mounted data and back navigation cannot recover it', async ({ page, scenario }, info) => {
+test('expired real session clears mounted data and back navigation cannot recover it', { tag: '@non3d' }, async ({ page, scenario }, info) => {
   await login(page, scenario); await openReady(page, scenario); await scenario.expire()
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await expect(page).toHaveURL(`${scenario.origin}/login`)
@@ -259,7 +256,7 @@ test('expired real session clears mounted data and back navigation cannot recove
   await expect(page.getByRole('heading', { name: scenario.ready.name })).toBeVisible()
 })
 
-test('UI sign-out and account change remove previous projects, including reload and history', async ({ page, scenario }, info) => {
+test('UI sign-out and account change remove previous projects, including reload and history', { tag: '@non3d' }, async ({ page, scenario }, info) => {
   await login(page, scenario); await openReady(page, scenario)
   await page.getByRole('button', { name: 'Cerrar sesión' }).dblclick()
   await expect(page).toHaveURL(`${scenario.origin}/login`)
@@ -272,7 +269,7 @@ test('UI sign-out and account change remove previous projects, including reload 
   await page.screenshot({ path: info.outputPath('different-account.png') }); await unchanged(scenario)
 })
 
-test('a delayed old session response cannot remount the previous account after a cross-tab account change', async ({ page, context, scenario }) => {
+test('a delayed old session response cannot remount the previous account after a cross-tab account change', { tag: '@non3d' }, async ({ page, context, scenario }) => {
   await login(page, scenario); await openReady(page, scenario)
   const gate = () => { let release!: () => void; const promise = new Promise<void>(resolve => { release = resolve }); return { promise, release } }
   const oldCheck = gate(), oldSeen = gate(), currentChecks = gate(), currentSeen = gate()
@@ -316,7 +313,7 @@ test('a delayed old session response cannot remount the previous account after a
   } finally { oldCheck.release(); currentChecks.release(); fetchExpired.release(); deliverExpired.release() }
 })
 
-test('transient server failure, lost GET response and cancelled navigation have recoverable UI', async ({ page, scenario }, info) => {
+test('transient server failure, lost GET response and cancelled navigation have recoverable UI', { tag: '@non3d' }, async ({ page, scenario }, info) => {
   await login(page, scenario)
   const pattern = `**/api/projects/${scenario.ready.id}`
   await page.route(pattern, route => route.fulfill({ status: 503, json: { error: 'Fixture outage' } }))
@@ -343,7 +340,7 @@ test('transient server failure, lost GET response and cancelled navigation have 
   await unchanged(scenario)
 })
 
-test('double-click duplication creates one independent copy and leaves the shared source intact', async ({ page, scenario }) => {
+test('double-click duplication creates one independent copy and leaves the shared source intact', { tag: '@non3d' }, async ({ page, scenario }) => {
   await login(page, scenario); await openReady(page, scenario)
   await page.getByRole('button', { name: 'Duplicar', exact: true }).dblclick()
   await expect(page).not.toHaveURL(new RegExp(scenario.ready.id))
@@ -435,7 +432,7 @@ test('WebGL-unavailable walkthrough shows fallback and a usable return', async (
   await page.screenshot({ path: info.outputPath('webgl-fallback.png') }); await unchanged(scenario)
 })
 
-test('list failure retries, revoked memberships produce empty state, and creation can be cancelled without a write', async ({ page, scenario }, info) => {
+test('list failure retries, revoked memberships produce empty state, and creation can be cancelled without a write', { tag: '@non3d' }, async ({ page, scenario }, info) => {
   await login(page, scenario)
   await scenario.database.db.deleteFrom('t3_project_member').where('userId', '=', scenario.users.viewer.id).execute()
   await page.route('**/api/projects', route => route.fulfill({ status: 503, json: { error: 'Fixture outage' } }))
@@ -460,7 +457,7 @@ test('list failure retries, revoked memberships produce empty state, and creatio
   await page.screenshot({ path: info.outputPath('empty-list.png'), fullPage: true }); await fits(page)
 })
 
-test('a project GET with no response times out and retry recovers without background writes', async ({ page, scenario }, info) => {
+test('a project GET with no response times out and retry recovers without background writes', { tag: '@non3d' }, async ({ page, scenario }, info) => {
   await login(page, scenario)
   const pattern = `**/api/projects/${scenario.ready.id}`
   let release!: () => void
@@ -506,7 +503,7 @@ test('missing model bytes use a visible fallback, preserve reading and recover a
   await unchanged(scenario)
 })
 
-test('long names and markup notes render as text without overflow or executing HTML', async ({ page, scenario }, info) => {
+test('long names and markup notes render as text without overflow or executing HTML', { tag: '@non3d' }, async ({ page, scenario }, info) => {
   const name = 'Nombre QA '.repeat(12).slice(0, 120)
   const notes = '<img src=x onerror="window.viewerMarkupExecuted=true"> & <script>alert(1)</script> ' + 'https://example.test/' + 'x'.repeat(1500)
   scenario.ready = await scenario.projects.save(scenario.users.owner, scenario.ready.id, { revision: 1, name, notes })
@@ -521,7 +518,7 @@ test('long names and markup notes render as text without overflow or executing H
   await unchanged(scenario)
 })
 
-test('viewer account navigation reads its own credits and empty usage, including settings, with generation disabled', async ({ page, scenario }, info) => {
+test('viewer account navigation reads its own credits and empty usage, including settings, with generation disabled', { tag: '@non3d' }, async ({ page, scenario }, info) => {
   await login(page, scenario)
   const nav = page.getByRole('navigation', { name: 'Tu espacio', exact: true })
   await nav.getByRole('link', { name: 'Créditos y plan', exact: true }).click()
@@ -546,7 +543,7 @@ test('viewer account navigation reads its own credits and empty usage, including
   await unchanged(scenario)
 })
 
-test('lost clone reply leaves one persisted own copy recoverable from the list without replaying the mutation', async ({ page, scenario }, info) => {
+test('lost clone reply leaves one persisted own copy recoverable from the list without replaying the mutation', { tag: '@non3d' }, async ({ page, scenario }, info) => {
   await login(page, scenario); await openReady(page, scenario)
   const pattern = `**/api/projects/${scenario.ready.id}/clone`
   await page.route(pattern, async route => { await route.fetch(); await route.abort('failed') })

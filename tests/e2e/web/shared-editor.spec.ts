@@ -1,12 +1,13 @@
 import { expect, test as base, type Page } from '@playwright/test'
+import { configureCollaborationRendering, gitlabPreview } from './collaboration-rendering'
 import { startSharedEditorScenario, type SharedEditorScenario } from './shared-editor-fixture.ts'
 
-type Seed = Awaited<ReturnType<SharedEditorScenario['seed']>>
+type Seed = Awaited<ReturnType<SharedEditorScenario['seedEditor']>>
 const test = base.extend<{ seed: Seed; evidence: void }, { scenario: SharedEditorScenario }>({
   // Playwright requires destructuring even for a worker fixture without dependencies.
   // eslint-disable-next-line no-empty-pattern
   scenario: [async ({}, use) => { const scenario = await startSharedEditorScenario(); try { await use(scenario) } finally { await scenario.close() } }, { scope: 'worker' }],
-  seed: async ({ scenario }, use) => { await use(await scenario.seed()) },
+  seed: async ({ scenario }, use) => { await use(gitlabPreview ? await scenario.seedEditor() : await scenario.seed()) },
   evidence: [async ({ page, browser }, use) => {
     const errors: string[] = []
     page.on('pageerror', error => errors.push(error.message))
@@ -17,6 +18,9 @@ const test = base.extend<{ seed: Seed; evidence: void }, { scenario: SharedEdito
     expect(errors).toEqual([])
   }, { auto: true }],
 })
+
+test.beforeEach(configureCollaborationRendering)
+
 async function login(page: Page, scenario: SharedEditorScenario, email: string) {
   await page.goto(`${scenario.origin}/login`)
   await page.getByLabel('Correo electrónico', { exact: true }).fill(email)
@@ -45,7 +49,8 @@ async function screenshot(page: Page, name: string) {
   await page.screenshot({ path: test.info().outputPath(`${name}.png`), fullPage: !prebuilt })
 }
 
-test('login validation, generic errors, list isolation and owner-only boundaries', async ({ page, scenario, seed }) => {
+test('login validation, generic errors, list isolation and owner-only boundaries', { tag: '@non3d' }, async ({ page, scenario }) => {
+  const seed = await scenario.seed()
   await page.goto(`${scenario.origin}/app/projects/${seed.project.id}`)
   await expect(page).toHaveURL(/\/login$/)
   await page.getByRole('button', { name: /^Iniciar sesión/ }).click()
@@ -123,7 +128,7 @@ test('variants, layouts, finishes and existing assets persist through save and r
   await screenshot(page, 'saved-editor')
 })
 
-test('blank name, numeric validation, double save and isolated project navigation', async ({ page, scenario, seed }) => {
+test('blank name, numeric validation, double save and isolated project navigation', { tag: '@non3d' }, async ({ page, scenario, seed }) => {
   await open(page, scenario, seed)
   await page.getByLabel('Nombre del proyecto', { exact: true }).fill('   ')
   await expect(page.getByRole('button', { name: 'Guardar cambios', exact: true })).toBeDisabled()
@@ -146,7 +151,7 @@ test('blank name, numeric validation, double save and isolated project navigatio
   await expect(page.getByRole('heading', { name: seed.own.name, exact: true })).toBeVisible()
 })
 
-test('409 from an owner edit preserves draft and reloads newest revision', async ({ page, scenario, seed }) => {
+test('409 from an owner edit preserves draft and reloads newest revision', { tag: '@non3d' }, async ({ page, scenario, seed }) => {
   await open(page, scenario, seed)
   await notes(page, 'Editor unsaved draft')
   await scenario.projects.save(seed.owner, seed.project.id, { revision: 1, notes: 'Concurrent owner change' })
@@ -163,7 +168,7 @@ test('409 from an owner edit preserves draft and reloads newest revision', async
   expect((await stored(scenario, seed)).revision).toBe(3)
 })
 
-test('lost response after commit reconciles by 409 without another write', async ({ page, scenario, seed }) => {
+test('lost response after commit reconciles by 409 without another write', { tag: '@non3d' }, async ({ page, scenario, seed }) => {
   await open(page, scenario, seed)
   await notes(page, 'Saved but response lost')
   await page.route(`**/api/projects/${seed.project.id}`, async route => {
@@ -182,7 +187,7 @@ test('lost response after commit reconciles by 409 without another write', async
   await expect(page.getByRole('button', { name: 'Guardar cambios', exact: true })).toBeDisabled()
 })
 
-test('failed load retry and failed save retain editable draft', async ({ page, scenario, seed }) => {
+test('failed load retry and failed save retain editable draft', { tag: '@non3d' }, async ({ page, scenario, seed }) => {
   await login(page, scenario, seed.editor.email)
   await page.route(`**/api/projects/${seed.project.id}`, route => route.fulfill({ status: 503, json: { error: 'fixture outage' } }))
   await page.getByRole('heading', { name: seed.project.name }).getByRole('link').click()
@@ -200,7 +205,7 @@ test('failed load retry and failed save retain editable draft', async ({ page, s
   expect((await stored(scenario, seed)).notes).toBe('Retryable draft')
 })
 
-test('cancel route and browser-back navigation preserves unsaved draft', async ({ page, scenario, seed }) => {
+test('cancel route and browser-back navigation preserves unsaved draft', { tag: '@non3d' }, async ({ page, scenario, seed }) => {
   await open(page, scenario, seed)
   await notes(page, 'Cancel keeps this draft')
   page.once('dialog', dialog => dialog.dismiss())
@@ -230,7 +235,7 @@ test('cancel route and browser-back navigation preserves unsaved draft', async (
   expect((await stored(scenario, seed)).notes).toBe('Cancel keeps this draft')
 })
 
-test('revocation during edit removes stale editor and preserves stored state', async ({ page, scenario, seed }) => {
+test('revocation during edit removes stale editor and preserves stored state', { tag: '@non3d' }, async ({ page, scenario, seed }) => {
   await open(page, scenario, seed)
   await notes(page, 'Forbidden draft')
   await scenario.database.db.deleteFrom('t3_project_member').where('projectId', '=', seed.project.id).where('userId', '=', seed.editor.id).execute()
@@ -246,7 +251,7 @@ test('revocation during edit removes stale editor and preserves stored state', a
   await expect(page.getByText(seed.project.name)).toHaveCount(0)
 })
 
-test('downgrade to viewer blocks write and refreshes controls; session expiry clears private data', async ({ page, scenario, seed }) => {
+test('downgrade to viewer blocks write and refreshes controls; session expiry clears private data', { tag: '@non3d' }, async ({ page, scenario, seed }) => {
   await open(page, scenario, seed)
   await notes(page, 'No longer editable')
   await scenario.database.db.updateTable('t3_project_member').set({ role: 'viewer' }).where('projectId', '=', seed.project.id).where('userId', '=', seed.editor.id).execute()
@@ -261,7 +266,7 @@ test('downgrade to viewer blocks write and refreshes controls; session expiry cl
   await expect(page.getByLabel('Variantes del departamento')).toHaveCount(0)
 })
 
-test('duplicate is an independent owned copy, empty library and role routes remain usable', async ({ page, scenario, seed }) => {
+test('duplicate is an independent owned copy, empty library and role routes remain usable', { tag: '@non3d' }, async ({ page, scenario, seed }) => {
   await open(page, scenario, seed)
   await page.getByRole('button', { name: 'Duplicar', exact: true }).click()
   await expect(page).not.toHaveURL(`${scenario.origin}/app/projects/${seed.project.id}`)
@@ -283,7 +288,8 @@ test('duplicate is an independent owned copy, empty library and role routes rema
   await expect(page.getByRole('heading', { name: /Consumo/ })).toBeVisible()
 })
 
-test('empty project list, transient list outage and create cancellation', async ({ page, scenario, seed }) => {
+test('empty project list, transient list outage and create cancellation', { tag: '@non3d' }, async ({ page, scenario }) => {
+  const seed = await scenario.seed()
   await login(page, scenario, seed.empty.email)
   await expect(page.getByRole('heading', { name: 'Tu primer proyecto empieza acá.' })).toBeVisible()
   await page.getByRole('button', { name: /Nuevo proyecto/ }).first().click()
@@ -309,7 +315,7 @@ test('empty project list, transient list outage and create cancellation', async 
   await screenshot(page, 'empty-projects')
 })
 
-test('response timeout preserves draft and reconciles a persisted save', async ({ page, scenario, seed }) => {
+test('response timeout preserves draft and reconciles a persisted save', { tag: '@non3d' }, async ({ page, scenario, seed }) => {
   await open(page, scenario, seed)
   await notes(page, 'Timeout after commit')
   await page.route(`**/api/projects/${seed.project.id}`, async route => {
@@ -330,7 +336,7 @@ test('response timeout preserves draft and reconciles a persisted save', async (
   await expect(page.getByRole('button', { name: 'Guardar cambios', exact: true })).toBeDisabled()
 })
 
-test('revocation while recovering a conflict clears the loaded scene', async ({ page, scenario, seed }) => {
+test('revocation while recovering a conflict clears the loaded scene', { tag: '@non3d' }, async ({ page, scenario, seed }) => {
   await open(page, scenario, seed)
   await notes(page, 'Pending editor change')
   await scenario.projects.save(seed.owner, seed.project.id, { revision: 1, notes: 'Owner won' })
@@ -366,7 +372,7 @@ test('existing object add, rotation, duplication, removal and context inspection
   expect((await stored(scenario, seed)).revision).toBe(2)
 })
 
-test('late save response cannot replace another project after confirmed navigation', async ({ page, scenario, seed }) => {
+test('late save response cannot replace another project after confirmed navigation', { tag: '@non3d' }, async ({ page, scenario, seed }) => {
   await open(page, scenario, seed)
   await notes(page, 'Committed during navigation')
   let release: (() => void) | undefined
@@ -397,7 +403,7 @@ test('late save response cannot replace another project after confirmed navigati
 })
 
 
-test('focus revalidation preserves dirty editor draft across newer saved revisions', async ({ page, scenario, seed }) => {
+test('focus revalidation preserves dirty editor draft across newer saved revisions', { tag: '@non3d' }, async ({ page, scenario, seed }) => {
   await open(page, scenario, seed)
   await notes(page, 'Keep my unsaved draft on focus')
   await scenario.database.db.updateTable('t3_project').set({ notes: 'New owner revision', revision: seed.project.revision + 1 }).where('id', '=', seed.project.id).execute()
@@ -411,7 +417,7 @@ test('focus revalidation preserves dirty editor draft across newer saved revisio
   await screenshot(page, 'focus-preserves-conflicted-draft')
 })
 
-test('focus downgrade and membership revocation remove stale editor controls', async ({ page, scenario, seed }) => {
+test('focus downgrade and membership revocation remove stale editor controls', { tag: '@non3d' }, async ({ page, scenario, seed }) => {
   await open(page, scenario, seed)
   await notes(page, 'Discard when permission changes')
   await scenario.database.db.updateTable('t3_project_member').set({ role: 'viewer' }).where('projectId', '=', seed.project.id).where('userId', '=', seed.editor.id).execute()

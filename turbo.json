@@ -1,5 +1,6 @@
 {
   "$schema": "https://turborepo.com/schema.json",
+  "globalPassThroughEnv": ["NODE_COMPILE_CACHE"],
   "globalDependencies": [
     "tsconfig.base.json",
     "eslint.config.js"
@@ -14,6 +15,7 @@
         "^build",
         "typecheck"
       ],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/assets/scenes/t3-project.json"],
       "outputs": [
         "dist/**"
       ],
@@ -35,15 +37,25 @@
       "inputs": ["scripts/**/*.{ts,tsx,js,mjs,cjs}", "tests/**/*.{ts,tsx,js,mjs,cjs}"],
       "outputs": []
     },
+    "//#lint:workspace": {
+      "inputs": [
+        "package.json",
+        "{apps,packages}/*/package.json",
+        "{apps,packages,scripts,tests}/**/*.{ts,tsx,js,mjs,cjs}",
+        "!**/{node_modules,dist,.turbo}/**",
+        "!apps/web/artifacts/{ci-full,ci-webgl}/**"
+      ],
+      "outputs": []
+    },
     "//#typecheck:tools": {
       "inputs": [
         "scripts/tsconfig.json",
         "scripts/**/*.{ts,mts}",
-        "tests/units/scripts/**/*.ts",
-        "tests/integration/scripts/**/*.ts",
+        "tests/{units,integration}/scripts/**",
         "packages/*/package.json",
         "packages/*/src/**",
-        "apps/web/src/**"
+        "apps/web/package.json",
+        "apps/web/src/data/**"
       ],
       "outputs": []
     },
@@ -79,6 +91,108 @@
         "^typecheck"
       ],
       "outputs": []
+    },
+    "@t3-designer/asset-schema#test": {
+      "dependsOn": ["^test"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tests/units/asset-schema/**"]
+    },
+    "@t3-designer/asset-schema#typecheck": {
+      "dependsOn": ["^typecheck"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tests/units/asset-schema/**"]
+    },
+    "@t3-designer/geometry#test": {
+      "dependsOn": ["^test"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tests/units/geometry/**"]
+    },
+    "@t3-designer/geometry#typecheck": {
+      "dependsOn": ["^typecheck"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tests/units/geometry/**"]
+    },
+    "@t3-designer/scene-schema#test": {
+      "dependsOn": ["^test"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/tests/{units,integration}/scene-schema/**",
+        "$TURBO_ROOT$/scripts/scene/project-snapshot.ts",
+        "$TURBO_ROOT$/apps/web/package.json",
+        "$TURBO_ROOT$/apps/web/src/data/**",
+        "$TURBO_ROOT$/packages/{geometry,scene-model}/package.json",
+        "$TURBO_ROOT$/packages/{geometry,scene-model}/src/**"
+      ]
+    },
+    "@t3-designer/scene-schema#typecheck": {
+      "dependsOn": ["^typecheck"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/tests/{units,integration}/scene-schema/**",
+        "$TURBO_ROOT$/scripts/scene/project-snapshot.ts",
+        "$TURBO_ROOT$/apps/web/package.json",
+        "$TURBO_ROOT$/apps/web/src/data/**",
+        "$TURBO_ROOT$/packages/{geometry,scene-model}/package.json",
+        "$TURBO_ROOT$/packages/{geometry,scene-model}/src/**"
+      ]
+    },
+    "@t3-designer/scene-model#test": {
+      "dependsOn": ["^test"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/tests/{units,integration}/scene-model/**",
+        "$TURBO_ROOT$/scripts/scene/snapshot-comparison.ts",
+        "$TURBO_ROOT$/assets/scenes/t3-project.json"
+      ]
+    },
+    "@t3-designer/scene-model#typecheck": {
+      "dependsOn": ["^typecheck"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/tests/{units,integration}/scene-model/**",
+        "$TURBO_ROOT$/scripts/scene/snapshot-comparison.ts"
+      ]
+    },
+    "@t3-designer/api#test": {
+      "dependsOn": ["^test"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/tests/{units,integration,e2e}/api/**",
+        "$TURBO_ROOT$/assets/scenes/t3-project.json",
+        "$TURBO_ROOT$/apps/web/public/models/current/fridge-freezer.glb",
+        "$TURBO_ROOT$/apps/web/package.json",
+        "$TURBO_ROOT$/apps/web/src/energy/**"
+      ]
+    },
+    "@t3-designer/api#typecheck": {
+      "dependsOn": ["^typecheck"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/tests/{units,integration,e2e}/api/**",
+        "$TURBO_ROOT$/apps/web/package.json",
+        "$TURBO_ROOT$/apps/web/src/energy/**"
+      ]
+    },
+    "@t3-designer/web#test": {
+      "dependsOn": ["^test"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!playwright*.config.ts",
+        "!ci-browser-server.ts",
+        "!ci-webgl.mjs",
+        "$TURBO_ROOT$/tests/{units,integration}/web/**",
+        "$TURBO_ROOT$/assets/scenes/t3-project.json",
+        "$TURBO_ROOT$/scripts/scene/project-snapshot.ts",
+        "$TURBO_ROOT$/scripts/audit/audit_public_artifacts.mjs"
+      ]
+    },
+    "@t3-designer/web#typecheck": {
+      "dependsOn": ["^typecheck"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/tests/{units,integration,e2e,evals}/web/**",
+        "$TURBO_ROOT$/apps/api/package.json",
+        "$TURBO_ROOT$/apps/api/src/**",
+        "$TURBO_ROOT$/pnpm-lock.yaml",
+        "$TURBO_ROOT$/scripts/scene/project-snapshot.ts",
+        "$TURBO_ROOT$/scripts/**/*.d.mts"
+      ]
     }
   }
 }

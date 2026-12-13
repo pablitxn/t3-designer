@@ -39,6 +39,12 @@ directly from this tree. The [Turbo inputs](../turbo.json) include tests
 outside the package directories. Keep future .NET test projects in the
 same categories and run them with `dotnet test`.
 
+Web and scene-schema Node tests share one process per package. Keep global
+state isolated between tests. To check for order dependencies, also run
+`node --test tests/units/web/*.test.ts tests/integration/web/*.test.ts`
+from the repository root. Replace `web` with `scene-schema` for that suite.
+The API tests still run in separate processes.
+
 ## Reproduce the CI browser runs
 
 The normal local commands start their own servers. To reproduce a CI preview,
@@ -62,6 +68,12 @@ on the development server because it inspects individual module requests.
 The WebGL and role build exposes Fiber and the private client to the tests.
 Each owner project can seed only its viewport. Omitting `T3_QA_OWNER_PROFILE`
 seeds all three. WebGL needs only the bootstrap administrator and standard owner.
+
+With `GITLAB_CI=true`, `CI=true` and `T3_CI_PREBUILT=true`, collaboration
+cases tagged `@non3d` use the existing WebGL fallback. Leave rendering
+checks untagged. All other runs keep the normal rendering path, including
+the explicit fallback scenarios. When upgrading Playwright, update both
+package manifests, the lockfile and the GitLab browser image digest together.
 
 See the [CI timing audit](../docs/workflows/ci-performance.md) for measurements,
 cache boundaries and coverage limits.

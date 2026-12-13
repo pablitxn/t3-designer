@@ -3,12 +3,14 @@ import { defineConfig } from '@playwright/test'
 // Each test owns a real API + Vite + SQLite scenario; no shared app data.
 const executablePath = process.env.T3_VIEWER_CHROMIUM_PATH
 const evidenceDir = process.env.T3_VIEWER_EVIDENCE_DIR ?? '../../artifacts/qa-project-viewer/final'
+const gitlabPreview = process.env.GITLAB_CI === 'true' && process.env.T3_CI_PREBUILT === 'true'
 export default defineConfig({
   testDir: '../../tests/e2e/web', testMatch: 'project-viewer.spec.ts', fullyParallel: false, workers: 1,
   timeout: 120_000, expect: { timeout: 15_000 }, retries: 0,
   outputDir: `${evidenceDir}/results`,
   reporter: [['list'], ['json', { outputFile: `${evidenceDir}/results.json` }]],
-  use: { locale: 'es-AR', actionTimeout: 15_000, screenshot: 'on', trace: { mode: 'on', screenshots: false, snapshots: true, sources: true },
+  use: { locale: 'es-AR', actionTimeout: 15_000, screenshot: gitlabPreview ? 'only-on-failure' : 'on',
+    trace: { mode: gitlabPreview ? 'retain-on-failure' : 'on', screenshots: false, snapshots: true, sources: true },
     // Match Cloud's full Chromium headless mode; CI already installs this binary.
     launchOptions: { ...(executablePath ? { executablePath } : { channel: 'chromium' }), args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'] } },
   projects: [

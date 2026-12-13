@@ -2,6 +2,13 @@ stages: [quality, browser]
 
 variables:
   GIT_DEPTH: "0"
+  # Two pods, including helpers, must fit during cleanup on the shared runner.
+  KUBERNETES_CPU_LIMIT: "1"
+  KUBERNETES_HELPER_CPU_LIMIT: "250m"
+  KUBERNETES_MEMORY_LIMIT: "2Gi"
+  NODE_COMPILE_CACHE: "/tmp/t3-node-compile"
+  FF_USE_FASTZIP: "true"
+  ARTIFACT_COMPRESSION_LEVEL: fastest
 
 default:
   interruptible: true
@@ -20,7 +27,6 @@ workflow:
 .node:
   image: node:24.22.1-bookworm@sha256:6449e19d8184d84062525b6a7524def03146c2cb04a7f08b076680d0e8e4240a
   before_script:
-    - apt-get update && apt-get install -y --no-install-recommends python3
     - corepack enable
     - corepack prepare pnpm@12.15.0 --activate
     - pnpm install --frozen-lockfile --ignore-scripts
@@ -28,17 +34,38 @@ workflow:
 quality:
   extends: .node
   stage: quality
+  # Only Turbo's small, input-hashed checks travel between pods. The
+  # publication audits and browser scenarios always run on the current tip.
+  cache:
+    key:
+      prefix: checks-$CI_COMMIT_REF_PROTECTED-$CI_COMMIT_REF_SLUG
+      files: [.gitlab-ci.yml, pnpm-lock.yaml]
+    paths: [.turbo/checks/]
   script:
+    - python3 --version
+    - mkdir -p .turbo/checks .turbo/cache
+    - cp -R .turbo/checks/. .turbo/cache/
     - pnpm audit:history
     - pnpm check
     # Keep the audited demo produced by check intact for publication.
     - pnpm build:full --outDir artifacts/ci-full
+    # Do not transfer the large demo archive twice. Keep complete cache
+    # records together, including the manifest and metadata for each hash.
+    - |
+      for archive in .turbo/cache/*.tar.zst; do
+        [ -f "$archive" ] || continue
+        [ "$(stat -c %s "$archive")" -lt 1048576 ] || continue
+        cp "$archive" "${archive%.tar.zst}"-*.json .turbo/checks/
+      done
   artifacts:
     paths: [apps/web/dist/]
     expire_in: 7 days
 
 .browser:
   extends: .node
+  # Match @playwright/test in both manifests. Includes full Chromium for
+  # viewer, the headless shell for the other suites and their OS libraries.
+  image: mcr.microsoft.com/playwright:v1.63.0-noble@sha256:eff16c30e6f3f4af0a03fa4b706120d5e9b0891c344a27d64559aff5900a4a27
   stage: browser
   needs:
     - job: quality
@@ -48,16 +75,11 @@ quality:
   variables:
     # Only quality scans Git history. Browser jobs test this revision.
     GIT_DEPTH: "1"
-    CHROMIUM_INSTALL: "--only-shell"
-    # Leave room for the previous pod and both helpers during runner cleanup.
-    KUBERNETES_CPU_LIMIT: "1"
-    KUBERNETES_MEMORY_LIMIT: "2Gi"
     MALLOC_ARENA_MAX: "2"
     RAYON_NUM_THREADS: "1"
   before_script:
     - !reference [.node, before_script]
     - cd apps/web
-    - ./node_modules/.bin/playwright install --with-deps ${CHROMIUM_INSTALL} chromium
     # One worker alone still retains a long-lived browser and dev server.
     # Run sequential shards in fresh processes and keep each shard's evidence.
     - |
@@ -129,9 +151,6 @@ browser:management:
 
 browser:collaboration:
   extends: .browser
-  variables:
-    # Viewer uses full Chromium while shared-editor uses the headless shell.
-    CHROMIUM_INSTALL: ""
   script:
     - node ci-webgl.mjs
     - export T3_CI_PREBUILT=true NODE_ENV=development

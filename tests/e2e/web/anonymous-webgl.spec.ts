@@ -16,14 +16,18 @@ test.beforeEach(async ({ page }) => {
     if (location.hostname !== '127.0.0.1') return
     const entry = new URL('/@react-three_fiber.js', location.href).href
     const { addEffect, _roots }: typeof import('@react-three/fiber') = await import(entry)
-    const initialized = new WeakSet()
+    const initialized = Symbol.for('t3.software-renderer')
     addEffect(() => {
       for (const { store } of _roots.values()) {
-        const { gl, viewport, setDpr } = store.getState()
-        if (!gl || initialized.has(gl)) continue
-        initialized.add(gl)
-        if (viewport.dpr !== .5) setDpr(.5)
-        if (gl.shadowMap.enabled) gl.shadowMap.enabled = false
+        const { gl, set, setDpr } = store.getState()
+        if (!gl || Reflect.has(gl, initialized)) continue
+        // Canvas.configure calls setDpr after pose updates. Writing the same
+        // viewport back to the store schedules another software frame.
+        const keepScale = () => { if (store.getState().viewport.dpr !== .5) setDpr(.5) }
+        set({ setDpr: keepScale })
+        keepScale()
+        Object.defineProperty(gl.shadowMap, 'enabled', { configurable: true, enumerable: true, get: () => false, set: () => {} })
+        Reflect.set(gl, initialized, true)
       }
     })
   })
@@ -48,6 +52,7 @@ async function controlRenderer(page: Page, selector: string) {
     const { _roots } = await import(resource.name)
     let state = _roots.get(canvas)?.store.getState()
     while (!state?.gl) { await new Promise<void>(resolve => requestAnimationFrame(() => resolve())); state = _roots.get(canvas)?.store.getState() }
+    if (Reflect.has(state.gl, Symbol.for('t3.software-renderer'))) return
     // Software-rendered interaction check only; no geometry/fidelity assessment.
     // Canvas.configure re-applies its declared DPR/shadows after pose updates.
     // Keep the existing software-only budget stable without changing geometry.
