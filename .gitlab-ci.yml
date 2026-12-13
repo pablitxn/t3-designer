@@ -37,27 +37,75 @@ quality:
     paths: [apps/web/dist/]
     expire_in: 7 days
 
-browser:
+.browser:
   extends: .node
   stage: browser
   needs: [quality]
-  script:
-    - pnpm --filter @t3-designer/web exec playwright install --with-deps chromium
-    - pnpm test:e2e:fast
-    - pnpm test:analytics
-    - pnpm test:accounts
-    - pnpm test:demo
-    - pnpm test:anonymous
-    - pnpm test:anonymous:webgl
-    - pnpm test:admin
-    - pnpm test:owner
-    - T3_QA_WEBGL=true pnpm test:owner
-    - pnpm test:shared-editor --project chromium-mobile-narrow --project chromium-mobile-wide --project chromium-desktop
-    - pnpm test:viewer
+  # Release the shared runner between groups. Keep each group within one pod.
+  resource_group: browser-$CI_COMMIT_REF_SLUG
+  variables:
+    KUBERNETES_CPU_LIMIT: "2"
+    KUBERNETES_MEMORY_LIMIT: "2Gi"
+    MALLOC_ARENA_MAX: "2"
+    RAYON_NUM_THREADS: "2"
+  before_script:
+    - !reference [.node, before_script]
+    - cd apps/web
+    - ./node_modules/.bin/playwright install --with-deps chromium
+    # One worker alone still retains a long-lived browser and dev server.
+    # Run sequential shards in fresh processes and keep each shard's evidence.
+    - |
+      run_shards() {
+        suite=$1
+        total=$2
+        shift 2
+        part=1
+        while [ "$part" -le "$total" ]; do
+          echo "Running $suite shard $part/$total"
+          case "$suite" in
+            fast) output="test-results/i18n/$part" ;;
+            ui|webgl) output="test-results/anonymous/$suite-$part/browser" ;;
+            *) output="../../artifacts/ci-browser/$suite/$part" ;;
+          esac
+          T3_ANONYMOUS_RUN_DIR="$PWD/test-results/anonymous/$suite-$part" \
+          T3_ADMIN_EVIDENCE_DIR="../../artifacts/qa-global-admin/$part" \
+          T3_QA_REPORT="/tmp/t3-shared-editor-report-$part.json" \
+          T3_VIEWER_EVIDENCE_DIR="../../artifacts/qa-project-viewer/$part" \
+          ./node_modules/.bin/playwright test --workers=1 --shard="$part/$total" --output="$output" "$@" || return 1
+          part=$((part + 1))
+        done
+      }
   artifacts:
     when: always
     paths: [apps/web/test-results/]
     expire_in: 1 day
+
+browser:
+  extends: .browser
+  script:
+    - run_shards fast 8 --grep-invert @webgl
+
+browser:public:
+  extends: .browser
+  script:
+    - ./node_modules/.bin/playwright test --workers=1 --config playwright.analytics.config.ts
+    - node --test test/private-auth.browser.ts
+    - ./node_modules/.bin/playwright test --config playwright.demo.config.ts
+    - run_shards ui 3 anonymous.spec.ts anonymous-details.spec.ts --config playwright.anonymous.config.ts
+    - T3_ANONYMOUS_WEBGL=1 run_shards webgl 3 anonymous-webgl.spec.ts --config playwright.anonymous.config.ts
+
+browser:management:
+  extends: .browser
+  script:
+    - run_shards admin 3 --config playwright.admin.config.ts
+    - run_shards owner 3 --config playwright.owner.config.ts
+    - T3_QA_WEBGL=true run_shards owner-webgl 3 --config playwright.owner.config.ts
+
+browser:collaboration:
+  extends: .browser
+  script:
+    - run_shards shared-editor 3 --config playwright.shared-editor.config.ts --project chromium-mobile-narrow --project chromium-mobile-wide --project chromium-desktop
+    - run_shards viewer 3 --config playwright.viewer.config.ts
 
 # Image publishing and production promotion are operator workflows. This public
 # pipeline has no required runner tags, private includes or deployment secrets.
