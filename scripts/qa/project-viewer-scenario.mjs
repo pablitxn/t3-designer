@@ -19,7 +19,7 @@ import { createApi } from '../../apps/api/src/server.ts'
 import { UsageStore } from '../../apps/api/src/usage.ts'
 import { BillingService, DEFAULT_BILLING_PRICES, migrateBilling } from '../../apps/api/src/billing.ts'
 import { createProjectFoundations, ProjectSnapshotSchema, FoundationModelsSchema, FoundationVersionSchema } from '@t3-designer/scene-schema'
-import { assembleFoundationScenes } from '../../apps/web/src/private/foundation-scenes.ts'
+import { assembleFoundationScenes } from '@t3-designer/scene-model/foundation-scenes'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
 export const demoPassword = 'viewer-local-demo-2026'

@@ -5,7 +5,7 @@ import { BufferGeometry, DoubleSide, ExtrudeGeometry, Float32BufferAttribute, Ob
 import { useTranslation } from 'react-i18next'
 import { roofHeightAt, type RoofSolarLayout, type RoofSurface } from '../energy/roof-layout'
 import type { SitePoint } from '../data/building-site'
-import type { SolarPosition } from '../lib/solar'
+import type { SolarPosition } from '@t3-designer/scene-model/solar'
 import { RooftopSolarPanels } from './RooftopSolarPanels'
 import { WebGLGuard } from './WebGLGuard'
 

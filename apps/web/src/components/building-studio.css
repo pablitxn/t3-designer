@@ -1,6 +1,6 @@
 .building-studio { min-width: 0; overflow: hidden; background: var(--settings-bg); color: var(--settings-text); }
 .building-studio .building-workspace { display: block; padding: 0; }
-.building-studio .building-viewport { margin: 0; border: 0; border-radius: 0; min-height: 410px; height: var(--studio-stage); }
+.building-studio .building-viewport { margin: 0; border: 0; border-radius: 0; min-height: 0; height: calc(100dvh - var(--studio-header-height)); max-height: none; }
 .building-studio-toolbar { z-index: 45; }
 .building-studio .building-study-switcher { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 0 0 22px; padding: 4px; border-radius: 8px; background: var(--settings-surface); }
 .building-studio .building-study-switcher button { border: 0; min-width: 0; padding: 10px 9px; background: transparent; font-size: 13px; font-weight: 580; line-height: 1.4; }
@@ -156,22 +156,24 @@
 .building-model-label[data-anchor=apartment]::before { transform: rotate(166deg); }
 .building-labels-overlay .cardinal-label { color: white; text-shadow: 0 1px 5px #191b20a3; font-size: 18px; font-weight: 750; }
 .building-labels-overlay .sun-position-label {
-  transform: translateY(-44px);
-  color: #aa5700;
+  --sun-diameter: 52px;
+  --sun-label-offset: 50px;
+  transform: translateY(calc(-1 * var(--sun-label-offset)));
+  color: #fff3bb;
   font-size: 17px;
   font-weight: 680;
   letter-spacing: -.035em;
   background: transparent;
-  text-shadow: 0 1px 3px white, 0 0 7px white;
+  text-shadow: 0 1px 3px #442000, 0 0 4px #442000, 0 0 7px #3a2108;
 }
-.sun-position-label::before {
+.building-labels-overlay .sun-position-label::before {
   content: "";
   position: absolute;
   left: 50%;
-  top: calc(50% + 44px);
+  top: calc(50% + var(--sun-label-offset));
   transform: translate(-50%, -50%);
-  width: 40px;
-  height: 40px;
+  width: var(--sun-diameter);
+  height: var(--sun-diameter);
   background: radial-gradient(white, #ffe859 33%, #ffb700 72%);
   box-shadow: 0 0 12px 5px #ffc400ba, 0 0 50px 18px #ffcd4955;
   border-radius: 50%;
@@ -197,8 +199,7 @@
   .building-layers svg { z-index: 1; pointer-events: none; }
   .building-labels-overlay .building-model-label { --leader: 36px; font-size: 12px; padding: 5px 8px; }
   .building-labels-overlay .cardinal-label { font-size: 13px; }
-  .building-labels-overlay .sun-position-label { font-size: 13px; transform: translateY(-24px); }
-  .sun-position-label::before { width: 20px; height: 20px; top: calc(50% + 24px); }
+  .building-labels-overlay .sun-position-label { --sun-diameter: 26px; --sun-label-offset: 27px; font-size: 13px; }
 }
 @media (max-width: 540px) {
   .building-labels-overlay .building-model-label:not([data-anchor=apartment]) { font-size: 11px; --leader: 14px; }
@@ -209,8 +210,7 @@
 }
 @media (min-width: 971px) and (max-height: 840px) {
   .building-labels-overlay .building-model-label { --leader: 45px; font-size: 13px; }
-  .building-labels-overlay .sun-position-label { font-size: 15px; transform: translateY(-35px); }
-  .sun-position-label::before { width: 30px; height: 30px; top: calc(50% + 35px); }
+  .building-labels-overlay .sun-position-label { --sun-diameter: 40px; --sun-label-offset: 40px; font-size: 15px; }
 }
 
 .building-labels-overlay .river-label {
@@ -234,5 +234,18 @@
   .designer .building-studio-toolbar .view-buttons button:nth-child(2) svg { display: block; }
   .designer .building-studio-toolbar .view-buttons button:nth-child(2) span {
     position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+  }
+}
+/* Keep the layer switches clear of the expanded timeline on short phones. */
+@media screen and (orientation: landscape) and (max-height: 400px) and (max-width: 1140px) {
+  .designer:has(> .building-studio) {
+    --studio-header-height: 56px;
+    .app-header { padding-inline: 10px 6px; }
+    .project-heading h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .workspace-switcher { margin-inline: 46px 102px; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+    .workspace-switcher button { flex-direction: column; padding: 0; gap: 3px; font-size: 11px; }
+    .workspace-switcher button > span:not(.compact-label) { display: none; }
+    .workspace-switcher .compact-label { display: block; }
+    .layer-palette { top: 56px; }
   }
 }

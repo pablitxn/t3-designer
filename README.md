@@ -292,13 +292,15 @@ render the editor's new finish/light overrides or photovoltaic installations.**
 | --- | --- |
 | [`apps/web`](apps/web) | React UI, Three.js scenes, editor, walkthrough and translations |
 | [`apps/api`](apps/api) | Accounts, credits, invitations, OpenAI jobs, Blender worker and downloads |
+| [`services`](services/README.md) | Reserved location for future .NET backends |
 | [`apps/web/src/data`](apps/web/src/data) | Canonical apartment, fixtures, building context and dossier |
-| [`apps/web/src/lib/solar.ts`](apps/web/src/lib/solar.ts) | Sun geometry and civil-time conversion |
+| [`packages/scene-model`](packages/scene-model) | Solar calculations, snapshots and multi-floor scene assembly shared by the API and web app |
 | [`apps/web/src/energy`](apps/web/src/energy) | Rooftop layout, generation and financial scenarios |
 | [`packages/scene-schema`](packages/scene-schema) | Validated scene, project and customization contracts |
 | [`packages/asset-schema`](packages/asset-schema) | Product requests, recipes and asset-library contracts |
 | [`packages/geometry`](packages/geometry) | Renderer-independent geometry helpers |
 | [`scripts/blender`](scripts/blender) | Asset generation, auditing, scene assembly and rendering |
+| [`tests`](tests/README.md) | Unit, integration and E2E tests, plus local evaluations |
 
 Geometry uses metres. See the [architecture guide](docs/architecture/architecture.md)
 for data ownership, coordinates and extension boundaries.

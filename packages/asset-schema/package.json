@@ -10,7 +10,7 @@
   "scripts": {
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "node --test tests/*.test.ts"
+    "test": "node --test ../../tests/units/asset-schema/*.test.ts"
   },
   "dependencies": {
     "zod": "^4.6.7"

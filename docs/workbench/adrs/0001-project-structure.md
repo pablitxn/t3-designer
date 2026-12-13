@@ -5,7 +5,7 @@ title: Project Structure
 description: "Where JavaScript applications, .NET backends, internal packages, tests and decision records belong during the backend migration."
 status: draft
 created: "2026-12-12"
-updated: "2026-12-12"
+updated: "2026-12-13"
 deciders: []
 tags: [architecture, monorepo, project-structure]
 supersedes: []
@@ -41,25 +41,34 @@ while the JavaScript and .NET backends coexist?
 | Layout | Benefit | Cost |
 | --- | --- | --- |
 | Keep all executables in `apps/` and tests beside their owners | Minimal changes to current paths | The Node workspace would need to distinguish .NET projects and test discovery would stay distributed. |
-| Separate application roots by runtime and group tests by purpose | Clear placement during migration and a single test entry point | Test runners and CI need explicit mapping to the components they cover. |
+| Separate application roots by runtime and group tests by purpose | Clear placement during migration and a shared test directory | Test runners and CI need explicit mapping to the components they cover. |
 | Group everything by business capability | The UI, backend and tests for a feature stay together | Existing workspace paths and build inputs would need broader changes before the first migration. |
 
 ## Decision
 
-**Proposed layout.** The table sets the target for new work. Existing files
-can move independently as their owners update the corresponding tooling.
+**Project layout.** Use the directory that owns the code. Group tests by
+purpose, then by the application, package or tool that they exercise.
 
 | Path | Responsibility | Example |
 | --- | --- | --- |
 | `apps/*` | Executable JavaScript or TypeScript applications, including the Node API during migration | `apps/web/`, `apps/api/` |
-| `services/*` | .NET backends, their libraries, solutions and build configuration | BFF and worker, names pending |
-| `packages/*` | Internal Node or TypeScript packages consumed through pnpm workspaces, with tasks coordinated by Turbo | `packages/scene-schema/`, `packages/asset-schema/`, `packages/geometry/` |
-| `tests/units/` | Isolated rules and functions | Layout eligibility |
-| `tests/integration/` | Boundaries between components or providers | BFF compatibility with the projects API |
-| `tests/e2e/` | User journeys across applications | Request a comparison and retrieve it after reloading |
-| `tests/evals/` | Quality evaluations with inputs and scoring criteria | Compare generated furniture against reference dimensions |
+| [`services/*`](../../../services/README.md) | .NET backends, their libraries, solutions and build configuration | BFF and worker, names pending |
+| `packages/*` | Internal Node or TypeScript packages consumed through pnpm workspaces, with tasks coordinated by Turbo | `scene-schema`, `asset-schema`, `geometry` and `scene-model` |
+| `tests/units/` | Isolated rules and functions | Solar position |
+| `tests/integration/` | Boundaries between components or providers | Project storage and scene assembly |
+| `tests/e2e/` | User journeys across applications | Sign in, share a project and revoke access |
+| `tests/evals/` | Quality evaluations with inputs and scoring criteria | Compare route planning times and reachable rooms |
+| `specs/NNNN-<slug>/` | Business requirements and implementation plans under [ADR-0002](0002-spec-driven-development.md) | `requirements.md` and `tasks.md` |
 | `docs/workbench/adrs/` | Markdown records under discussion | This draft |
-| `docs/decisions/` | Published architecture decisions | The same ID and filename after approval and publication |
+| [`docs/decisions/`](../../decisions/README.md) | Published architecture decisions | The same ID and filename after approval and publication |
+
+**Build and test commands.** Node and .NET have independent entry points.
+Turbo coordinates JavaScript and TypeScript tasks only. Contributors build
+and test .NET projects directly with `dotnet build` and `dotnet test`.
+
+**Infrastructure.** Keep sensitive pipeline and deployment details in a private
+`infra/` directory outside the open-source T3 Designer repository. Existing
+public build and deployment files stay in place.
 
 ## Rationale
 
@@ -71,27 +80,42 @@ adapter can isolate it from product code.
 
 ## Consequences
 
-The [API image](../../../Dockerfile.api) currently copies solar calculation and
-scene assembly modules from the web application. The [project API](../../../apps/api/src/projects.ts)
-also imports a private web module. These are candidates for extraction when
-their contracts are understood. Moving folders alone would leave the coupling
-in place.
+The [generation model](../../../apps/api/src/project-generation-model.ts)
+and [foundation model](../../../apps/api/src/foundation-agent-model.ts)
+use the public [geometry package](../../../packages/geometry/package.json).
+The [API manifest](../../../apps/api/package.json) declares both geometry
+and [scene-model](../../../packages/scene-model/package.json). The latter
+owns solar calculations and the scene assembly used by the
+[project API](../../../apps/api/src/projects.ts) and web editor.
+The [API image](../../../Dockerfile.api) can run without the web application.
 
-The [root scripts](../../../package.json) and [Playwright configuration](../../../apps/web/playwright.config.ts)
-currently discover tests in several locations. A centralized test tree needs
-explicit runner paths and ownership. Grouping by purpose takes precedence over
-runtime for tests, including .NET test projects.
+The [test guide](../../../tests/README.md) maps the central tree to the
+[root scripts](../../../package.json) and package commands. Keep the
+[Playwright configuration](../../../apps/web/playwright.config.ts) with
+the web application to preserve the server working directory and report paths.
+Include external test paths in TypeScript projects and Turbo cache inputs.
+Apply the same test categories to future .NET test projects.
 
 ## Validation
 
-- Before moving a suite, compare discovered test cases and CI report paths
-  before and after the move. Check that the suite runs exactly once.
+- When the first .NET service lands, verify that its build and tests run
+  without pnpm or Turbo and that the Node build runs without the .NET SDK.
+- Before moving a suite, record the runner, configuration, project, cases
+  and [CI report paths](../../../.github/workflows/ci.yml). Compare them
+  after the move. Each intended combination must run exactly once.
+  For example, [Playwright](../../../apps/web/playwright.admin.config.ts)
+  runs `global-admin.browser.ts` while [Node](../../../apps/web/package.json)
+  runs `private-auth.browser.ts`. A shared file suffix cannot select the runner.
 - For each migrated endpoint, exercise the same client contract against both
   implementations before switching traffic.
-- Verify that a new internal package can be consumed through its public exports
-  without importing another application's private source.
+- For the geometry migration, check both API imports and the dependency
+  declaration. Run the API tests in the workspace. Run the [image smoke test](../../../scripts/ci/smoke-api-runtime.mjs)
+  in the built image. The filtered production install must resolve the package.
 
-These are proposed checks for later implementation.
+The [local migration report](../../qa/project-structure-2026-12-13.md)
+records the checks that apply to the current Node and Python code.
+Service builds and endpoint comparisons remain pending until a .NET
+implementation exists.
 
 ## Reconsideration criteria
 
@@ -107,20 +131,19 @@ belong under `services/`. Internal Node abstractions belong under `packages/`.
 The four root test categories and both ADR locations are agreed. The record
 itself remains open.
 
-### Pending decisions
+### Decisions deferred to other ADRs
 
-- **Next question.** Should Turbo invoke .NET tasks through root commands,
-  or should Node and .NET keep independent build entry points?
-- Choose a standard service naming convention and solution layout. Decide
-  whether the BFF and worker share a domain in a separate architecture ADR.
-- Decide whether this repository needs an `infra/` directory. Omit it from
-  the proposed layout for now. Existing deployment files remain in place.
-- Decide where lightweight feature specs live. Define the OKF documentation
-  conventions separately. Hexagonal architecture and workflow orchestration
-  also remain open.
+- Choose service names and the .NET solution layout when defining the backend
+  and service architecture. Decide then whether the BFF and worker share a domain.
+- Address OKF documentation conventions, hexagonal architecture and workflow
+  orchestration in later ADRs.
 
 ### Discussion history
 
 - 2026-12-12 — Expanded `apps/` to include the existing JavaScript API during
   migration. Moved the proposed test root out of `services/` so all runtimes
   follow the same categories. Chose `docs/decisions/` for published records.
+- 2026-12-13 — Kept build commands independent across runtimes and placed
+  sensitive infrastructure outside the public repository.
+- 2026-12-13 — Applied the shared package boundaries and test layout locally.
+  Kept the record in draft. Reserved the service and publication directories.

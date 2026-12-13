@@ -1,6 +1,7 @@
 // © IGN BD TOPO®, Licence Ouverte 2.0, retrieved 2026-12-12. Local metric
 // derivatives for scenery only. See docs/research/building-research.md.
 import type { BuildingFootprint, SitePoint, SiteRoad } from './building-site.ts'
+import { extendedBlocks, extendedStreets } from './odet-extension.ts'
 
 const blocks: [height: number, roofRange: number, floors: number | null, ring: SitePoint[], ...holes: SitePoint[][]][] = [
   [12.8,4.9,null,[[111.7,-151.7],[113,-145.8],[108.2,-144.4],[100.4,-142.6],[97.4,-152.8],[95.5,-159.3],[96.9,-159.8],[97.5,-159.8],[110.5,-163.1],[110.6,-163.1],[113.7,-163.9],[113.9,-163.9],[119,-165.1],[122,-166],[130.5,-168],[137.1,-169.7],[139,-162.3],[131.9,-160.9],[132,-160.7],[132.2,-160],[118.1,-156.7],[118.2,-156.1],[111.1,-154.5]]],
@@ -202,7 +203,7 @@ const streets: [width: number, path: number, points: SitePoint[]][] = [
   [6,0,[[200.9,-19.8],[198.9,-23.1],[195.4,-26.2],[192.2,-27.7]]],
   [4,0,[[91.9,-41.6],[110.9,-43.2],[131.3,-44.2]]],
   [4,0,[[-123.5,149.8],[-99.6,201.7]]],
-  [4,0,[[-36.4,-187.4],[-27.1,-182.4],[-22.9,-177.1],[-19.8,-170.2],[-12.6,-125]]],
+  [4,0,[[-36.4,-187.4],[-25.1,-184.8],[-22.9,-177.1],[-19.8,-170.2],[-12.6,-125]]],
   [1.8,1,[[176.6,-123.9],[169,-134.3]]],
   [1.8,1,[[-74.8,-156],[-69.2,-151.2],[-58,-151.5],[-57.5,-138],[-61.4,-135.1],[-63,-126.4],[-60.3,-110.6],[-60.6,-108.1],[-68.6,-104.4],[-72.1,-99.3],[-73.4,-96.3],[-82.2,-92.2],[-88.5,-88.7],[-92,-89.8],[-95.6,-88.7]]],
   [4,0,[[172.8,144],[162.2,98.3],[147.4,18.4],[140,-3.9]]],
@@ -297,11 +298,11 @@ const streets: [width: number, path: number, points: SitePoint[]][] = [
   [4,0,[[-55.1,-184.6],[-68.3,-183.1],[-72.1,-182],[-73.4,-180.4],[-73.7,-177.2],[-73.2,-159.5],[-73.7,-157.6],[-74.8,-156]]],
 ]
 
-export const outerBuildings: BuildingFootprint[] = blocks.map(([height, roofHeight, floors, footprint, ...holes], i) => ({
+export const outerBuildings: BuildingFootprint[] = [...blocks, ...extendedBlocks].map(([height, roofHeight, floors, footprint, ...holes], i) => ({
   id: 'quay-block-' + i, rnbId: null, isTarget: false, label: '', footprint, holes,
   height, roofHeight, floors, groundAltitude: null, groundOffset: 0,
   planarAccuracy: null, verticalAccuracy: null, source: 'generalized-demo',
 }))
-export const outerRoads: SiteRoad[] = streets.map(([width, path, points], i) => ({
+export const outerRoads: SiteRoad[] = [...streets, ...extendedStreets].map(([width, path, points], i) => ({
   id: 'quay-street-' + i, name: '', width, isPath: Boolean(path), points,
 }))

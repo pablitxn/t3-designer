@@ -1,9 +1,9 @@
 import { SITE_BUILDINGS, SITE_ROADS, type SitePoint, type SiteRoad } from '../data/building-site.ts'
 import { outerBuildings, outerRoads } from '../data/odet-blocks.ts'
-import { bankX, bridges, eastBank, shoreClearance, westBank } from '../data/odet.ts'
+import { bankX, bridges, cathedral, eastBank, shoreClearance, westBank } from '../data/odet.ts'
 import { nearTree, siteRandom, siteTrees, treeClearance, type Tree } from './site-trees.ts'
 
-export const district = [...SITE_BUILDINGS, ...outerBuildings]
+export const district = [...SITE_BUILDINGS, ...outerBuildings, cathedral]
 
 // The public dataset ends at the original 110 m crop. These short links
 // join the two street networks visually. They have no routing semantics.
@@ -56,8 +56,8 @@ export function riverTrees(seed = 413) {
     }
   }
   // Soften the transition from the dense inner blocks to the distant skyline.
-  for (let i = 0; i < 430 && trees.length < 310; i++) {
-    const angle = random() * 2 * Math.PI, distance = 102 + random() * 109
+  for (let i = 0; i < 580 && trees.length < 310; i++) {
+    const angle = random() * 2 * Math.PI, distance = 102 + random() * 218
     const position: SitePoint = [Math.cos(angle) * distance, Math.sin(angle) * distance]
     if (shoreClearance(position) > 10) plant(position, 6 + random() * 9)
   }

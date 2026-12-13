@@ -1324,13 +1324,13 @@
     "confidence": "estimated",
     "position": [
       -12.387032360095933,
-      9.3,
+      12.4,
       -12.126983424462146
     ],
     "rotationY": -0.5374010334436539,
-    "floorIndex": 3,
+    "floorIndex": 4,
     "storeyHeight": 3.1,
-    "floorElevation": 9.3,
+    "floorElevation": 12.4,
     "facadeOffset": 5.5,
     "exteriorInset": 0.09,
     "wallHeight": 2.7,
@@ -1344,8 +1344,8 @@
     },
     "livingFacadeAzimuth": 210.79081112229017,
     "bedroomFacadeAzimuth": 30.790811122290165,
-    "label": "T3 · 3.er piso estimado",
-    "assumption": "Ubicación ilustrativa del modelo: tercer piso, living hacia el patio suroeste y habitaciones hacia el noreste."
+    "label": "T3 · 4.º y último piso",
+    "assumption": "Último piso, con el living hacia el patio suroeste y las habitaciones hacia el noreste."
   },
   "geometry": {
     "walls": [
@@ -2185,8 +2185,8 @@
           -9.051642077751865
         ]
       ],
-      "belowTop": 9.16,
-      "ceilingBase": 12
+      "belowTop": 12.26,
+      "ceilingBase": 15.100000000000001
     }
   },
   "site": {

@@ -2,9 +2,9 @@ import { invalidateUsageCall } from './usage.ts'
 import { traceEvent, traceStep } from './telemetry.ts'
 import { z } from 'zod'
 import { ApartmentSchema, ProjectSnapshotSchema, type Apartment, type Point2D, type ProjectSnapshot } from '@t3-designer/scene-schema'
-import { segmentWall, wallLength, wallRotation } from '../../../packages/geometry/src/index.ts'
-import { buildSiteSolarSnapshot } from '../../web/src/lib/solar-snapshot.ts'
-import { getLocalDate } from '../../web/src/lib/solar.ts'
+import { segmentWall, wallLength, wallRotation } from '@t3-designer/geometry'
+import { buildSiteSolarSnapshot } from '@t3-designer/scene-model/solar-snapshot'
+import { getLocalDate } from '@t3-designer/scene-model/solar'
 import { openaiVisualTurn } from './openai.ts'
 
 export const ProjectGenerationInputSchema = z.object({

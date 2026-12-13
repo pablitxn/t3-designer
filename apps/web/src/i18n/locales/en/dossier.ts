@@ -104,10 +104,12 @@ const dossier = {
     "oneBuilding": "One demonstration building",
     "rnbRelation": "Internal references for a fictional residence, with a public example location in Quimper.",
     "consultBuilding": "View building and plot",
-    "floorConfirmation": "Third floor, balcony and cellar.",
-    "floorDescription": "A third-floor T3 with two bedrooms, a courtyard-facing balcony and a separate cellar. Annex areas are shown separately from the interior.",
+    "floorConfirmation": "Top floor, balcony and cellar.",
+    "floorDescription": "A top-floor T3 with two bedrooms, a courtyard-facing balcony and a separate cellar. Annex areas are shown separately from the interior.",
     "seePending": "Explore the complete demo",
     "documentedIdentity": "Demonstration identity",
+    "identityDetails": "Details",
+    "identityMap": "Map",
     "allSources": "View all sources",
     "tourApartment": "Explore the apartment",
     "returnInterior": "Return to the interior and its light",
@@ -152,9 +154,6 @@ const dossier = {
     "libraryNote": "The fictional scenario, geometry and calculations have their own references. Official guides are included as methodological material and do not establish the invented values.",
     "downloadExtract": "Download example data",
     "questionsIntro": "The scenario is complete and its fictional data is distinguished from model estimates.",
-    "footerTitle": "Résidence du Jardin · Complete demo",
-    "footerDescription": "Fictional 2026 scenario, illustrative geometry and methodological references.",
-    "footerDate": "Demo · October 2026",
     "sitePlanAlt": "Local plan of the demonstration plot and building, north up",
     "apartmentPlanAlt": "Schematic apartment plan: reported areas and estimated shapes",
     "mapPlot": "Plot {{label}} · demo",
@@ -258,7 +257,7 @@ const dossier = {
       "note": "Value retained as a model example. It is not a verified characteristic of an identified property or an independent measurement."
     },
     "building-storeys": {
-      "label": "Illustrative storeys",
+      "label": "Storeys including the ground floor",
       "value": "{{value}}",
       "note": "Value retained as a model example. It is not a verified characteristic of an identified property or an independent measurement."
     },
@@ -304,13 +303,13 @@ const dossier = {
     },
     "floor-plan": {
       "label": "Represented floor",
-      "value": "Illustrative third floor",
+      "value": "{{apartmentFloor}}",
       "note": "Value retained as a model example. It is not a verified characteristic of an identified property or an independent measurement."
     },
     "floor-model": {
       "label": "Model floor",
-      "value": "Illustrative third floor",
-      "note": "Illustrative third floor with a balcony facing the courtyard. The cellar is presented as an annex separate from the interior."
+      "value": "{{apartmentFloor}}",
+      "note": "The apartment sits directly beneath the roof. The balcony faces the courtyard. The cellar is presented as an annex separate from the interior."
     },
     "living-orientation": {
       "label": "Living room and kitchen facing the courtyard",

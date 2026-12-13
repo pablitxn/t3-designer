@@ -112,7 +112,7 @@ and browser tests; they do not certify model fidelity, physics or deployment.
 
 ```sh
 pnpm exec eslint scripts/capture_readme*.mjs
-node --test scripts/test/documentation.test.ts
+node --test tests/integration/scripts/documentation.test.ts
 git diff --check
 ```
 

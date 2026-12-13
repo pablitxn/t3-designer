@@ -1,5 +1,5 @@
 import { BUILDING_SITE } from '../data/building-site'
-import { getLocalMinutes, type SolarPathPoint } from '../lib/solar'
+import { getLocalMinutes, type SolarPathPoint } from '@t3-designer/scene-model/solar'
 import type { SolarStudy } from '../lib/useSolarStudy'
 import { useTranslation } from 'react-i18next'
 import { useLocale } from '../i18n/useLocale'

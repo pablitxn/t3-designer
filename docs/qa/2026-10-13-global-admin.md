@@ -110,7 +110,7 @@ not absolute absence of defects.
 Additional backend regression: personal/shared invitations concurrently compete
 for final place; only one persists. Revocation/expiration release places; stale
 canInvite metadata cannot invite after demotion.
-[invitation-capacity.test.ts](../../apps/api/test/invitation-capacity.test.ts).
+[invitation-capacity.test.ts](../../tests/integration/api/invitation-capacity.test.ts).
 Previous invitation suite also passes tier/permissions/concurrent redemption/
 expiration/revocation/inviter suspension/demotion.
 
@@ -192,8 +192,8 @@ real-call measurements.
 6. Standard creates manual private project; admin opening copied URL must lack
    access. Standard has no Invitations even with mock subscription.
 
-Automation: [UI suite](../../apps/web/test/global-admin.browser.ts),
-[fixtures](../../apps/web/test/global-admin-fixture.ts),
+Automation: [UI suite](../../tests/e2e/web/global-admin.browser.ts),
+[fixtures](../../tests/e2e/web/global-admin-fixture.ts),
 [config](../../apps/web/playwright.admin.config.ts). For another machine with WebKit:
 
 ```sh

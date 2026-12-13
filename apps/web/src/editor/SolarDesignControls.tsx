@@ -2,7 +2,7 @@ import { input } from '../private/ui'
 import { useState, type FormEvent } from 'react'
 import type { ProjectSnapshot } from '@t3-designer/scene-schema'
 import { useLocale } from '../i18n/useLocale'
-import { buildSiteSolarSnapshot } from '../lib/solar-snapshot'
+import { buildSiteSolarSnapshot } from '@t3-designer/scene-model/solar-snapshot'
 
 const copy = {
   es: { title: 'Luz natural · fecha y hora', date: 'Fecha del estudio', time: 'Hora del edificio', apply: 'Aplicar fecha y hora', hint: 'La misma fecha y hora se usan para comparar todas las distribuciones.', error: 'Revisá la fecha y la hora. Si cambia el horario de verano, elegí una hora válida y la primera o segunda ocurrencia.', occurrence: 'Hora repetida por cambio de horario', reject: 'Pedir una selección si se repite', earlier: 'Primera ocurrencia', later: 'Segunda ocurrencia', walls: 'Mostrar paredes completas' },

@@ -23,7 +23,12 @@ export function useExpandedWorkspace() {
     document.body.style.overflow = 'hidden'
     function keys(event: KeyboardEvent) {
       if (event.defaultPrevented) return
-      if (event.key === 'Escape') { event.preventDefault(); setExpanded(false); return }
+      if (event.key === 'Escape') {
+        if (element.querySelector(':popover-open')) return
+        event.preventDefault()
+        setExpanded(false)
+        return
+      }
       if (event.key !== 'Tab') return
       const controls = [...element.querySelectorAll<HTMLElement>('button, a[href], input, select, textarea, summary, [tabindex]')]
         .filter(control => control.tabIndex >= 0 && !control.matches(':disabled') && control.getClientRects().length > 0)

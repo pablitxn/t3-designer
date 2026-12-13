@@ -47,8 +47,7 @@
     }
 
     .workspace-loading, .eyebrow, .stage-label, .area-stat > span,
-    .app-footer, .footer-label, .wall-height span,
-    .building-footer > a { color: var(--settings-muted); }
+    .app-footer, .footer-label, .wall-height span { color: var(--settings-muted); }
     .area-stat { border-color: var(--settings-border); }
     .estimate-badge { color: var(--ui-warm); background: var(--ui-warm-surface); }
     .inspector-tabs, .building-section-options {

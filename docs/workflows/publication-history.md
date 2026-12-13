@@ -59,5 +59,5 @@ Node must be available on the pushing process's `PATH`. Refresh both copied modu
 Validation fixtures exercise clean current trees with leaked ancestors, metadata, compressed assets renamed later, multiple pushed refs, ignored deletions and a copied hook invoked from another worktree:
 
 ```sh
-node --test scripts/test/public-history.test.ts
+node --test tests/integration/scripts/public-history.test.ts
 ```

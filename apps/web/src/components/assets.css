@@ -202,7 +202,7 @@
   margin: 0 auto;
   padding-top: 32px;
 }
-.public-asset-gallery > :is(header, aside, p) { grid-column: 1 / -1; margin: 0; }
+.public-asset-gallery > :is(header, aside) { grid-column: 1 / -1; margin: 0; }
 .public-asset-gallery .workshop-heading h2 { margin-top: 0; }
 .public-asset-gallery .workshop-primary { text-decoration: none; width: auto; flex-shrink: 0; }
 .public-asset-gallery .workshop-library { position: sticky; top: 20px; min-width: 0; }
@@ -293,15 +293,6 @@
 .public-asset-gallery .workshop-draft { border-radius: 6px; font-weight: 550; font-size: 12px; }
 .public-asset-gallery .workshop-draft-help { margin-bottom: 12px; }
 .public-asset-gallery .workshop-review-notes { margin-top: 8px; }
-.public-asset-gallery .workshop-detail-followup h4 { font-size: 16px; margin-bottom: 6px; }
-.public-gallery-history-help { color: var(--workshop-muted); font-size: 13px; line-height: 1.6; margin: 0 0 16px; }
-.public-gallery-history { list-style: none; padding: 0; margin: 0; }
-.public-gallery-history li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 16px; padding: 16px 0; border-top: 1px solid var(--workshop-border); }
-.public-gallery-history li:last-child { padding-bottom: 0; }
-.public-gallery-history button { align-self: start; padding: 10px 14px; border: 1px solid var(--workshop-border); border-radius: 9px; background: var(--workshop-bg); color: var(--workshop-muted); font-size: 13px; font-weight: 550; }
-.public-gallery-history button:hover, .public-gallery-history button[aria-pressed='true'] { border-color: var(--workshop-accent); color: var(--workshop-accent); background: var(--settings-accent-soft); }
-.public-gallery-history time { color: var(--workshop-muted); font-size: 12px; }
-.public-gallery-history p { color: var(--workshop-text); font-size: 13px; line-height: 1.6; margin: 6px 0 0; }
 .public-gallery-account { display: flex; align-items: center; gap: 32px; justify-content: space-between; background: var(--workshop-surface); }
 .public-gallery-account p { max-width: 670px; color: var(--workshop-muted); font-size: 14px; line-height: 1.6; margin: 8px 0 0; }
 .public-preview-error { display: grid; justify-items: center; gap: 12px; padding: 24px; text-align: center; color: var(--workshop-muted); }
@@ -336,8 +327,6 @@
   .public-gallery-grid .workshop-card-title { font-size: clamp(10px, 2.7vw, 12px); letter-spacing: -.025em; }
   .public-asset-gallery .workshop-preview-tabs { display: grid; grid-template-columns: 1fr 1fr; width: 100%; margin-top: 12px; }
   .public-asset-gallery .workshop-preview-tabs button { font-size: 13px; padding: 6px 3px; }
-  .public-gallery-history li { grid-template-columns: 1fr; gap: 9px; }
-  .public-gallery-history button { justify-self: start; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .public-gallery-grid .workshop-card { transition: background .16s, border-color .16s; }

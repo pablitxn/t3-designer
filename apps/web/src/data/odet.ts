@@ -1,4 +1,23 @@
-import type { SitePoint } from './building-site.ts'
+import type { BuildingFootprint, SitePoint } from './building-site.ts'
+
+// The west portal faces the adapted square. The actual landmark is offset
+// within the demo to clear the original road and preserve the study buildings.
+export const cathedralPortal: SitePoint = [-47.7, -180.75]
+export const cathedralYaw = 11 * Math.PI / 180
+export function cathedralPoint(x: number, z: number): SitePoint {
+  const c = Math.cos(cathedralYaw), s = Math.sin(cathedralYaw)
+  return [cathedralPortal[0] + x * c + z * s, cathedralPortal[1] + z * c - x * s]
+}
+export const cathedral: BuildingFootprint = {
+  id: 'quay-saint-corentin', rnbId: null, isTarget: false, label: 'Saint-Corentin',
+  height: 19.3, roofHeight: 0, floors: null, groundAltitude: null, groundOffset: 0,
+  planarAccuracy: null, verticalAccuracy: null, source: 'estimated',
+  footprint: [
+    [-17, 0], [17, 0], [17, 12], [12, 12], [12, 43], [18, 43], [18, 54], [12, 54],
+    [12, 78], [10, 84], [6, 89], [0, 92.45], [-6, 89], [-10, 84], [-12, 78],
+    [-12, 54], [-18, 54], [-18, 43], [-12, 43], [-12, 12], [-17, 12],
+  ].map(([x, z]) => cathedralPoint(x, z)),
+}
 
 // Adapted from © IGN BD TOPO®, Licence Ouverte 2.0, 2026-12-12.
 // The public centre's quays are rotated into the demo frame. The bend is

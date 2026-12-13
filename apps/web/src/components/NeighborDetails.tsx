@@ -86,11 +86,11 @@ export function WindowFinish({ altitude, modeledMullions = false }: { altitude: 
 
 /** Visible details only. Solar occluders, collision and picking all retain
  * their original geometry. Changing the hour updates one material scalar. */
-export function NeighborDetails({ buildings, altitude, flatDatum = false, includeWalls = false }: {
-  buildings: BuildingFootprint[]; altitude: number; flatDatum?: boolean; includeWalls?: boolean
+export function NeighborDetails({ buildings, altitude, flatDatum = false, includeWalls = false, local = false }: {
+  buildings: BuildingFootprint[]; altitude: number; flatDatum?: boolean; includeWalls?: boolean; local?: boolean
 }) {
   const receiveShadow = useContext(SiteShadowCoverage)
-  const geometry = useMemo(() => neighborGeometry(buildings, flatDatum, includeWalls), [buildings, flatDatum, includeWalls])
+  const geometry = useMemo(() => neighborGeometry(buildings, flatDatum, includeWalls, local), [buildings, flatDatum, includeWalls, local])
   const maps = useMemo(() => ({ slate: roofMap(true), zinc: roofMap(false) }), [])
   useEffect(() => () => { for (const mesh of Object.values(geometry)) mesh.dispose() }, [geometry])
   useEffect(() => () => { maps.slate.dispose(); maps.zinc.dispose() }, [maps])

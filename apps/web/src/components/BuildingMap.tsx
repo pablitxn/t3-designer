@@ -3,8 +3,10 @@ import type { Map as MapLibreMap, Marker as MapLibreMarker } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import mapWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import { DEMO_GOOGLE_MAPS_URL, DEMO_LOCATION } from '../data/demo-location'
+import { localSite } from '../data/local-site'
 import { useLocale } from '../i18n/useLocale'
 import { buildingMapCopy } from './building-map-copy'
+import { LocalSiteMap } from './LocalSiteMap'
 import '../building-map.css'
 
 // A public square is the demo's illustrative location, independent from the
@@ -12,7 +14,12 @@ import '../building-map.css'
 const center: [number, number] = [DEMO_LOCATION.longitude, DEMO_LOCATION.latitude]
 const camera = { center, zoom: 16.3, bearing: 0, pitch: 0 }
 
-export function BuildingMap({ resetRevision }: { resetRevision: number }) {
+export function BuildingMap({ resetRevision }: { resetRevision?: number }) {
+  if (import.meta.env.DEV && localSite) return <LocalSiteMap site={localSite} resetRevision={resetRevision} />
+  return <DemoMap resetRevision={resetRevision} />
+}
+
+function DemoMap({ resetRevision }: { resetRevision?: number }) {
   const { locale } = useLocale()
   const copy = buildingMapCopy[locale]
   const container = useRef<HTMLDivElement>(null)

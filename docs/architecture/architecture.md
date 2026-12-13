@@ -13,7 +13,7 @@ required to recover the current model.
 | `packages/scene-schema/src/project.ts` | Versioned export contract, placement, world geometry, solar instants and cross-reference validation. |
 | `packages/geometry` | Pure polygon, bounds and wall-solid calculations; no React, Three.js or Blender dependencies. |
 | `apps/web/src/data` | Canonical T3 reconstruction, geographic extract, fixture catalog and estimated apartment registration. |
-| `apps/web/src/lib/solar.ts` | Pure astronomy and Paris civil-time conversion, independent of the renderer. |
+| [`packages/scene-model`](../../packages/scene-model/package.json) | Solar calculations, site snapshots and multi-floor scene assembly shared by the API and web application. |
 | `apps/web/src/lib/useSolarStudy.ts`, `useApartmentView.ts` | Interaction state and actions. Shared solar/selection state lives above the workspace switch. |
 | `apps/web/src/components/*Explorer.tsx`, `SolarControls.tsx` | Inspector, navigation and controls; no astronomical equations or geometric source data. |
 | `apps/web/src/components/*Scene.tsx`, `Apartment.tsx`, `BuildingContext.tsx` | Three.js geometry, materials, lights, cameras and presentation cuts. |
@@ -24,7 +24,12 @@ required to recover the current model.
 
 ```mermaid
 flowchart LR
-  Data[Canonical data + solar] --> Web[React / Three.js]
+  Data[Canonical demo data] --> Web[React / Three.js]
+  Model[Scene model] --> Web
+  Model --> API[Node API]
+  Model --> Snapshot
+  Geometry --> Model
+  Schema --> Model
   Schema[Scene schema] --> Data
   Geometry[Pure geometry] --> Web
   Data --> Snapshot[Snapshot builder]
@@ -36,6 +41,11 @@ flowchart LR
   JSON --> Blender
   Blender --> Output[Generated blend + render]
 ```
+
+The API and web app import `@t3-designer/geometry` and the public
+`@t3-designer/scene-model` entries for `solar`, `solar-snapshot` and
+`foundation-scenes`. The API image installs the API's production dependency
+tree. Its smoke test checks that the web app is absent.
 
 Project-specific data stays in the existing web data directory for now. The
 exporter imports only these pure modules, never React or the renderer. Extracting
@@ -83,6 +93,10 @@ For an alternate date use `--output artifacts/scenes/winter.json` to preserve th
 checked-in baseline. Full commands are in [Blender workflow](../workflows/blender.md).
 
 ## Validation and review outcome
+
+The [test guide](../../tests/README.md) maps each test category to its
+runner. The [workspace test](../../tests/integration/scripts/workspace.test.ts)
+checks that application and package code uses declared workspace imports.
 
 `pnpm check` runs lint, TypeScript, domain/geometry/solar/export tests, pure Python
 adapter/audit tests, deterministic snapshot verification and the production web

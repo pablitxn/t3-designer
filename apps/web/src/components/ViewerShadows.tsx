@@ -1,7 +1,7 @@
 import { memo, useLayoutEffect } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import type { Apartment, Fixture } from '@t3-designer/scene-schema'
-import type { SolarPosition } from '../lib/solar'
+import type { SolarPosition } from '@t3-designer/scene-model/solar'
 import type { RoofSolarLayout } from '../energy/roof-layout'
 import { useDemoLamp } from '../lib/demo-lamp'
 

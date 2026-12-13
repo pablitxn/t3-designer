@@ -395,7 +395,7 @@
       "note": "Área de anexo ilustrativa, fuera del total interior; el subsuelo no está modelado."
     },
     "floor-plan": {
-      "value": "3.er piso ilustrativo",
+      "value": "4.º y último piso",
       "status": "estimated",
       "review": "checked",
       "scope": "Departamento",
@@ -405,14 +405,14 @@
       "note": "El plano describe la planta ilustrativa del modelo, sin referencia a un diagnóstico real."
     },
     "floor-model": {
-      "value": "3.er piso estimado",
+      "value": "4.º y último piso",
       "status": "estimated",
       "review": "checked",
       "scope": "Departamento",
       "sourceIds": [
         "model"
       ],
-      "note": "Tercera planta ilustrativa, con balcón orientado al patio. La cave se presenta como un anexo independiente del interior."
+      "note": "El departamento está justo debajo de la cubierta. El balcón da al patio. La cave se presenta como un anexo independiente del interior."
     },
     "living-orientation": {
       "value": "Suroeste · 210,79°",

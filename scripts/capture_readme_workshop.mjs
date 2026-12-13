@@ -111,7 +111,7 @@ try {
   await page.goto(`${galleryOrigin}/#assets`)
   await page.getByTestId('privacy-preferences').waitFor()
   if (await page.getByTestId('analytics-reject').isVisible()) await page.getByTestId('analytics-reject').click()
-  await page.getByRole('heading', { name: 'Objects with a history.', exact: true }).waitFor()
+  await page.getByRole('heading', { name: 'Furniture and decor', exact: true }).waitFor()
   await page.locator('html').evaluate(element => element.ownerDocument.fonts.ready)
   await settle()
   if (process.env.README_WORKSHOP_SKIP_GALLERY !== '1') {

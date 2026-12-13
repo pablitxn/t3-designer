@@ -8,7 +8,7 @@ const port = Number(process.env.T3_DEMO_E2E_PORT ?? 4185)
 const baseURL = `http://127.0.0.1:${port}`
 
 export default defineConfig({
-  testDir: './e2e', testMatch: 'demo.spec.ts', fullyParallel: false, workers: 1,
+  testDir: '../../tests/e2e/web', testMatch: 'demo.spec.ts', fullyParallel: false, workers: 1,
   forbidOnly: !!process.env.CI, retries: 0, reporter: 'list',
   outputDir: join(outputDirectory, 'test-results'),
   use: { baseURL, locale: 'en-GB', viewport: { width: 1440, height: 1000 },

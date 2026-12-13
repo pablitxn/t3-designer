@@ -1,0 +1,4 @@
+interface:
+  display_name: "Spec Workbench"
+  short_description: "Draft and review T3 specs around business goals"
+  default_prompt: "Use $spec-workbench to refine a T3 feature spec using the current workflow and any decisions already made."

@@ -9,7 +9,7 @@ const viewports = [
 ]
 const engines = process.env.T3_QA_WEBKIT === 'true' ? ['chromium', 'webkit'] as const : ['chromium'] as const
 export default defineConfig({
-  testDir: './test', testMatch: 'global-admin.browser.ts', workers: 1, timeout: 90_000, fullyParallel: false,
+  testDir: '../../tests/e2e/web', testMatch: 'global-admin.browser.ts', workers: 1, timeout: 90_000, fullyParallel: false,
   outputDir: `${evidenceDir}/browser`,
   reporter: [['list'], ['json', { outputFile: `${evidenceDir}/results.json` }], ['html', { outputFolder: `${evidenceDir}/report`, open: 'never' }]],
   use: { locale: 'es-AR', timezoneId: 'America/Argentina/Buenos_Aires', trace: 'on', screenshot: 'on',

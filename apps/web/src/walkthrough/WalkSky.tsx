@@ -2,7 +2,7 @@ import { useEffect, useMemo } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { BackSide, Color, DataTexture, Fog, LinearFilter, LinearMipmapLinearFilter, RedFormat, RepeatWrapping, Vector3 } from 'three'
 import { siteRandom } from '../lib/site-trees'
-import type { SolarPosition } from '../lib/solar'
+import type { SolarPosition } from '@t3-designer/scene-model/solar'
 
 const vertexShader = /* glsl */ `
   varying vec3 direction;
@@ -15,7 +15,7 @@ const vertexShader = /* glsl */ `
 const fragmentShader = /* glsl */ `
   varying vec3 direction;
   uniform vec3 zenith, horizon, sunDirection, sunlight, haze;
-  uniform float day;
+  uniform float day, elevatedView;
   uniform sampler2D field;
 
   float noiseAt(vec2 p) {
@@ -48,7 +48,19 @@ const fragmentShader = /* glsl */ `
     float edge = max(.001, fwidth(ray.y));
     sky = mix(haze * (1.25 + .22*cloud), sky, smoothstep(ridge-2.*edge, ridge+2.*edge, ray.y));
     sky = mix(haze * mix(.88, .75 + .2*cloud, day), sky, smoothstep(trees-edge, trees+edge, ray.y));
-    gl_FragColor = vec4(mix(haze, sky, smoothstep(0., .022, ray.y)), 1.);
+    sky = mix(haze, sky, smoothstep(0., .022, ray.y));
+    // At neighborhood height the wooded valley extends below the horizontal.
+    // Vary the depression of each ridge with its distance from the observer.
+    float altitude = elevatedView * cameraPosition.y;
+    if (altitude > 40. && ray.y < .025) {
+      float distant = smoothstep(ridge - .006, ridge + .006, ray.y + altitude / 715.);
+      float treeline = smoothstep(trees - .005, trees + .005, ray.y + altitude / 752.);
+      vec3 hill = haze * mix(vec3(.70, .83, .78), vec3(.93, 1., .99), cloud);
+      vec3 valley = mix(mix(haze, hill, treeline), mix(haze, horizon, .56), distant);
+      float fade = smoothstep(-altitude / 775., -altitude / 915., ray.y) * (1. - smoothstep(-.04, .025, ray.y));
+      sky = mix(sky, valley, fade * smoothstep(40., 95., altitude));
+    }
+    gl_FragColor = vec4(sky, 1.);
     #include <colorspace_fragment>
   }
 `
@@ -66,7 +78,7 @@ function skyNoise() {
 
 /** Shared by tours and orbit views. Rotate the whole sky into the local
  * plan frame so the sun, ridges and cloud field keep their site bearings. */
-export function WalkSky({ sun, rotationY = 0, fogRange = 107 }: { sun: SolarPosition; rotationY?: number; fogRange?: number }) {
+export function WalkSky({ sun, rotationY = 0, fogRange = 107, elevatedView = false }: { sun: SolarPosition; rotationY?: number; fogRange?: number; elevatedView?: boolean }) {
   const field = useMemo(skyNoise, [])
   useEffect(() => () => field.dispose(), [field])
   const day = Math.max(0, Math.min(1, (sun.altitude + 6) / 19))
@@ -89,7 +101,7 @@ export function WalkSky({ sun, rotationY = 0, fogRange = 107 }: { sun: SolarPosi
     <mesh name="site-sky" rotation={[0, -rotationY, 0]} frustumCulled={false} renderOrder={100} raycast={() => null}>
       <sphereGeometry args={[1, 24, 12]} />
       <shaderMaterial side={BackSide} depthWrite={false} toneMapped={false} vertexShader={vertexShader} fragmentShader={fragmentShader}
-        uniforms={{ field: { value: field }, day: { value: day }, haze: { value: haze }, horizon: { value: horizon },
+        uniforms={{ field: { value: field }, day: { value: day }, elevatedView: { value: Number(elevatedView) }, haze: { value: haze }, horizon: { value: horizon },
           zenith: { value: zenith }, sunlight: { value: sunlight }, sunDirection: { value: new Vector3(...sun.direction) } }} />
     </mesh>
   </>

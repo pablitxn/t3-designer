@@ -1,5 +1,5 @@
 import { SITE_BUILDINGS, type BuildingFootprint, type SitePoint } from '../data/building-site.ts'
-import { roofRidgeFrame } from '../../../../packages/geometry/src/index.ts'
+import { roofRidgeFrame } from '@t3-designer/geometry'
 
 export type RoofPoint3 = [number, number, number]
 

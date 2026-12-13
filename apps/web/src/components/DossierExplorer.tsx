@@ -1,16 +1,20 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import type { DossierSource, DossierStatus } from '../data/dossier'
 import { BUILDING_SITE, SITE_BUILDINGS, SITE_PARCEL } from '../data/building-site'
 import { DEMO_LOCATION } from '../data/demo-location'
+import { localSite } from '../data/local-site'
 import { t3Apartment } from '../data/t3'
 import { useLocale } from '../i18n/useLocale'
 import { useUnits } from '../lib/useUnits'
 import { roomLabel } from '../i18n/workspace-labels'
 import { localizeDossier, matchesDossierQuery as matches, type LocalizedFact } from '../i18n/dossier-content'
 import { resources } from '../i18n/resources'
+import { BuildingMap } from './BuildingMap'
+import { localDossierCopy } from './local-site-copy'
 import { DossierApartmentPlan, DossierIcon, DossierSitePlan } from './DossierVisuals'
+import { StudioIcon } from './StudioIcon'
 import '../dossier.css'
 
 type Section = 'overview' | 'apartment' | 'building' | 'energy' | 'sources'
@@ -36,6 +40,27 @@ function Facts({ facts, onOpenSource, t, sources }: { facts: readonly LocalizedF
     <p className="dossier-fact-note">{fact.note}</p>
     <SourceLinks ids={fact.sourceIds} onOpen={onOpenSource} t={t} sources={sources} />
   </article>)}</div>
+}
+
+function IdentityViews({ children, onOpenSources, localHeading }: { children: ReactNode; onOpenSources: () => void; localHeading?: string }) {
+  const { t } = useTranslation('dossier')
+  const [showMap, setShowMap] = useState(false)
+  return <section className="dossier-identity">
+    <div className="dossier-section-line">
+      <h4 id="dossier-identity-heading">{localHeading ?? t('ui.documentedIdentity')}</h4>
+      <div className="dossier-view-switch" role="group" aria-labelledby="dossier-identity-heading">
+        <button type="button" aria-pressed={!showMap} onClick={() => setShowMap(false)}>
+          <StudioIcon name="documentation" />{t('ui.identityDetails')}
+        </button>
+        <button type="button" aria-pressed={showMap} onClick={() => setShowMap(true)} title={localHeading ? undefined : 'OpenStreetMap'}>
+          <StudioIcon name="map" />{t('ui.identityMap')}
+        </button>
+      </div>
+      <button className="dossier-text-button" onClick={onOpenSources}>{t('ui.allSources')} <span aria-hidden="true">↗</span></button>
+    </div>
+    {showMap && <BuildingMap />}
+    {children}
+  </section>
 }
 
 function SourceCards({ sources, onOpen, t }: { sources: readonly DossierSource[]; onOpen: OpenSource; t: Translator }) {
@@ -91,9 +116,20 @@ export function DossierExplorer({ onOpenApartment, onOpenBuilding }: { onOpenApa
   const { t } = useTranslation('dossier')
   const { t: workspaceT } = useTranslation('workspace')
   const { locale, formatNumber, compass } = useLocale()
+  const local = import.meta.env.DEV && localSite ? localDossierCopy[locale] : null
+  const mapLabel = local?.mapLabel ?? t('ui.mapLabel')
   const units = useUnits()
   const { facts: dossierFacts, sources: dossierSources, observations: dossierObservations } = useMemo(() => {
     const localized = localizeDossier(locale, t, workspaceT)
+    if (local) {
+      // Remove the public map reference from the reader and search only.
+      localized.sources = localized.sources.filter(source => source.id !== 'ban')
+      localized.facts = localized.facts.filter(fact => fact.id !== 'address-point').map(fact => {
+        if (fact.id === 'official-address') return { ...fact, note: local.name }
+        if (fact.id === 'risks') return { ...fact, note: local.risks }
+        return fact
+      })
+    }
     if (units.system === 'metric') return localized
     // Convert the displayed facts together with search results; original downloads stay in their source units.
     return { ...localized, facts: localized.facts.map(fact => {
@@ -113,7 +149,7 @@ export function DossierExplorer({ onOpenApartment, onOpenBuilding }: { onOpenApa
       }
       return fact
     }) }
-  }, [locale, t, workspaceT, formatNumber, units])
+  }, [locale, local, t, workspaceT, formatNumber, units])
   const catalog = resources[locale].dossier
   const [section, setSection] = useState<Section>('overview')
   const [query, setQuery] = useState('')
@@ -154,11 +190,11 @@ export function DossierExplorer({ onOpenApartment, onOpenBuilding }: { onOpenApa
   const sourceCardsView = (items: readonly DossierSource[]) => <SourceCards sources={items} onOpen={setSourceId} t={t} />
   return <div className="dossier">
     <header className="dossier-hero">
-      <div className="dossier-intro"><h2><Trans t={t} i18nKey="ui.heroTitle" components={{ accent: <span /> }} /></h2><p>{t('ui.heroDescription')}</p><div className="dossier-hero-meta"><span>{t('ui.heroKicker')}</span><span>{t('ui.reviewDate')}</span></div></div>
+      <div className="dossier-intro"><h2><Trans t={t} i18nKey="ui.heroTitle" components={{ accent: <span /> }} /></h2><p>{local?.hero ?? t('ui.heroDescription')}</p><div className="dossier-hero-meta"><span>{t('ui.heroKicker')}</span><span>{t('ui.reviewDate')}</span></div></div>
       <div className="dossier-map">
         <DossierSitePlan />
         <div className="dossier-map-label"><strong>{residenceName}</strong><span>{t('ui.mapPlot', { label: SITE_PARCEL.label })}</span></div>
-        <span className="dossier-map-coordinates">{formatNumber(DEMO_LOCATION.latitude, 4)}° N · {formatNumber(Math.abs(DEMO_LOCATION.longitude), 4)}° {compass(270)}</span>
+        {!local && <span className="dossier-map-coordinates">{formatNumber(DEMO_LOCATION.latitude, 4)}° N · {formatNumber(Math.abs(DEMO_LOCATION.longitude), 4)}° {compass(270)}</span>}
         <button type="button" className="dossier-map-open" onClick={onOpenBuilding}>{t('ui.view3d')} <DossierIcon name="arrow" size={16} /></button>
       </div>
     </header>
@@ -199,20 +235,28 @@ export function DossierExplorer({ onOpenApartment, onOpenBuilding }: { onOpenApa
         {search ? <div className="dossier-search-results">{count === 0 && <div className="dossier-empty"><DossierIcon name="search" size={28} /><h4>{t('ui.emptyTitle')}</h4><p>{t('ui.emptyDescription')}</p><button className="dossier-button" onClick={clearSearch}>{t('ui.backToFile')}</button></div>}{foundFacts.length > 0 && <><h4 className="dossier-subheading">{t('ui.factsHeading')}</h4>{factsView(foundFacts)}</>}{foundSources.length > 0 && <><h4 className="dossier-subheading">{t('ui.sourcesHeading')}</h4>{sourceCardsView(foundSources)}</>}{foundObservations.length > 0 && <><h4 className="dossier-subheading">{t('ui.observedHeading')}</h4>{observationsView(foundObservations)}</>}</div>
         : section === 'overview' ? <>
           <div className="dossier-overview-grid"><article className="dossier-summary-card"><div className="dossier-card-eyebrow"><DossierIcon name="home" size={18} /><span>{t('ui.aptLabel')}</span><Status status="reported" t={t} /></div><div className="dossier-apartment-summary"><div><h4><Trans t={t} i18nKey="ui.eightRooms" /></h4><p>{t('ui.apartmentIntro')}</p><button className="dossier-text-button" onClick={() => navigate('apartment')}>{t('ui.exploreAreas')} <DossierIcon name="arrow" size={16} /></button></div><DossierApartmentPlan /></div><div className="dossier-card-foot">{t('ui.reconstructedPlan')}</div></article>
-          <article className="dossier-summary-card dossier-address-card"><span className="dossier-kicker">{t('ui.placeIdentity')}</span><h4>{residenceName}</h4><p>{t('ui.mapLabel')}</p><div className="dossier-address-detail"><span>{t('ui.oneBuilding')}</span><strong>{BUILDING_SITE.targetId}</strong><small>{t('ui.rnbRelation')}</small></div><button className="dossier-text-button" onClick={() => navigate('building')}>{t('ui.consultBuilding')} <DossierIcon name="arrow" size={16} /></button></article></div>
+          <article className="dossier-summary-card dossier-address-card">
+            <span className="dossier-kicker">{local?.heading ?? t('ui.placeIdentity')}</span><h4>{residenceName}</h4><p>{mapLabel}</p>
+            <div className="dossier-address-detail">
+              {local && localSite
+                ? <><span>© IGN BD TOPO®</span><strong>{formatNumber(localSite.buildings.length)} {local.buildings}</strong></>
+                : <><span>{t('ui.oneBuilding')}</span><strong>{BUILDING_SITE.targetId}</strong></>}
+              <small>{local?.address ?? t('ui.rnbRelation')}</small>
+            </div>
+            <button className="dossier-text-button" onClick={() => navigate('building')}>{t('ui.consultBuilding')} <DossierIcon name="arrow" size={16} /></button>
+          </article></div>
           <div className="dossier-note"><span className="dossier-note-icon"><DossierIcon name="home" size={21} /></span><div><h4>{t('ui.floorConfirmation')}</h4><p>{t('ui.floorDescription')}</p></div></div>
-          <div className="dossier-section-line"><h4>{t('ui.documentedIdentity')}</h4><button className="dossier-text-button" onClick={() => navigate('sources')}>{t('ui.allSources')} <span aria-hidden="true">↗</span></button></div>{factsView(overviewIdentity)}
+          <IdentityViews localHeading={local?.heading} onOpenSources={() => navigate('sources')}>{factsView(overviewIdentity)}</IdentityViews>
           <div className="dossier-model-links"><button onClick={onOpenApartment}><DossierIcon name="home" size={22} /><span><strong>{t('ui.tourApartment')}</strong><small>{t('ui.returnInterior')}</small></span><DossierIcon name="arrow" /></button><button onClick={onOpenBuilding}><DossierIcon name="sun" size={22} /><span><strong>{t('ui.viewBuildingSun')}</strong><small>{t('ui.placeInContext')}</small></span><DossierIcon name="arrow" /></button></div>
         </> : section === 'apartment' ? <>
           <div className="dossier-apartment-layout"><SurfaceBreakdown /><figure className="dossier-plan-card"><a href="/dossier/apartment-plan.png" target="_blank" rel="noreferrer" aria-label={t('ui.openPlan')}><img src="/dossier/apartment-plan.png" alt={t('ui.planAlt')} /></a><figcaption>{t('ui.currentReference')}<span>{t('ui.estimatedShapes')}</span></figcaption><a href="/dossier/apartment-plan.png" target="_blank" rel="noreferrer" className="dossier-text-button">{t('ui.openFullPlan')} ↗</a></figure></div>
           <h4 className="dossier-subheading">{t('ui.areasAttachments')}</h4>{factsView(dossierFacts.filter(fact => fact.section === 'apartment' && !fact.roomId))}
           <div className="dossier-section-line"><h4>{t('ui.referencesShow')}</h4><Status status="observed" t={t} /></div>{observationsView()}<p className="dossier-caption">{t('ui.observationCaveat')}</p>
-        </> : section === 'building' ? <><div className="dossier-building-lead"><div><span className="dossier-kicker">{t('ui.fromCadastre')}</span><h4><Trans t={t} i18nKey="ui.plotFootprintVolume" /></h4><p>{t('ui.scalesDescription')}</p><button className="dossier-text-button" onClick={onOpenBuilding}>{t('ui.view3d')} <span aria-hidden="true">↗</span></button></div><div className="dossier-building-map"><DossierSitePlan /><span>{t('ui.mapLabel')}</span></div></div>{factsView(dossierFacts.filter(fact => fact.section === 'identity' || fact.section === 'building'))}</>
+        </> : section === 'building' ? <><div className="dossier-building-lead"><div><span className="dossier-kicker">{t('ui.fromCadastre')}</span><h4><Trans t={t} i18nKey="ui.plotFootprintVolume" /></h4><p>{t('ui.scalesDescription')}</p><button className="dossier-text-button" onClick={onOpenBuilding}>{t('ui.view3d')} <span aria-hidden="true">↗</span></button></div><div className="dossier-building-map"><DossierSitePlan /><span>{mapLabel}</span></div></div>{factsView(dossierFacts.filter(fact => fact.section === 'identity' || fact.section === 'building'))}</>
         : section === 'energy' ? <><div className="dossier-energy-intro"><span className="dossier-energy-icon"><DossierIcon name="sun" size={31} /></span><div><span className="dossier-kicker">{t('ui.nextLayer')}</span><h4><Trans t={t} i18nKey="ui.learnPerformance" /></h4><p>{t('ui.dpeMissing')}</p></div></div><div className="dossier-energy-types"><div><span>01</span><h4>{t('ui.energyDiagnosis')}</h4><p>{t('ui.conventionalPerformance')}</p></div><div><span>02</span><h4>{t('ui.estimatedCost')}</h4><p>{t('ui.diagnosisRange')}</p></div><div><span>03</span><h4>{t('ui.actualUse')}</h4><p>{t('ui.billsEnergyPeriod')}</p></div></div>{factsView(dossierFacts.filter(fact => fact.section === 'energy' || fact.section === 'context'))}</>
         : <><div className="dossier-library-note"><DossierIcon name="check" size={18} /><p>{t('ui.libraryNote')}</p><a href="/dossier/demo-evidence.json" download><DossierIcon name="download" size={16} />{t('ui.downloadExtract')}</a></div>{sourceCardsView(dossierSources)}</>}
       </section>
     </div>
-    <footer className="dossier-footer"><span><DossierIcon name="book" size={14} />{t('ui.footerTitle')}</span><p>{t('ui.footerDescription')}</p><span>{t('ui.footerDate')}</span></footer>
     {source && <SourceDialog key={source.id} source={source} onClose={() => setSourceId(null)} facts={dossierFacts} />}
   </div>
 }

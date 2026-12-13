@@ -10,7 +10,7 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit",
-    "test": "node --test test/*.test.ts",
+    "test": "node --test ../../tests/units/api/*.test.ts ../../tests/integration/api/*.test.ts",
     "account": "node --env-file-if-exists=../../.env src/account-cli.ts",
     "codex:check": "node --env-file-if-exists=../../.env src/codex-smoke.ts",
     "telemetry:smoke": "node --env-file-if-exists=../../.env src/telemetry-smoke.ts"
@@ -22,6 +22,8 @@
     "@opentelemetry/resources": "2.12.0",
     "@opentelemetry/sdk-trace-base": "2.12.0",
     "@t3-designer/asset-schema": "workspace:*",
+    "@t3-designer/geometry": "workspace:*",
+    "@t3-designer/scene-model": "workspace:*",
     "@t3-designer/scene-schema": "workspace:*",
     "better-auth": "1.7.7",
     "kysely": "0.29.6",

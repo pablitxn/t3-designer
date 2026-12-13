@@ -16,6 +16,7 @@
 !apps/web/index.html
 !apps/web/tsconfig.json
 !apps/web/vite.config.ts
+!apps/web/local-site-preview.ts
 !apps/web/src/
 !apps/web/src/**
 !apps/web/public/
@@ -37,6 +38,10 @@
 !packages/geometry/package.json
 !packages/geometry/src/
 !packages/geometry/src/**
+!packages/scene-model/
+!packages/scene-model/package.json
+!packages/scene-model/src/
+!packages/scene-model/src/**
 !assets/
 !assets/scenes/
 !assets/scenes/t3-project.json

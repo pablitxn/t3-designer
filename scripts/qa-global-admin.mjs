@@ -1,6 +1,6 @@
 import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
-import { globalAdminFixture, seedUsage } from '../apps/web/test/global-admin-fixture.ts'
+import { globalAdminFixture, seedUsage } from '../tests/e2e/web/global-admin-fixture.ts'
 
 // The fixture chooses fresh /tmp databases and loopback ports. No .env is loaded.
 const f = await globalAdminFixture(process.argv.includes('--disabled') ? 'disabled' : 'mock')

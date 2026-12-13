@@ -1,4 +1,4 @@
-import { getSolarDay, getSolarPosition, type SolarPosition } from '../lib/solar.ts'
+import { getSolarDay, getSolarPosition, type SolarPosition } from '@t3-designer/scene-model/solar'
 import { SolarInstallationSchema, type EnergySite, type SolarInstallation } from './model.ts'
 
 const RAD = Math.PI / 180

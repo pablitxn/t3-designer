@@ -4,7 +4,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { fileURLToPath } from 'node:url'
 import { createProjectFoundations, projectFoundationReadiness, ProjectFoundationsSchema, ProjectSnapshotSchema, FoundationModelsSchema, FoundationVersionSchema, foundationInputFingerprintValue, type FoundationModels, type FoundationVersion, type ProjectFoundations, type ProjectSnapshot } from '@t3-designer/scene-schema'
 import { z } from 'zod'
-import { assembleFoundationScenes, rebaseBuildingFoundation } from '../../web/src/private/foundation-scenes.ts'
+import { assembleFoundationScenes, rebaseBuildingFoundation } from '@t3-designer/scene-model/foundation-scenes'
 import type { AppDatabase, AppTables } from './app-database.ts'
 import { AccountError, accountBody, accountJson, parseInput, type Accounts, type User } from './accounts.ts'
 

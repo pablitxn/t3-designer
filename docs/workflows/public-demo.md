@@ -119,7 +119,7 @@ Run `pnpm check`, then the public browser tests:
 
 ```sh
 T3_E2E_PORT=4193 pnpm --filter @t3-designer/web exec playwright test \
-  e2e/demo-layout.spec.ts e2e/demo-drag.spec.ts e2e/public-assets.spec.ts --workers=1
+  demo-layout.spec.ts demo-drag.spec.ts public-assets.spec.ts --workers=1
 ```
 
 `demo-drag.spec.ts` uses real SwiftShader WebGL and pointer events in plan and

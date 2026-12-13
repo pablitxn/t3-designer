@@ -195,7 +195,7 @@ value are outside this model. No result promises profitability.
 Run the focused physics and financial tests:
 
 ```sh
-node --test apps/web/test/energy-generation.test.ts apps/web/test/energy-finance.test.ts
+node --test tests/units/web/energy-generation.test.ts tests/units/web/energy-finance.test.ts
 ```
 
 Tests cover published equations, coordinate conventions, hemisphere reversal,

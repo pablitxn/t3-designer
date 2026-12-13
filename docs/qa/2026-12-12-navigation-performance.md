@@ -43,8 +43,8 @@ The sequence visits the building, apartment, walkthrough, property details, obje
 Use separate output folders and identical dependencies for both inputs. Build each snapshot in its own web directory with `pnpm exec vite build --mode full --outDir <absolute-output-directory>`. Then run the following in `apps/web` with the two builds and a copy of the previous route implementation.
 
 ```sh
-node test/navigation.bench.mjs "$BASELINE_BUILD" 5 metal "$OPTIMIZED_BUILD"
-node test/benchmark-walkthrough.ts "$BASELINE_WALKTHROUGH_DIR"
+node ../../tests/evals/web/navigation.bench.mjs "$BASELINE_BUILD" 5 metal "$OPTIMIZED_BUILD"
+node ../../tests/evals/web/benchmark-walkthrough.ts "$BASELINE_WALKTHROUGH_DIR"
 pnpm exec playwright test viewer-performance.spec.ts --workers=1
 ```
 

@@ -23,4 +23,4 @@ After changing the canonical catalog, run `pnpm scene:snapshot` and `pnpm scene:
 
 ## Verification
 
-Run `pnpm --filter @t3-designer/scene-schema test` and `node --test apps/web/test/editor-model.test.ts apps/web/test/project-scene.test.ts apps/web/test/customization-model.test.ts`. Coverage includes metadata serialization, legacy snapshots, explicit placement overrides, unknown-model defaults, fixed-object mutation rejection, and isolation across project variants and layouts.
+Run `pnpm --filter @t3-designer/scene-schema test` and `node --test tests/integration/web/editor-model.test.ts tests/integration/web/project-scene.test.ts tests/integration/web/customization-model.test.ts`. Coverage includes metadata serialization, legacy snapshots, explicit placement overrides, unknown-model defaults, fixed-object mutation rejection, and isolation across project variants and layouts.

@@ -14,7 +14,7 @@ const baseURL = `http://127.0.0.1:${port}`
 const disabledURL = `http://127.0.0.1:${disabledPort}`
 
 export default defineConfig({
-  testDir: './e2e',
+  testDir: '../../tests/e2e/web',
   testMatch: 'analytics.spec.ts',
   fullyParallel: true,
   forbidOnly: !!process.env.CI,

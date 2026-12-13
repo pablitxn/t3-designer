@@ -1,20 +1,25 @@
 import { useContext, useMemo, type RefObject } from 'react'
 import { Matrix4, Vector3, type Group } from 'three'
 import { SITE_PARCEL } from '../data/building-site'
-import { bridges, channel, eastBank, westBank } from '../data/odet'
-import { outerBuildings } from '../data/odet-blocks'
-import { district, districtRoads, riverTrees } from '../lib/riverside'
+import { cathedralPortal, cathedralYaw } from '../data/odet'
+import { localSite } from '../data/local-site'
+import { viewerSite, viewerTrees } from '../lib/viewer-site'
 import { siteRandom } from '../lib/site-trees'
-import type { SolarPosition } from '../lib/solar'
+import { polygonShape } from './site-geometry'
+import type { SolarPosition } from '@t3-designer/scene-model/solar'
 import { NeighborDetails } from './NeighborDetails'
+import { LocalParking } from './LocalParking'
 import { OdetBridges } from './OdetBridges'
 import { QuayLanterns } from './QuayLanterns'
+import { RiparianEdge } from './RiparianEdge'
 import { RiverWater } from './RiverWater'
+import { SaintCorentin } from './SaintCorentin'
 import { SiteLandscape } from './SiteLandscape'
 import { SiteShadowCoverage } from './site-shadows'
 import { useInstances, type Part } from './useSiteInstances'
 
-const openings = [channel]
+const { buildings, roads, outerBuildings, bridges, banks: [eastBank, westBank] } = viewerSite
+const openings = [viewerSite.channel]
 const granite = ['#9e988e', '#aba59c', '#97938b', '#a8a398', '#b0a599']
 const iron = '#36454b'
 
@@ -36,6 +41,11 @@ function quayParts() {
         batch.push({ matrix: matrix.setPosition(t, y, east ? -inset : inset).premultiply(frame), color })
       }
       part('#655f54', length / 2, -1.02, .22, length + .14, 2, .4)
+      // The local river has no continuous promenade. Keep only a low bank.
+      if (localSite) {
+        part('#767859', length / 2, -.24, .12, length + .16, .43, .46)
+        continue
+      }
       if (z < -190 || z > 210) continue
       for (let row = 0; row <= 5; row++) {
         const count = Math.ceil(length / (row ? .86 : 1.24))
@@ -92,7 +102,7 @@ function Quays({ altitude }: { altitude: number }) {
       <boxGeometry />
       <meshStandardMaterial roughness={.89} />
     </instancedMesh>
-    <QuayLanterns parts={lanterns} altitude={altitude} pavement />
+    {lanterns.length > 0 && <QuayLanterns parts={lanterns} altitude={altitude} pavement />}
   </>
 }
 
@@ -100,12 +110,22 @@ function Quays({ altitude }: { altitude: number }) {
 export function Riverside({ sun, showNeighbors, foreground }: {
   sun: SolarPosition; showNeighbors: boolean; foreground: RefObject<Group | null>
 }) {
-  const planting = useMemo(() => riverTrees(), [])
+  const planting = useMemo(viewerTrees, [])
+  const islands = useMemo(() => viewerSite.islands.map(ring => polygonShape(ring)), [])
   return <>
-    <SiteLandscape sun={sun} buildings={district} roads={districtRoads} parcel={SITE_PARCEL}
-      holes={openings} planting={planting} showNeighbors={showNeighbors} />
+    <SiteLandscape sun={sun} buildings={buildings} roads={roads} parcel={SITE_PARCEL} grounds={localSite?.grounds}
+      holes={openings} planting={planting} showNeighbors={showNeighbors} landscape={localSite?.landscape} />
+    {showNeighbors && localSite?.grounds && <LocalParking grounds={localSite.grounds} landscape={localSite.landscape} />}
+    {islands.map((shape, index) => <mesh key={index} rotation-x={-Math.PI / 2} position-y={-1.8} raycast={() => null}>
+      <extrudeGeometry args={[shape, { depth: 1.65, bevelEnabled: false }]} />
+      <meshStandardMaterial color="#728559" roughness={.96} />
+    </mesh>)}
     {showNeighbors && <NeighborDetails buildings={outerBuildings} altitude={sun.altitude} flatDatum includeWalls />}
+    {!localSite && showNeighbors && <group position={[cathedralPortal[0], 0, cathedralPortal[1]]} rotation={[0, cathedralYaw, 0]}>
+      <SaintCorentin altitude={sun.altitude} />
+    </group>}
     <Quays altitude={sun.altitude} />
+    {showNeighbors && localSite?.landscape && <RiparianEdge />}
     <OdetBridges bridges={bridges} altitude={sun.altitude} />
     <RiverWater sun={sun} foreground={foreground} />
   </>

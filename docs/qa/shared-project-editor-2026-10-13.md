@@ -198,7 +198,7 @@ No models/assets/backend/policy/credential/Atlas changes.
 
 ## Reproducible manual checklist
 
-1. Run `node apps/web/test/shared-editor-demo.ts` from repo root with Node >=24
+1. Run `node tests/e2e/web/shared-editor-demo.ts` from repo root with Node >=24
    and repo dependencies. It prints loopback origin, project URL, fictional emails
    and fixture password; requests no keys/activation links. Persistence lasts
    only for temporary scenario lifetime. Keep terminal open.

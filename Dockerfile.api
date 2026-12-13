@@ -8,8 +8,8 @@ WORKDIR /app
 RUN corepack enable && corepack prepare pnpm@12.15.0 --activate
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/api/package.json apps/api/package.json
-COPY apps/web/package.json apps/web/package.json
 COPY packages/asset-schema/package.json packages/asset-schema/package.json
+COPY packages/scene-model/package.json packages/scene-model/package.json
 COPY packages/scene-schema/package.json packages/scene-schema/package.json
 COPY packages/geometry/package.json packages/geometry/package.json
 RUN pnpm --filter @t3-designer/api... install --prod --frozen-lockfile --ignore-scripts
@@ -55,15 +55,16 @@ RUN /opt/blender/blender --background --factory-startup --version
 COPY --from=dependencies /app/node_modules ./node_modules
 COPY --from=dependencies /app/apps/api/node_modules ./apps/api/node_modules
 COPY --from=dependencies /app/packages/asset-schema/node_modules ./packages/asset-schema/node_modules
+COPY --from=dependencies /app/packages/geometry/node_modules ./packages/geometry/node_modules
+COPY --from=dependencies /app/packages/scene-model/node_modules ./packages/scene-model/node_modules
 COPY --from=dependencies /app/packages/scene-schema/node_modules ./packages/scene-schema/node_modules
 COPY package.json ./package.json
 COPY apps/api/package.json apps/api/package.json
 COPY apps/api/src/ apps/api/src/
-COPY apps/web/package.json apps/web/package.json
-COPY apps/web/src/lib/solar.ts apps/web/src/lib/solar-snapshot.ts apps/web/src/lib/
-COPY apps/web/src/private/foundation-scenes.ts apps/web/src/private/
 COPY packages/geometry/package.json packages/geometry/package.json
 COPY packages/geometry/src/ packages/geometry/src/
+COPY packages/scene-model/package.json packages/scene-model/package.json
+COPY packages/scene-model/src/ packages/scene-model/src/
 COPY packages/asset-schema/package.json packages/asset-schema/package.json
 COPY packages/asset-schema/src/ packages/asset-schema/src/
 COPY packages/scene-schema/package.json packages/scene-schema/package.json
@@ -72,10 +73,7 @@ COPY assets/scenes/t3-project.json assets/scenes/t3-project.json
 COPY scripts/ci/smoke-api-runtime.mjs scripts/ci/smoke-api-runtime.mjs
 COPY scripts/ci/smoke-blender-runtime.mjs scripts/ci/smoke-blender-runtime.mjs
 COPY scripts/blender/generate_asset.py scripts/blender/procedural_recipe.py scripts/blender/strandmon_recipe.py scripts/blender/upholstery.py scripts/blender/validate_assets.py scripts/blender/
-# Pure solar and foundation assembly modules are shared with the frontend.
-# Reuse the already installed workspace dependency without frontend packages.
-RUN mkdir -p /data/accounts /data/assets /app/apps/web/node_modules \
-    && ln -s /app/apps/api/node_modules/@t3-designer /app/apps/web/node_modules/@t3-designer \
+RUN mkdir -p /data/accounts /data/assets \
     && chown -R 1000:1000 /data
 USER 1000:1000
 EXPOSE 8787

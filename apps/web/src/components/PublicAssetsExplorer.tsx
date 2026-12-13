@@ -150,20 +150,10 @@ export function PublicAssetsExplorer() {
           {revision.needsCorrection && <div className="workshop-visual-review"><span className="workshop-draft">{t('publicDemo.correction')}</span><p>{t('publicDemo.correctionHelp')}</p></div>}
         </div>
       </div>
-      <section className="workshop-detail-followup" aria-label={t('publicDemo.history')}>
-        <h4>{t('publicDemo.history')}</h4><p className="public-gallery-history-help">{t('publicDemo.historyHelp')}</p>
-        <ol className="public-gallery-history">
-          {selected.revisions.map(item => <li key={item.id} aria-current={item.id === revision.id ? 'true' : undefined}>
-            <button type="button" onClick={() => { setVersionId(item.id); showPreview() }} aria-pressed={item.id === revision.id}>{t('revision.version', { count: item.version })}</button>
-            <div><time dateTime={item.createdAt}>{t('publicDemo.generated')} · {formatDate(new Date(item.createdAt), { dateStyle: 'medium', timeZone: 'UTC' })}</time><p>{t(`publicDemo.versions.${item.id}`)}</p></div>
-          </li>)}
-        </ol>
-      </section>
     </section>
     {backendEnabled && <aside className="workshop-panel public-gallery-account">
       <div><h3>{t('publicDemo.accountTitle')}</h3><p>{t('publicDemo.accountHelp')}</p></div>
       <a className="workshop-primary" href="/app/assets">{t('publicDemo.signIn')} <span aria-hidden="true">↗</span></a>
     </aside>}
-    <p className="workshop-footnote public-gallery-curated">{t('publicDemo.curated')}</p>
   </div>
 }

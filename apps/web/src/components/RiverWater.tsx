@@ -4,9 +4,9 @@ import {
   ShapeGeometry, UniformsLib, Vector3, type Group, type ShaderMaterial,
 } from 'three'
 import { Reflector } from 'three/addons/objects/Reflector.js'
-import { channel, odetSections } from '../data/odet'
+import { viewerSite } from '../lib/viewer-site'
 import { siteRandom } from '../lib/site-trees'
-import type { SolarPosition } from '../lib/solar'
+import type { SolarPosition } from '@t3-designer/scene-model/solar'
 import { polygonShape } from './site-geometry'
 
 const level = -1.65
@@ -61,7 +61,7 @@ const shader = {
 }
 
 function riverSurface(foreground: RefObject<Group | null>) {
-  const geometry = new ShapeGeometry(polygonShape(channel))
+  const geometry = new ShapeGeometry(polygonShape(viewerSite.channel, viewerSite.islands))
   const mirror = new Reflector(geometry, { textureWidth: 640, textureHeight: 384, multisample: 0, shader })
   mirror.rotation.x = -Math.PI / 2
   mirror.position.y = level
@@ -78,10 +78,17 @@ function riverSurface(foreground: RefObject<Group | null>) {
 
   // A single bounding sphere for the long channel would render a reflection
   // even when zoomed into the apartment. Cull by reach before the extra pass.
-  const reaches = odetSections.slice(1).map(([z, left, right], i) => {
-    const [prev, a, b] = odetSections[i]
-    return new Box3(new Vector3(Math.min(left, a), level, prev), new Vector3(Math.max(right, b), level, z))
-  })
+  const reaches: Box3[] = []
+  const indices = geometry.getIndex()!, vertices = geometry.getAttribute('position')
+  const point = new Vector3()
+  for (let i = 0; i < indices.count; i += 3) {
+    const bounds = new Box3()
+    for (let j = 0; j < 3; j++) {
+      const index = indices.getX(i + j)
+      bounds.expandByPoint(point.set(vertices.getX(index), level, -vertices.getY(index)))
+    }
+    reaches.push(bounds)
+  }
   const frustum = new Frustum(), matrix = new Matrix4()
   const render = mirror.onBeforeRender
   mirror.onBeforeRender = function (renderer, scene, camera, ...args) {

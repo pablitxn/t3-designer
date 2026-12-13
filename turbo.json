@@ -32,12 +32,23 @@
       "outputs": []
     },
     "test": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/tests/units/**/*.ts",
+        "$TURBO_ROOT$/tests/integration/**/*.ts",
+        "$TURBO_ROOT$/tests/e2e/api/**/*.ts",
+        "$TURBO_ROOT$/assets/scenes/t3-project.json",
+        "$TURBO_ROOT$/scripts/lib/**",
+        "$TURBO_ROOT$/apps/web/src/data/**",
+        "$TURBO_ROOT$/apps/web/src/energy/**"
+      ],
       "dependsOn": [
         "^test"
       ],
       "outputs": []
     },
     "typecheck": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tests/**/*.ts"],
       "dependsOn": [
         "^typecheck"
       ],

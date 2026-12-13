@@ -4,14 +4,16 @@ import { Line } from '@react-three/drei'
 import { Color, DataTexture, DoubleSide, ExtrudeGeometry, Float32BufferAttribute, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, Object3D, RepeatWrapping } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { SITE_BUILDINGS, SITE_PARCEL, SITE_ROADS, type BuildingFootprint } from '../data/building-site'
+import { localSite } from '../data/local-site'
+import { roofHeightAt, TARGET_SOLAR_ROOF } from '../energy/roof-layout'
 import { previewPlacement, previewSections } from '../data/demo-preview'
-import { siteToApartment } from '../data/apartment-placement'
+import { siteToApartment, TARGET_STOREYS } from '../data/apartment-placement'
 import { SiteLandscape } from './SiteLandscape'
 import { ShadowOnly } from './ShadowOnly'
 import { neighborFinish, polygonShape, reverseFacadeEdges, roofGeometry } from './site-geometry'
 import { NeighborDetails, WindowFinish } from './NeighborDetails'
 import { siteRandom } from '../lib/site-trees'
-import type { SolarPosition } from '../lib/solar'
+import type { SolarPosition } from '@t3-designer/scene-model/solar'
 
 export type BuildingCutaway = 'none' | 'floor' | 'apartment'
 
@@ -37,7 +39,7 @@ function plasterMap() {
     }
   }
   const wash = field(9, 10), grain = field(56, 64), streak = field(110, 8)
-  const bands = [...facadeBands, 15.28]
+  const bands = localSite ? [15.28] : [...facadeBands, 15.28]
   for (let y = 0; y < size; y++) {
     const height = y / size * target.height
     const below = (bands.find(band => band >= height) ?? Infinity) - height
@@ -61,7 +63,7 @@ function plasterMap() {
 }
 
 // Illustrative surface finish only. The physical shadow mesh stays unchanged.
-function SlateFinish() {
+function RoofFinish() {
   const map = useMemo(() => {
     const size = 128
     const pixels = new Uint8Array(size * size * 4)
@@ -69,7 +71,9 @@ function SlateFinish() {
       const row = Math.floor(y / 16)
       const offset = x + (row % 2) * 8
       const seam = offset % 16 < 2 || y % 16 < 2
-      const shade = seam ? 110 : 207 + (row * 17 + Math.floor(offset / 16) * 31) % 46
+      // The local roof has narrow standing seams running from ridge to gutter.
+      const shade = localSite ? (x % 32 < 2 ? 165 : x % 32 === 2 ? 253 : 225 + Math.floor(x / 32) * 3)
+        : seam ? 110 : 207 + (row * 17 + Math.floor(offset / 16) * 31) % 46
       pixels.set([shade, shade, shade, 255], (y * size + x) * 4)
     }
     const texture = new DataTexture(pixels, size, size)
@@ -82,6 +86,8 @@ function SlateFinish() {
     return texture
   }, [])
   useEffect(() => () => map.dispose(), [map])
+  if (localSite) return <meshStandardMaterial map={map} bumpMap={map} bumpScale={.009}
+    color="#d3d4d0" metalness={.16} roughness={.52} side={DoubleSide} />
   return <meshStandardMaterial map={map} color="#626d85" roughness={.78} side={DoubleSide} />
 }
 
@@ -111,11 +117,11 @@ function Volume({ building, base = 0, height = building.height, roof = true, roo
   // but no terrain surface. It avoids inventing retaining walls or buried annexes.
   return <group>
     <mesh geometry={geometry} position={[0, base, 0]} castShadow={castShadow} receiveShadow={receiveShadow}>
-      <meshStandardMaterial color={building.isTarget ? '#fbe4cb' : neighborFinish(building).plaster}
+      <meshStandardMaterial color={building.isTarget ? (localSite && !castShadow ? '#fff5db' : '#fbe4cb') : neighborFinish(building).plaster}
         map={plaster} bumpMap={plaster} bumpScale={.018} roughness={0.92} />
     </mesh>
     {roofMesh && <mesh geometry={roofMesh} castShadow={castShadow} receiveShadow={receiveShadow}>
-      {building.isTarget && !castShadow ? <SlateFinish /> : <meshStandardMaterial vertexColors={!building.isTarget} roughness={0.8} side={DoubleSide} />}
+      {building.isTarget && !castShadow ? <RoofFinish /> : <meshStandardMaterial vertexColors={!building.isTarget} roughness={0.8} side={DoubleSide} />}
     </mesh>}
   </group>
 }
@@ -155,8 +161,10 @@ function Boxes({ boxes, color, castShadow = true, panes, altitude = 90 }: {
 function Facades({ cutaway = 'none', castShadow = true, altitude = 90 }: {
   cutaway?: BuildingCutaway; castShadow?: boolean; altitude?: number
 }) {
+  const local = Boolean(localSite) && !castShadow
   const details = useMemo(() => {
     const glass: Box[] = [], frames: Box[] = [], rails: Box[] = [], shutters: Box[] = [], trim: Box[] = [], zinc: Box[] = []
+    const recesses: Box[] = []
     const styles: number[] = []
     const points = target.footprint
     const occupancy = siteRandom(4527)
@@ -168,13 +176,75 @@ function Facades({ cutaway = 'none', castShadow = true, altitude = 90 }: {
       const nx = reverse ? dz : -dz, nz = reverse ? -dx : dx
       const angle = Math.atan2(nx, nz)
       const add = (collection: Box[], t: number, y: number, width: number, height: number, depth: number, offset = 0.06) => collection.push({ position: [a[0] + dx * t + nx * offset, y, a[1] + dz * t + nz * offset], scale: [width, height, depth], angle })
+      if (local) {
+        const street = edge === 6, courtyard = edge === 2
+        add(trim, length / 2, .41, length, .82, .075, .02)
+        add(frames, length / 2, 15.38, length + .13, .21, .29, .1)
+        add(zinc, length / 2, 15.5, length + .14, .08, .18, .19)
+        if (street) {
+          for (const fraction of [.14, .48, .82]) {
+            const t = length * fraction
+            const height = roofHeightAt(TARGET_SOLAR_ROOF, [a[0] + dx * t - nx * 3.2, a[1] + dz * t - nz * 3.2])
+            add(recesses, t, height + .014, .78, .13, .42, -3.2)
+            add(zinc, t, height + .095, .87, .05, .49, -3.2)
+          }
+        }
+        if (length < 4 || edge === 1) return
+        // The narrow stair bays separate groups of four full-height windows.
+        // The courtyard balconies line up with the apartment's existing slab.
+        const columns = street ? 15 : courtyard ? 18 : Math.max(1, Math.floor(length / 2.8))
+        for (let column = 0; column < columns; column++) {
+          const t = length * (column + .5) / columns
+          const stair = street && column % 5 === 2
+          const balcony = courtyard && column % 6 === 4
+          if (stair) {
+            add(recesses, t, 1.16, 1.36, 2.32, .14, .09)
+            add(zinc, t, 1.13, .055, 2.24, .06, .18)
+            add(zinc, t, 1.9, 1.33, .05, .06, .18)
+            add(trim, t, 2.36, 1.84, .12, .56, .26)
+          } else if (street) {
+            add(recesses, t, .45, .96, .29, .04, .075)
+            add(zinc, t, .45, .97, .035, .04, .105)
+          }
+          for (let floor = 0; floor < TARGET_STOREYS - Number(stair); floor++) {
+            const width = stair ? .89 : balcony ? 1.65 : 1.21
+            const height = stair ? .9 : balcony ? 2.16 : 1.82
+            const y = (stair ? 3.53 : balcony ? 1.88 : 2.1) + floor * 2.91
+            const light = occupancy() < .36 ? .45 + .62 * finish() : 0
+            const warmth = finish(), curtain = stair ? 0 : finish()
+            const blind = !stair && finish() < .44 ? height * (.15 + finish() * .8) : 0
+            const span = balcony ? 2.4 : width + .28
+            if (!keep({ position: [a[0] + dx * t, y, a[1] + dz * t], scale: [span, height + .25, 1], angle })) continue
+            add(frames, t, y, width + .2, height + .18, .12)
+            add(glass, t, y, width, height, .04, .13)
+            styles.push(light, warmth, curtain, 0)
+            add(frames, t, y, .048, height, .04, .16)
+            if (blind) {
+              const bottom = y + height / 2 - blind
+              add(shutters, t, bottom + blind / 2, width, blind, .035, .205)
+              add(zinc, t, bottom, width, .027, .04, .21)
+            }
+            const sill = y - height / 2
+            if (balcony) add(frames, t, sill - .06, span, .15, .81, .36)
+            else add(trim, t, sill - .03, span, .105, .29, .12)
+            if (stair) continue
+            const depth = balcony ? .72 : .32, railHeight = balcony ? 1 : .53
+            for (const side of [-1, 1]) {
+              add(rails, t + side * (span / 2 - .06), sill + railHeight / 2, .04, railHeight, .045, depth)
+              if (balcony) add(rails, t + side * (span / 2 - .06), sill + railHeight, .045, .05, depth, depth / 2)
+            }
+            for (const row of [.32, .65, 1]) add(rails, t, sill + railHeight * row, span - .09, row === 1 ? .05 : .029, .042, depth)
+          }
+        }
+        return
+      }
       add(trim, length / 2, 15.28, length + .12, .18, .27, .1)
       add(trim, length / 2, .45, length, .8, .08, .015)
       if (!castShadow) {
         for (const y of facadeBands) add(trim, length / 2, y, length, .085, .16)
         add(zinc, length / 2, 15.43, length, .093, .14, .16)
       }
-      // Long elevations have five levels; the short gable is blind as in photos.
+      // The short gable is blind as in the photos.
       if (length < 4 || (edge === 1)) return
       const columns = Math.max(1, Math.floor(length / (length > 20 ? 2.65 : 2.8)))
       if (!castShadow && length > 12) {
@@ -186,7 +256,7 @@ function Facades({ cutaway = 'none', castShadow = true, altitude = 90 }: {
       for (let column = 0; column < columns; column++) {
         const t = length * (column + .5) / columns
         const staircase = length > 20 && column % 5 === 2
-        for (let floor = 0; floor < 5; floor++) {
+        for (let floor = 0; floor < TARGET_STOREYS; floor++) {
           const width = staircase ? .72 : 1.14, height = staircase ? .85 : 1.58
           const y = 2.05 + floor * 2.91 - (staircase ? .35 : 0)
           const covered = (column * 3 + floor + edge) % 7 === 0 && !staircase
@@ -239,16 +309,17 @@ function Facades({ cutaway = 'none', castShadow = true, altitude = 90 }: {
       if (cutaway === 'apartment' && top > -.14) return false
       return top <= 0 || bottom >= previewPlacement.wallHeight
     }
-    return { glass, panes: new Float32Array(styles), frames: frames.filter(keep), rails: rails.filter(keep),
+    return { glass, panes: new Float32Array(styles), frames: frames.filter(keep), rails: rails.filter(keep), recesses: recesses.filter(keep),
       shutters: shutters.filter(keep), trim: trim.filter(keep), zinc: zinc.filter(keep) }
-  }, [cutaway, castShadow])
+  }, [cutaway, castShadow, local])
   return <>
     <Boxes boxes={details.glass} panes={details.panes} altitude={altitude} castShadow={false} />
-    <Boxes boxes={details.zinc} color="#707778" castShadow={false} />
+    {local && <Boxes boxes={details.recesses} color="#323738" castShadow={false} />}
+    <Boxes boxes={details.zinc} color={local ? '#aaaca8' : '#707778'} castShadow={false} />
     <Boxes boxes={details.frames} color="#fff9ef" castShadow={castShadow} />
-    <Boxes boxes={details.rails} color="#323d59" castShadow={castShadow} />
-    <Boxes boxes={details.shutters} color="#c9cfd9" castShadow={castShadow} />
-    <Boxes boxes={details.trim} color="#ddc8b6" castShadow={castShadow} />
+    <Boxes boxes={details.rails} color={local ? '#913e32' : '#323d59'} castShadow={castShadow} />
+    <Boxes boxes={details.shutters} color={local ? '#f8f6e9' : '#c9cfd9'} castShadow={castShadow} />
+    <Boxes boxes={details.trim} color={local ? '#d2b58b' : '#ddc8b6'} castShadow={castShadow} />
   </>
 }
 
@@ -323,7 +394,7 @@ export function BuildingContext({ visible = true, cutaway = 'none', showNeighbor
     {visible && <>
       <TargetStructure cutaway={cutaway} castShadow={false} />
       <Facades cutaway={cutaway} castShadow={false} altitude={altitude} />
-      {showNeighbors && <NeighborDetails buildings={neighbors} altitude={altitude} flatDatum />}
+      {showNeighbors && <NeighborDetails buildings={neighbors} altitude={altitude} flatDatum local={Boolean(localSite)} />}
       {showNeighbors && <mesh geometry={walls} receiveShadow={receiveShadow}>
         <meshStandardMaterial vertexColors roughness={.92} />
       </mesh>}

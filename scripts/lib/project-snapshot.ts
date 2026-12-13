@@ -1,10 +1,10 @@
-import { segmentWall, wallLength, wallRotation } from '../../packages/geometry/src/index.ts'
-import { ProjectSnapshotSchema, PROJECT_SNAPSHOT_VERSION, type ProjectSnapshot } from '../../packages/scene-schema/src/index.ts'
+import { segmentWall, wallLength, wallRotation } from '@t3-designer/geometry'
+import { ProjectSnapshotSchema, PROJECT_SNAPSHOT_VERSION, type ProjectSnapshot } from '@t3-designer/scene-schema'
 import { t3Apartment } from '../../apps/web/src/data/t3.ts'
 import { assetCatalog, currentFixtures } from '../../apps/web/src/data/current-state.ts'
 import { BUILDING_SITE, SITE_BUILDINGS, SITE_PARCEL, SITE_ROADS } from '../../apps/web/src/data/building-site.ts'
 import { APARTMENT_PLACEMENT, splitTargetBuildingFootprint } from '../../apps/web/src/data/apartment-placement.ts'
-import { buildSiteSolarSnapshot } from '../../apps/web/src/lib/solar-snapshot.ts'
+import { buildSiteSolarSnapshot } from '@t3-designer/scene-model/solar-snapshot'
 
 export type SnapshotOptions = {
   date?: string

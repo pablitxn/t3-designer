@@ -1,0 +1,51 @@
+# Test layout
+
+Choose the category by the behavior under test. The next directory names
+the application, package or tool that owns the suite. A command in a
+workspace package runs with that package as its working directory.
+
+| Category | Scope | Example |
+| --- | --- | --- |
+| [units](units/) | Isolated rules and calculations | [Solar position](units/scene-model/solar.test.ts) |
+| [integration](integration/) | Boundaries between components, storage or external contracts | [Project saves](integration/api/project-foundations.test.ts) |
+| [e2e](e2e/) | User flows and the fixtures that run them | [Editor](e2e/web/editor.spec.ts) |
+| [evals](evals/) | Measured comparisons with defined inputs | [Walkthrough routing](evals/web/benchmark-walkthrough.ts) |
+
+## Runners
+
+Run these commands from the repository root.
+
+| Command | Selection |
+| --- | --- |
+| `pnpm test` | Turbo runs the Node suites owned by the apps and packages. Node then runs the script suites. Python discovers both Blender suites. |
+| `pnpm --filter @t3-designer/api test` | Node unit and integration tests for the API, including its isolated QA server checks. |
+| `pnpm --filter @t3-designer/scene-model test` | Solar calculations and the shared snapshot comparison. |
+| `pnpm test:accounts` | Node runs [private-auth.browser.ts](e2e/web/private-auth.browser.ts) with Chromium and a disposable API. |
+| `pnpm test:e2e:fast` and `pnpm test:e2e:webgl` | Playwright splits the main suite by the `@webgl` tag. Use `pnpm test:e2e` to run both groups together. |
+| `pnpm test:admin` | Playwright runs [global-admin.browser.ts](e2e/web/global-admin.browser.ts) with the [admin configuration](../apps/web/playwright.admin.config.ts). |
+| `pnpm test:analytics`, `pnpm test:demo`, `pnpm test:anonymous`, `pnpm test:anonymous:webgl` | Separate production builds or disposable servers for each browser suite. |
+| `pnpm test:owner`, `pnpm test:shared-editor`, `pnpm test:viewer` | Role suites with isolated fixtures. Set `T3_QA_WEBGL=true` for the owner rendering cases. |
+
+Keep Playwright configurations in [apps/web](../apps/web/) so that server
+commands and evidence directories resolve as before. Use the same config,
+environment and project filters as [GitHub CI](../.github/workflows/ci.yml)
+or [GitLab CI](../.gitlab-ci.yml). Append `--list --reporter=list` to a
+Playwright command to inspect its cases. The two `.browser.ts` files use
+different runners. Check the command before moving a file.
+
+For a new suite, update the owner's test script and TypeScript includes.
+The [root manifest](../package.json) declares development dependencies used
+directly from this tree. The [Turbo inputs](../turbo.json) include tests
+outside the package directories. Keep future .NET test projects in the
+same categories and run them with `dotnet test`.
+
+## Local evaluations
+
+Run `node tests/evals/web/benchmark-walkthrough.ts` to measure median spawn
+and route times on the preview and reference scenes. An optional path to
+another checkout's walkthrough source enables a comparison.
+
+After `pnpm build:demo`, run
+`node tests/evals/web/navigation.bench.mjs apps/web/dist 5 fallback`
+to measure navigation in Chromium without WebGL. Use `software` or `metal`
+for a rendered comparison. Record the mode and inputs with the measurements.

@@ -200,7 +200,7 @@ Do not replace them with arbitrary external model URLs.
 From the repository root:
 
 ```sh
-pnpm --filter @t3-designer/web exec playwright test e2e/editor.spec.ts e2e/editor-drag.spec.ts
+pnpm --filter @t3-designer/web exec playwright test editor.spec.ts editor-drag.spec.ts
 ```
 
 The editor browser tests use an authenticated, mocked project API and the real

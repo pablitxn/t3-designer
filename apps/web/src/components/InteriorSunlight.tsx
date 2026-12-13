@@ -4,7 +4,7 @@ import { Color, DirectionalLight, Object3D, PMREMGenerator, Vector3, type WebGLR
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { apartmentBounds } from '@t3-designer/geometry'
 import type { Apartment } from '@t3-designer/scene-schema'
-import type { SolarPosition } from '../lib/solar'
+import type { SolarPosition } from '@t3-designer/scene-model/solar'
 import { siteDirectionToApartment } from '../data/apartment-placement'
 
 export function InteriorSunlight({ apartment, sun }: { apartment: Apartment; sun: SolarPosition }) {

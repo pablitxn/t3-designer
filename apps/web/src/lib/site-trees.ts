@@ -1,6 +1,6 @@
 import { polygonBounds } from '@t3-designer/geometry'
 import { pointInEditorPolygon, type Point2D } from '@t3-designer/scene-schema'
-import type { SolarPosition } from './solar'
+import type { SolarPosition } from '@t3-designer/scene-model/solar'
 
 export type TreeSite = {
   buildings: readonly { footprint: readonly Point2D[]; isTarget: boolean }[]
@@ -8,6 +8,12 @@ export type TreeSite = {
 }
 
 export type Tree = { position: Point2D; height: number; radius: number; seed: number }
+
+// Keep each silhouette stable when adjacent gardens are edited or reordered.
+export function mappedPlant([x, z, radius, height]: [number, number, number, number]): Tree {
+  const seed = Math.imul(Math.round(x * 100), 73856093) ^ Math.imul(Math.round(z * 100), 19349663)
+  return { position: [x, z], radius, height, seed: seed >>> 0 }
+}
 
 // Approximate the projected crown on the grass. Fade out at the horizon
 // instead of stretching this ground-only detail across the entire site.

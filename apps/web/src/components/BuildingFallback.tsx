@@ -1,17 +1,18 @@
 import { memo, useId } from 'react'
-import { apartmentToSite, type Point3 } from '../data/apartment-placement'
+import { apartmentToSite, TARGET_STOREYS, type Point3 } from '../data/apartment-placement'
 import { SITE_BUILDINGS, SITE_PARCEL, type BuildingFootprint, type SitePoint } from '../data/building-site'
-import { bridges, channel } from '../data/odet'
-import { district, districtRoads } from '../lib/riverside'
+import { cathedral, cathedralPoint } from '../data/odet'
+import { viewerSite } from '../lib/viewer-site'
 import { previewApartment, previewPlacement as placement, previewSections } from '../data/demo-preview'
 import { roofHeightAt, roofSurfaceFromBuilding } from '../energy/roof-layout'
-import type { SolarPosition } from '../lib/solar'
+import type { SolarPosition } from '@t3-designer/scene-model/solar'
 import { useLocale } from '../i18n/useLocale'
 import type { BuildingSceneProps } from './BuildingScene'
 import { path, useFallbackView, type FallbackLabels, type Projection } from './useFallbackView'
 
 type Props = BuildingSceneProps & FallbackLabels & { points: Point3[]; sunPoint?: Point3 }
 const target = SITE_BUILDINGS.find(item => item.isTarget)!
+const { buildings: district, roads: districtRoads, bridges, water, riverView } = viewerSite
 const { before, after } = previewSections
 const { bounds, floorElevation, wallHeight } = placement
 
@@ -63,7 +64,7 @@ function Ground({ camera, sun }: { camera: Projection; sun: SolarPosition }) {
   const [dx, dy, dz] = sun.direction
   return <g transform={camera.floor()}>
     {districtRoads.map(road => <path key={road.id} d={path(road.points)} stroke={road.isPath ? '#e5e6eb' : '#c1c6d1'} strokeWidth={road.width} fill="none" strokeLinejoin="round" />)}
-    <path d={path(channel) + 'Z'} fill="#488a9b" stroke="#847f75" strokeWidth=".55" />
+    <path d={water.map(ring => path(ring) + 'Z').join('')} fillRule="evenodd" fill="#488a9b" stroke="#847f75" strokeWidth=".55" />
     {bridges.map(({ a, b, width }) => <path key={a[1]} d={path([a, b])} stroke="#e9dcc6" strokeWidth={width} />)}
     <path d={path(SITE_PARCEL.footprint) + 'Z'} fill="#e1e4dc" stroke="#bcc3b3" strokeWidth=".08" />
     {/* As in the WebGL scene, hiding neighbors never removes solar obstacles.
@@ -93,7 +94,7 @@ function Facade({ a, b, camera, base, top, id, blind }: {
   const length = Math.hypot(b[0] - a[0], b[1] - a[1])
   const columns = blind || length < 4 ? 0 : Math.max(1, Math.floor(length / (length > 20 ? 2.65 : 2.8)))
   return <g transform={`matrix(${(x2 - x) / length} ${(y2 - y) / length} 0 ${-camera.rise} ${x} ${y})`}>
-    {Array.from({ length: 5 }, (_, floor) => {
+    {Array.from({ length: TARGET_STOREYS }, (_, floor) => {
       const y = 2.05 + floor * 2.91
       if (y - 1 < base || y + 1 > top) return null
       return <g key={floor}>
@@ -141,8 +142,39 @@ function Target({ camera, cutaway, id }: Pick<Props, 'cutaway'> & { camera: Proj
   </>
 }
 
-const Massing = memo(function Massing({ camera, cutaway, id, showNeighbors, solarLayout }: Pick<Props, 'cutaway' | 'showNeighbors' | 'solarLayout'> & { camera: Projection; id: string }) {
-  const sorted = (showNeighbors ? district : [target]).map(building => ({
+function CathedralTowers({ camera }: { camera: Projection }) {
+  return [-10.7, 10.7].map(x => {
+    const tower = [cathedralPoint(x - 5, 1), cathedralPoint(x + 5, 1), cathedralPoint(x + 5, 11), cathedralPoint(x - 5, 11)]
+    const { light, dark, roof } = volume(camera, tower, cathedral, 0, 40)
+    const tip = camera.at(cathedralPoint(x, 6), 75.4)
+    return <g key={x}>
+      <path d={dark} fill="#958d81" /><path d={light} fill="#ddd4c4" />
+      <path d={roof} fill="#a59a89" />
+      {tower.map((point, i) => {
+        const a = camera.at(point, 40), b = camera.at(tower[(i + 1) % tower.length], 40)
+        return a[0] > b[0] && <path key={i} d={path([a, b, tip]) + 'Z'} fill={i % 2 ? '#a59a89' : '#c7baa5'} />
+      })}
+    </g>
+  })
+}
+
+type Frame = { x: number; y: number; width: number; height: number }
+const Massing = memo(function Massing({ camera, cutaway, id, showNeighbors, solarLayout, x, y, width, height }: Pick<Props, 'cutaway' | 'showNeighbors' | 'solarLayout'> & Frame & { camera: Projection; id: string }) {
+  // Cull in projected metres before constructing paths for offscreen blocks.
+  const visible = (building: BuildingFootprint) => {
+    if (building.isTarget) return true
+    const top = building === cathedral ? 75.4 : building.height + 5
+    let left = Infinity, right = -Infinity, upper = Infinity, lower = -Infinity
+    for (const point of building.footprint) {
+      const [u, v] = camera.at(point)
+      left = Math.min(left, u)
+      right = Math.max(right, u)
+      upper = Math.min(upper, v - camera.rise * top)
+      lower = Math.max(lower, v)
+    }
+    return right >= x && left <= x + width && lower >= y && upper <= y + height
+  }
+  const sorted = (showNeighbors ? district.filter(visible) : [target]).map(building => ({
     building, depth: building.footprint.reduce((sum, point) => sum + camera.depth(point), 0) / building.footprint.length,
   })).sort((a, b) => a.depth - b.depth)
   return sorted.map(({ building, depth }) => {
@@ -155,6 +187,7 @@ const Massing = memo(function Massing({ camera, cutaway, id, showNeighbors, sola
       <path d={dark} fill="#a2abc1" /><path d={light} fill="#edf0f7" />
       <path d={roof} fill="#c6ccdb" fillRule="evenodd" />
       {other && <path d={other} fill="#aeb8ce" />}
+      {building === cathedral && <CathedralTowers camera={camera} />}
       <path d={light + dark + roof + (other ?? '')} fill="#e7ecfa" opacity={Math.min(.5, Math.abs(depth) / 125)} />
     </g>
   })
@@ -166,7 +199,7 @@ function DayArc({ points, sunPoint, camera, id }: Pick<Props, 'points' | 'sunPoi
     {points.length > 1 && <path d={path(points.map(camera.site))} fill="none" stroke="#ffae00" strokeWidth=".13" />}
     {sunPoint && <>
       <circle cx={x} cy={y} r={4.5} fill={`url(#${id}-glow)`} />
-      <circle cx={x} cy={y} r={1.08} fill={`url(#${id}-sun)`} />
+      <circle cx={x} cy={y} r={1.4} fill={`url(#${id}-sun)`} />
     </>}
   </g>
 }
@@ -180,7 +213,7 @@ function SiteDrawing(props: Props) {
   const id = useId()
   const { focusApartment, focusRoof, sun, view, cutaway, showNeighbors, solarLayout, showSunPath, points, sunPoint } = props
   const wide = view.mode === 'district', river = view.mode === 'river'
-  const center: Point3 = wide ? [-32, 3, 5] : river ? [-65, 1, 15] : focusApartment ? apartmentToSite([bounds.minX + bounds.width / 2, 1.2, bounds.minZ + bounds.depth / 2]) : [0, focusRoof ? target.height : 6, 0]
+  const center: Point3 = wide ? [-32, 3, 5] : river ? [riverView.target[0], 1, riverView.target[1]] : focusApartment ? apartmentToSite([bounds.minX + bounds.width / 2, 1.2, bounds.minZ + bounds.depth / 2]) : [0, focusRoof ? target.height : 6, 0]
   const { camera, svgProps, bounds: frame } = useFallbackView({
     top: view.mode === 'top', center, angle: wide ? -.17 : river ? .41 : -.82,
     tilt: wide ? .62 : focusApartment || focusRoof ? .78 : .34,
@@ -218,7 +251,7 @@ function SiteDrawing(props: Props) {
       <rect x="-500" y="-500" width="1000" height="1000" fill="#d9dde7" />
       <Ground camera={camera} sun={sun} />
       {showSunPath && <circle transform={camera.floor()} r={32} fill="none" stroke="white" strokeWidth=".2" strokeDasharray=".45 .35" />}
-      <Massing camera={camera} cutaway={cutaway} id={id} showNeighbors={showNeighbors} solarLayout={solarLayout} />
+      <Massing camera={camera} cutaway={cutaway} id={id} showNeighbors={showNeighbors} solarLayout={solarLayout} {...frame} />
       {!focusApartment && !focusRoof && <rect {...frame} fill={`url(#${id}-fade)`} />}
       {showSunPath && <DayArc points={points} sunPoint={sunPoint} id={id} camera={camera} />}
     </svg>

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { once } from 'node:events'
+import { existsSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -12,6 +13,7 @@ import { fileURLToPath } from 'node:url'
 assert.equal(process.getuid(), 1000, 'The API image must run as UID 1000')
 assert.ok(Number(process.versions.node.split('.')[0]) >= 24, 'Native TS/SQLite runtime requires Node 24+')
 const root = fileURLToPath(new URL('../../', import.meta.url))
+assert.equal(existsSync(join(root, 'apps/web')), false, 'The API image must resolve shared modules without the web application')
 const directory = await mkdtemp(join(tmpdir(), 't3-api-image-smoke-'))
 const reservation = createServer()
 reservation.listen(0, '127.0.0.1')

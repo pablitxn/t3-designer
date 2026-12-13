@@ -4,7 +4,7 @@ const port = Number(process.env.T3_E2E_PORT ?? 4173)
 const baseURL = `http://127.0.0.1:${port}`
 
 export default defineConfig({
-  testDir: './e2e',
+  testDir: '../../tests/e2e/web',
   // Analytics has a separate production-only server/configuration.
   // Role suites own their disposable API and separate configurations.
   testIgnore: ['**/analytics.spec.ts', '**/demo.spec.ts', '**/anonymous*.spec.ts', '**/shared-editor.spec.ts', '**/project-viewer.spec.ts', '**/owner-qa.spec.ts', '**/owner-webgl.spec.ts'],

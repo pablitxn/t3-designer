@@ -4,11 +4,17 @@ import { polygonBounds } from '@t3-designer/geometry'
 import type { Point2D, ProjectSnapshot } from '@t3-designer/scene-schema'
 import { CanvasTexture, RepeatWrapping, SRGBColorSpace } from 'three'
 import { SiteTrees } from './SiteTrees'
+import type { LocalGrounds } from '../data/local-site'
+import type { LocalLandscape } from '../data/local-landscape'
 import { surfaceGeometry } from './surface-geometry'
-import { gardenBorder, siteRandom, siteTrees, type Tree } from '../lib/site-trees'
-import type { SolarPosition } from '../lib/solar'
+import { gardenBorder, mappedPlant, siteRandom, siteTrees, type Tree } from '../lib/site-trees'
+import type { SolarPosition } from '@t3-designer/scene-model/solar'
 
-type Site = Pick<ProjectSnapshot, 'buildings' | 'roads'> & { parcel: { footprint: Point2D[] } }
+type Site = Pick<ProjectSnapshot, 'buildings' | 'roads'> & {
+  parcel: { footprint: Point2D[] }
+  grounds?: LocalGrounds
+  landscape?: LocalLandscape
+}
 const groundY = -.04
 
 // Fine, stationary aggregate and grass tufts. Mipmaps filter this small tile
@@ -39,7 +45,7 @@ function groundGrain() {
 
 // Paint once in site meters. Rounded paths join at intersections without
 // overlapping road meshes, depth flicker or extra draw calls per segment.
-function terrainMap({ buildings, roads, parcel }: Site, showNeighbors: boolean, plantings: Tree[], mask?: Point2D[][]) {
+function terrainMap({ buildings, roads, parcel, grounds, landscape }: Site, showNeighbors: boolean, plantings: Tree[], mask?: Point2D[][]) {
   const { center: [x, z], width, depth } = polygonBounds([
     ...parcel.footprint, ...roads.flatMap(road => road.points), ...buildings.flatMap(b => b.footprint),
   ])
@@ -90,6 +96,37 @@ function terrainMap({ buildings, roads, parcel }: Site, showNeighbors: boolean, 
     if (layer === 1) stroke('#ccc4ae', pavement)
     if (layer === 2) stroke(building.height < 4.5 ? '#b1ad9f' : '#beb9ab', pavement - .28)
   }
+  if (grounds) {
+    for (const layer of [0, 1]) for (const lot of grounds.paving) {
+      outline(lot)
+      if (!layer) stroke('#c3bdb0', .75)
+      else {
+        ctx.fillStyle = '#85827b'
+        ctx.fill()
+        stroke('#85827b', .15)
+      }
+    }
+    for (const [width, points] of grounds.paths) {
+      outline(points, false)
+      stroke('#c8c0af', width + .36)
+      stroke('#969187', width)
+    }
+  }
+  if (landscape) {
+    // The paths and planting islands share the ground texture. Paint them
+    // before streets so a crossing path cannot cover the carriageway.
+    for (const patch of landscape.gravel) {
+      outline(patch)
+      ctx.fillStyle = '#c9bea4'
+      ctx.fill()
+    }
+    for (const bed of landscape.beds) {
+      outline(bed)
+      stroke('#d0cbb8', .63)
+      ctx.fillStyle = '#82975f'
+      ctx.fill()
+    }
+  }
   // Draw all pavement borders first so side streets merge with the carriageway.
   for (let layer = 0; layer < 5; layer++) for (const road of roads) {
     outline(road.points, false)
@@ -115,6 +152,7 @@ function terrainMap({ buildings, roads, parcel }: Site, showNeighbors: boolean, 
     contact.addColorStop(1, 'rgba(37,54,23,0)')
     ctx.fillStyle = contact
     ctx.fillRect(px - size, pz - size, size * 2, size * 2)
+    if (landscape && (radius < 1.5 || px * px + pz * pz > 105 ** 2)) continue
     const scatter = siteRandom(seed)
     for (let i = 0; i < 36; i++) {
       const angle = scatter() * Math.PI * 2, r = radius * scatter() * .74
@@ -161,14 +199,20 @@ function terrainMap({ buildings, roads, parcel }: Site, showNeighbors: boolean, 
 
 /** Presentation layer only. Keep the actual slab openings clear, including
  * overlapping storeys. The terrain and plantings never cast solar shadows. */
-export function SiteLandscape({ buildings, roads, parcel, holes, showNeighbors = true, sun, planting }: Site & {
+export function SiteLandscape({ buildings, roads, parcel, holes, showNeighbors = true, sun, planting, grounds, landscape }: Site & {
   holes?: Point2D[][]; showNeighbors?: boolean; sun?: SolarPosition; planting?: Tree[]
 }) {
   const receiveShadow = useContext(SiteShadowCoverage)
   const trees = useMemo(() => showNeighbors ? planting ?? siteTrees({ buildings, roads }) : [], [buildings, roads, showNeighbors, planting])
-  const border = useMemo(() => showNeighbors ? gardenBorder({ buildings, roads }, parcel.footprint) : [], [buildings, roads, parcel, showNeighbors])
+  const border = useMemo(() => {
+    if (!showNeighbors) return []
+    if (landscape) return landscape.shrubs.map(mappedPlant)
+    const lots = grounds?.paving.map(footprint => ({ footprint, isTarget: false })) ?? []
+    return gardenBorder({ buildings: [...buildings, ...lots], roads }, parcel.footprint)
+  }, [buildings, roads, parcel, grounds, showNeighbors, landscape])
   const mask = planting ? holes : undefined
-  const map = useMemo(() => terrainMap({ buildings, roads, parcel }, showNeighbors, [...trees, ...border], mask), [buildings, roads, parcel, showNeighbors, trees, border, mask])
+  const map = useMemo(() => terrainMap({ buildings, roads, parcel, grounds, landscape }, showNeighbors,
+    [...trees, ...border], mask), [buildings, roads, parcel, grounds, landscape, showNeighbors, trees, border, mask])
   const grain = useMemo(groundGrain, [])
   const surface = useMemo(() => surfaceGeometry([[-500, -500], [500, -500], [500, 500], [-500, 500]], holes ?? [], undefined, 0), [holes])
   useEffect(() => () => map.dispose(), [map])
@@ -208,6 +252,7 @@ export function SiteLandscape({ buildings, roads, parcel, holes, showNeighbors =
         `)
       }} />
     </mesh>
-    {(trees.length > 0 || border.length > 0) && <SiteTrees trees={trees} border={border} groundY={groundY} sun={sun} groundMask={mask ? map : undefined} />}
+    {(trees.length > 0 || border.length > 0) && <SiteTrees trees={trees} border={border} groundY={groundY}
+      sun={sun} groundMask={mask ? map : undefined} surveyed={!!landscape} />}
   </>
 }

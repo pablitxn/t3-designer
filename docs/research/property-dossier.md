@@ -32,10 +32,10 @@ The JSON snapshot records the scenario period, map reference and solar reference
 
 The wall positions account for thickness around the original room areas. The
 49.18 m² interior total is a demonstrative sum, **not a Carrez certificate or a
-measured net-area survey**. The third-floor placement is an explicit model
-assumption. Annexes remain outside the interior total, and the basement is not
-modeled. A general energy or planning guide cannot establish a property-specific
-fact.
+measured net-area survey**. The apartment occupies the top floor, four levels
+above ground. Its elevation is estimated. Annexes remain outside the interior
+total, and the basement is not modeled. A general energy or planning guide
+cannot establish a property-specific fact.
 
 ## Evidence classes
 

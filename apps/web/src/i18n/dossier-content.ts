@@ -40,10 +40,12 @@ function sourceValue(fact: DossierFact, locale: Locale) {
 /** Localized copies for display AND search; source identity/evidence remain immutable. */
 export function localizeDossier(locale: Locale, t: TFunction<'dossier'>, workspaceT: TFunction<'workspace'>) {
   const catalog = resources[locale].dossier
+  const apartmentFloor = workspaceT('building.apartmentFloor', { floor: numberFormatter(locale, 0).format(APARTMENT_PLACEMENT.floorIndex) })
   const facts: LocalizedFact[] = dossierFacts.map(fact => {
     const id = recordId(catalog.facts, fact.id)
     const values = {
       value: fact.value === 'Sin dato' ? t('ui.noData') : sourceValue(fact, locale),
+      apartmentFloor,
       room: fact.roomId ? roomLabel(workspaceT, fact.roomId) : '',
       id: SITE_PARCEL.id,
       elevation: numberFormatter(locale, 2).format(APARTMENT_PLACEMENT.floorElevation),

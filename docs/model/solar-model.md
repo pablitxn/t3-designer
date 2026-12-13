@@ -1,6 +1,6 @@
 # Solar model
 
-The exterior and apartment viewers use a shared local, dependency-free solar geometry module in `apps/web/src/lib/solar.ts`. There is no weather service or remote request when changing the date or time.
+The exterior and apartment viewers use a shared local, dependency-free solar geometry module in `packages/scene-model/src/solar.ts`. There is no weather service or remote request when changing the date or time.
 
 ## Geometry and lighting
 
@@ -28,7 +28,7 @@ The tests compare daytime angles against the [NREL/NLR SPA reference example](ht
 
 ## Apartment integration
 
-The registration in `apps/web/src/data/apartment-placement.ts` follows the user's marked courtyard facade and photo. It provisionally places the apartment on the third floor above ground (finished floor 9.30 m), with living/kitchen toward the southwest courtyard and bedrooms toward the northeast. See [Apartment registration](apartment-placement.md) for the assumptions and the full-depth building void required by the mismatched approximate plan/building depths. These coordinates preserve the plan's scale; they are not surveyed. The date and time state is shared by both views.
+The registration in `apps/web/src/data/apartment-placement.ts` places the apartment on the top floor (estimated finished floor 12.40 m), with living/kitchen toward the southwest courtyard and bedrooms toward the northeast. See [Apartment registration](apartment-placement.md) for the assumptions and the full-depth building void required by the mismatched approximate plan/building depths. Both views preserve the plan's scale and share the same date and time.
 
 Visual cuts must not create false sunlight. Complete apartment walls with their window and doorway apertures, the ceiling, and surrounding building masses remain shadow casters. The ceiling, hidden wall portions and hidden building context use shadow-only rendering (`colorWrite=false`, `depthWrite=false`), while windows transmit the directional light rather than casting opaque pane shadows. Showing or hiding the building context changes its visible presentation; it does not turn off surrounding shadows. This lets the user inspect room sunlight through a cutaway while retaining the physical barriers represented by the model.
 

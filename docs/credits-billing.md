@@ -162,7 +162,7 @@ rates, remaining quota percentages or provider invoices.
 ### Measurement verification
 
 ```sh
-node --test apps/api/test/usage.test.ts apps/api/test/generation-credits.test.ts
+node --test tests/integration/api/usage.test.ts tests/integration/api/generation-credits.test.ts
 ```
 
 These tests use real SQLite, a simulated Codex executable and controlled
@@ -272,7 +272,7 @@ also stop. Do not delete payment/credit tables during a code rollback.
 ## Verification and limits
 
 ```sh
-node --test apps/api/test/billing.test.ts
+node --test tests/integration/api/billing.test.ts
 pnpm --filter @t3-designer/api typecheck
 ```
 

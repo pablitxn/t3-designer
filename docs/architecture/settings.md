@@ -34,6 +34,6 @@ and native control color scheme. UI theme rules live in `src/theme.css`; scene
 materials, sunlight, photographs, and source-document colors keep their original
 meaning. Language retains its existing key and detection behavior; see [i18n](i18n.md).
 
-Browser coverage in `apps/web/e2e/settings.spec.ts` verifies keyboard interaction,
+Browser coverage in `tests/e2e/web/settings.spec.ts` verifies keyboard interaction,
 dismissal, system appearance, persistence, tab synchronization, unavailable storage,
 and mobile layout. The language suites exercise the modal across project views.

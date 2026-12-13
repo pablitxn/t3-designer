@@ -4,7 +4,7 @@ import { defineConfig } from '@playwright/test'
 const executablePath = process.env.T3_VIEWER_CHROMIUM_PATH
 const evidenceDir = process.env.T3_VIEWER_EVIDENCE_DIR ?? '../../artifacts/qa-project-viewer/final'
 export default defineConfig({
-  testDir: './e2e', testMatch: 'project-viewer.spec.ts', fullyParallel: false, workers: 1,
+  testDir: '../../tests/e2e/web', testMatch: 'project-viewer.spec.ts', fullyParallel: false, workers: 1,
   timeout: 120_000, expect: { timeout: 15_000 }, retries: 0,
   outputDir: `${evidenceDir}/results`,
   reporter: [['list'], ['json', { outputFile: `${evidenceDir}/results.json` }]],

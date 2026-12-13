@@ -5,9 +5,10 @@ import { buildingStudioCopy } from './building-studio-copy'
 import { useExpandedWorkspace } from '../lib/useExpandedWorkspace'
 import { ViewerIcon, ViewerPanel } from './ViewerPanel'
 import { StudioIcon } from './StudioIcon'
-import { SolarTimeline } from './SolarTimeline'
+import { BuildingSunDock } from './BuildingSunDock'
 import { SolarControls } from './SolarControls'
 import { BUILDING_SITE, SITE_BUILDINGS, SITE_PARCEL } from '../data/building-site'
+import { localSite } from '../data/local-site'
 import { APARTMENT_PLACEMENT } from '../data/apartment-placement'
 import type { SolarStudy } from '../lib/useSolarStudy'
 import { useTranslation } from 'react-i18next'
@@ -48,7 +49,7 @@ export function BuildingExplorer({ solar, energy, onOpenApartment }: { solar: So
     setRevision(previous => previous + 1)
   }
 
-  return <>
+  return (
     <section ref={container} className={`building-studio${expanded ? ' is-expanded' : ''}`} role={expanded ? 'dialog' : undefined} aria-modal={expanded || undefined} aria-label={studio.scene}>
     <div className="workspace building-workspace">
       <section className={`viewport building-viewport ${sun.isDaylight ? 'is-day' : 'is-night'}`} aria-label={t('building.sceneAria')}>
@@ -57,15 +58,16 @@ export function BuildingExplorer({ solar, energy, onOpenApartment }: { solar: So
           <div className="view-buttons" role="group" aria-label={t('building.camera')}>
             <button aria-pressed={camera === '3d'} onClick={() => resetView('3d')}><StudioIcon name="perspective" /><span>{t('apartment.perspective')}</span></button>
             <button aria-pressed={camera === 'district'} onClick={() => resetView('district')}><StudioIcon name="neighborhood" /><span>{studio.district}</span></button>
-            <button aria-pressed={camera === 'river'} onClick={() => resetView('river')} title={studio.river}><StudioIcon name="river" /><span>Odet</span></button>
+            <button aria-pressed={camera === 'river'} onClick={() => resetView('river')} title={localSite?.riverName ?? studio.river}><StudioIcon name="river" /><span>{localSite?.riverName ?? 'Odet'}</span></button>
             <button aria-pressed={camera === 'map'} onClick={() => resetView('map')}><StudioIcon name="map" /><span>{studio.map}</span></button>
           </div>
           <button className="viewer-action camera-reset" aria-label={t('apartment.resetView')} title={t('apartment.resetView')} onClick={() => resetView(camera)}><ViewerIcon kind="reset" /></button>
           <button className="viewer-action" aria-label={controlsOpen ? studio.hideControls : studio.showControls} title={controlsOpen ? studio.hideControls : studio.showControls} aria-expanded={controlsOpen} aria-controls="building-inspector" onClick={() => setControlsOpen(previous => !previous)}><ViewerIcon kind="settings" /></button>
           <button ref={trigger} className="viewer-action" aria-label={expanded ? studio.collapse : studio.expand} title={expanded ? studio.collapse : studio.expand} aria-pressed={expanded} onClick={() => { setControlsOpen(false); setExpanded(previous => !previous) }}><ViewerIcon kind={expanded ? 'collapse' : 'expand'} /></button>
         </div>
+        <BuildingSunDock solar={solar} hidden={controlsOpen || camera === 'map'}
+          note={localSite ? studio.original : camera === 'district' || camera === 'river' ? studio.note : t('building.footerDescription')} />
         {camera !== 'map' && <>
-        {!controlsOpen && <SolarTimeline solar={solar} />}
         <div className="building-legend">
           <span><i className="target-key" />{t('building.buildingPart')}</span>
           <span><i className="apartment-key" />{t('building.apartmentKey')}</span>
@@ -128,9 +130,10 @@ export function BuildingExplorer({ solar, energy, onOpenApartment }: { solar: So
         </div>}
 
         <details className="evidence-notes building-evidence"><summary>{t('building.evidencePrecision')}</summary>
-          <p><a href="https://www.quimper.bzh/1998-reamenagement-des-quais-de-l-odet.htm" target="_blank" rel="noreferrer">{studio.quays} ↗</a><br />
-            {studio.scope} <a href="https://www.data.gouv.fr/datasets/bd-topo-r" target="_blank" rel="noreferrer">© IGN BD TOPO® · Licence Ouverte 2.0 · 2026-12-12 ↗</a></p>
-          <p><a href={BUILDING_SITE.rnbUrl} target="_blank" rel="noreferrer">{t('building.nationalBuildingRegister')}</a><br />{t('building.registerDescription', { address: BUILDING_SITE.officialAddress })}</p>
+          <p><a href={BUILDING_SITE.mapUrl} target="_blank" rel="noreferrer">{t('building.mapLink')}</a></p>
+          <p>{localSite ? studio.original : <><a href="https://www.quimper.bzh/1998-reamenagement-des-quais-de-l-odet.htm" target="_blank" rel="noreferrer">{studio.quays} ↗</a><br />
+            {studio.scope}</>} <a href="https://www.data.gouv.fr/datasets/bd-topo-r" target="_blank" rel="noreferrer">© IGN BD TOPO® · Licence Ouverte 2.0 · {localSite ? '2026-12-13' : '2026-12-12 / 2026-12-13'} ↗</a></p>
+          {!localSite && <p><a href={BUILDING_SITE.rnbUrl} target="_blank" rel="noreferrer">{t('building.nationalBuildingRegister')}</a><br />{t('building.registerDescription', { address: BUILDING_SITE.officialAddress })}</p>}
           <p><a href="https://cartes.gouv.fr/aide/fr/guides-utilisateur/utiliser-les-services-de-la-geoplateforme/diffusion/wfs/" target="_blank" rel="noreferrer">{t('building.ignTopo')}</a><br />{t('building.ignDescription', { height: formatLength(targetBuilding?.height ?? 0, 1), floors: formatNumber(targetBuilding?.floors ?? 0), planar: formatLength(targetBuilding?.planarAccuracy ?? 0, 1), vertical: formatLength(targetBuilding?.verticalAccuracy ?? 0, 1) })}</p>
           <p><a href="https://cadastre.data.gouv.fr/" target="_blank" rel="noreferrer">{t('building.cadastre', { label: SITE_PARCEL.label })}</a><br />{t('building.parcelDescription', { area: formatArea(SITE_PARCEL.area, 0) })}</p>
           <p>{t('building.modelScope', { radius: formatLength(BUILDING_SITE.radiusMeters, 0), assumption: t('apartment.placementAssumption') })}</p>
@@ -141,8 +144,5 @@ export function BuildingExplorer({ solar, energy, onOpenApartment }: { solar: So
       </section>
     </div>
     </section>
-    <footer className="app-footer building-footer"><span className="studio-hint"><StudioIcon name="mouse" size={18} />{t('building.navigationHelp')}</span>
-      <p>{camera === 'district' || camera === 'river' ? studio.note : t('building.footerDescription')}</p>
-      <a href={BUILDING_SITE.mapUrl} target="_blank" rel="noreferrer">{t('building.mapLink')}</a></footer>
-  </>
+  )
 }

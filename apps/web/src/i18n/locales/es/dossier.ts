@@ -104,10 +104,12 @@ const dossier = {
     "oneBuilding": "Un edificio de demostración",
     "rnbRelation": "Referencias internas de una residencia ficticia, con un punto público de ejemplo en Quimper.",
     "consultBuilding": "Consultar edificio y parcela",
-    "floorConfirmation": "Tercera planta, balcón y cave.",
-    "floorDescription": "T3 de tercera planta con dos dormitorios, balcón hacia el patio y cave independiente. Las superficies de los anexos se presentan por separado del interior.",
+    "floorConfirmation": "Último piso, balcón y cave.",
+    "floorDescription": "T3 en el último piso con dos dormitorios, balcón hacia el patio y cave independiente. Las superficies de los anexos se presentan por separado del interior.",
     "seePending": "Explorar la ficha completa",
     "documentedIdentity": "Identidad de demostración",
+    "identityDetails": "Datos",
+    "identityMap": "Mapa",
     "allSources": "Ver todas las fuentes",
     "tourApartment": "Recorrer el departamento",
     "returnInterior": "Volver al interior y su luz",
@@ -152,9 +154,6 @@ const dossier = {
     "libraryNote": "El escenario ficticio, las geometrías y los cálculos tienen referencias propias. Las guías oficiales se incluyen como material metodológico y no respaldan los valores inventados.",
     "downloadExtract": "Descargar datos de ejemplo",
     "questionsIntro": "El escenario está completo y sus datos ficticios se distinguen de las estimaciones del modelo.",
-    "footerTitle": "Résidence du Jardin · Demo completa",
-    "footerDescription": "Escenario ficticio de 2026, geometría ilustrativa y referencias metodológicas.",
-    "footerDate": "Demo · octubre 2026",
     "sitePlanAlt": "Plano local de parcela y edificio de demostración, norte arriba",
     "apartmentPlanAlt": "Plano esquemático del departamento: superficies reportadas y formas estimadas",
     "mapPlot": "Parcela {{label}} · demo",
@@ -258,7 +257,7 @@ const dossier = {
       "note": "Diferencia de cotas usada como hipótesis visual de la cubierta. No determina una forma medida."
     },
     "building-storeys": {
-      "label": "Plantas de ejemplo",
+      "label": "Plantas, incluida la planta baja",
       "value": "{{value}}",
       "note": "Valor conservado como ejemplo del modelo. No acredita una característica de un inmueble identificado ni una medición independiente."
     },
@@ -304,13 +303,13 @@ const dossier = {
     },
     "floor-plan": {
       "label": "Planta representada",
-      "value": "Tercera planta ilustrativa",
+      "value": "{{apartmentFloor}}",
       "note": "El plano describe la planta ilustrativa del modelo, sin referencia a un diagnóstico real."
     },
     "floor-model": {
       "label": "Planta del modelo",
-      "value": "Tercera planta ilustrativa",
-      "note": "Tercera planta ilustrativa, con balcón orientado al patio. La cave se presenta como un anexo independiente del interior."
+      "value": "{{apartmentFloor}}",
+      "note": "El departamento está justo debajo de la cubierta. El balcón da al patio. La cave se presenta como un anexo independiente del interior."
     },
     "living-orientation": {
       "label": "Living y cocina hacia el patio",
@@ -463,7 +462,7 @@ const dossier = {
   "questions": {
     "floor-discrepancy": {
       "title": "Validar la planta en un caso real",
-      "description": "La tercera planta de esta demo es una hipótesis explícita. No representa un diagnóstico ni una discrepancia documental real.",
+      "description": "La demo sitúa el T3 en el último piso. No representa un diagnóstico ni una discrepancia documental real.",
       "needed": "Plano autorizado, designación del lote y referencia de acceso o cota."
     },
     "original-area": {

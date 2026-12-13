@@ -2,12 +2,12 @@ import {
   BuildingEnergySchema,
   type BuildingEnergy,
   type SolarInstallation,
-} from '../../../../packages/scene-schema/src/energy.ts'
+} from '@t3-designer/scene-schema'
 
 export {
   BuildingEnergySchema, SolarInstallationSchema, FinanceAssumptionsSchema,
   type BuildingEnergy, type SolarInstallation, type FinanceAssumptions,
-} from '../../../../packages/scene-schema/src/energy.ts'
+} from '@t3-designer/scene-schema'
 
 export type EnergySite = { latitude: number; longitude: number; timeZone: string }
 

@@ -10,7 +10,7 @@ import {
   type FoundationIteration, type FoundationReview, type FoundationTarget, type FoundationVersion,
   type FoundationMeasurementCorrection, type FoundationOfficialResearch, type Point2D, type ProjectFoundations,
 } from '@t3-designer/scene-schema'
-import { polygonArea, polygonBounds } from '../../../packages/geometry/src/index.ts'
+import { polygonArea, polygonBounds } from '@t3-designer/geometry'
 import type { ProjectDocument } from './projects.ts'
 import { runVisualTurn } from './codex.ts'
 import { type FoundationGeodataContext } from './foundation-geodata.ts'

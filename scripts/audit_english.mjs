@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { lstatSync, readFileSync } from 'node:fs'
 
 // This bounded regression check is not general language detection. Reviewers
 // still classify localization, fixtures, quotations, names and prose meaning.
@@ -15,13 +15,20 @@ if (args.length && (args.length !== 2 || args[0] !== '--base')) {
   process.exit(2)
 }
 const git = (...values) => execFileSync('git', values, { encoding: 'utf8' })
-const files = git('ls-files', '-z').split('\0').filter(Boolean)
+// A local move can leave the old path in the index and the new path untracked.
+const files = git('ls-files', '--cached', '--others', '--exclude-standard', '-z').split('\0').filter(Boolean)
 const findings = []
 let inspected = 0
 for (const file of files) {
   const markdown = file.endsWith('.md')
   const source = /\.(?:ts|tsx|mjs|js|py|sh|css|ya?ml)$/.test(file)
   if (!markdown && !source) continue
+  const entry = lstatSync(file, { throwIfNoEntry: false })
+  if (!entry) continue
+  if (!entry.isFile()) {
+    findings.push(`${file}: expected a regular source file`)
+    continue
+  }
   const lines = readFileSync(file, 'utf8').split('\n')
   let fence = false
   let blockComment = false

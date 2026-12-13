@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { BUILDING_SITE } from '../data/building-site'
-import { getLocalDate, getSolarDay, getSolarPosition, resolveLocalDateTime } from './solar'
+import { getLocalDate, getSolarDay, getSolarPosition, resolveLocalDateTime } from '@t3-designer/scene-model/solar'
 import { useLocale } from '../i18n/useLocale'
 
 const { latitude, longitude, timeZone } = BUILDING_SITE

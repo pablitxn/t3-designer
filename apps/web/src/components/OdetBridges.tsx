@@ -5,7 +5,7 @@ import { siteRandom } from '../lib/site-trees'
 import { SiteShadowCoverage } from './site-shadows'
 import { QuayLanterns } from './QuayLanterns'
 
-type Bridge = { a: [number, number]; b: [number, number]; width: number }
+type Bridge = { a: [number, number]; b: [number, number]; width: number; pedestrian?: boolean }
 
 const steel = '#264966', paint = '#5487a2', trim = '#90b9cc'
 const timber = ['#b9906c', '#af8968', '#ba9672', '#a88667', '#b79576']
@@ -17,7 +17,7 @@ function bridgeParts(bridges: readonly Bridge[]) {
   const structure: Part[] = [], planting: Part[] = [], lanterns: Part[] = []
   const scale = new Vector3()
   const random = siteRandom(3271)
-  for (const { a, b, width } of bridges) {
+  for (const { a, b, width, pedestrian } of bridges) {
     const dx = b[0] - a[0], dz = b[1] - a[1], length = Math.hypot(dx, dz)
     if (length < 1) continue
     const frame = new Matrix4().makeRotationY(-Math.atan2(dz, dx)).setPosition(a[0], 0, a[1])
@@ -32,6 +32,44 @@ function bridgeParts(bridges: readonly Bridge[]) {
       z: number, height: number, depth: number) {
       part(structure, color, (x0 + x1) / 2, (y0 + y1) / 2, z,
         Math.hypot(x1 - x0, y1 - y0), height, depth, Math.atan2(y1 - y0, x1 - x0))
+    }
+    if (pedestrian === false) {
+      part(structure, '#a39988', length / 2, -.38, 0, length + 1.2, .78, width)
+      part(structure, '#717375', length / 2, .02, 0, length + 1.2, .04, width - 1.2)
+      for (const side of [-1, 1]) {
+        const edge = side * (width / 2 - .18)
+        part(structure, '#ccc4ae', length / 2, .09, edge, length, .16, .6)
+        for (const h of [.58, 1.14]) part(structure, steel, length / 2, h, edge, length, .07, .08)
+        for (let i = 0; i <= bays; i++) part(structure, steel, i * step, .65, edge, .07, 1, .07)
+      }
+      continue
+    }
+    // Surveyed footpaths have a straight deck. Only the illustrative
+    // crossings (no classification) use the arched timber and flower boxes.
+    if (pedestrian === true) {
+      const middle = length / 2
+      part(structure, '#aeb0ac', middle, -.045, 0, length, .17, width)
+      for (const end of [-1, 1]) {
+        const x = end < 0 ? 0 : length
+        part(structure, '#827e73', x, -.85, 0, .56, 1.43, width + .12)
+        beam('#bab9b0', x, -.04, x + end * 1.1, -.12, 0, .16, width)
+      }
+      for (let i = 0; i <= bays; i++) {
+        part(structure, '#555e60', i * step, -.25, 0, .12, .23, width - .42)
+        if (i > 0 && i < bays && i % 2 === 0)
+          part(structure, '#828985', i * step, .042, 0, .024, .006, width - .18)
+      }
+      for (const side of [-1, 1]) {
+        const edge = side * (width / 2 - .075)
+        part(structure, '#566165', middle, -.31, edge - side * .14, length, .37, .16)
+        part(structure, '#738084', middle, .1, edge, length, .12, .12)
+        for (const y of [.42, .69, .96])
+          part(structure, '#879193', middle, y, edge, length, .026, .028)
+        part(structure, '#626d70', middle, 1.15, edge, length + .06, .06, .075)
+        for (let i = 0; i <= bays; i++)
+          part(structure, '#677376', i * step, .64, edge, .06, .98, .055)
+      }
+      continue
     }
     for (const end of [-1, 1]) {
       const x = end < 0 ? 0 : length
@@ -105,10 +143,10 @@ export function OdetBridges({ bridges, altitude }: { bridges: readonly Bridge[];
       <boxGeometry />
       <meshStandardMaterial roughness={.73} />
     </instancedMesh>
-    <instancedMesh ref={flowers} args={[undefined, undefined, planting.length]} receiveShadow={receiveShadow} raycast={() => null}>
+    {planting.length > 0 && <instancedMesh ref={flowers} args={[undefined, undefined, planting.length]} receiveShadow={receiveShadow} raycast={() => null}>
       <icosahedronGeometry args={[.5, 0]} />
       <meshLambertMaterial />
-    </instancedMesh>
-    <QuayLanterns parts={lanterns} altitude={altitude} />
+    </instancedMesh>}
+    {lanterns.length > 0 && <QuayLanterns parts={lanterns} altitude={altitude} />}
   </group>
 }

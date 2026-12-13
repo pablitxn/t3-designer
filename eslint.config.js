@@ -18,13 +18,18 @@ export default defineConfig([
     },
   },
   {
-    files: ['scripts/**/*.ts', 'apps/api/**/*.ts'],
+    files: ['scripts/**/*.ts', 'apps/api/**/*.ts', 'tests/**/*.ts'],
     languageOptions: { globals: globals.node },
   },
   {
-    files: ['scripts/**/*.mjs', 'apps/api/**/*.mjs'],
+    files: ['scripts/**/*.mjs', 'apps/api/**/*.mjs', 'tests/**/*.mjs'],
     extends: [js.configs.recommended],
     languageOptions: { globals: globals.node },
+  },
+  {
+    // Playwright evaluates the measurement callbacks in the page.
+    files: ['tests/evals/web/*.mjs'],
+    languageOptions: { globals: globals.browser },
   },
   {
     files: ['**/*.config.{js,ts}'],

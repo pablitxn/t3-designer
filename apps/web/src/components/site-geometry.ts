@@ -1,4 +1,4 @@
-import { BufferGeometry, Color, Float32BufferAttribute, Path, Shape, ShapeGeometry } from 'three'
+import { BufferGeometry, Color, Float32BufferAttribute, Path, Shape, ShapeGeometry, ShapeUtils, Vector2 } from 'three'
 import { roofRidgeFrame } from '@t3-designer/geometry'
 import type { BuildingFootprint, SitePoint } from '../data/building-site'
 
@@ -36,10 +36,10 @@ export function roofGeometry(building: BuildingFootprint, roofDatum = building) 
   const p = building.footprint
   const { ridgeAxis: axis, ridgeOffsetM: middle, halfSpanM } = roofRidgeFrame(roofDatum)
   const across = ([x, z]: SitePoint) => -axis[1] * x + axis[0] * z
-  const split = (side: number) => {
+  const split = (outline: SitePoint[], side: number) => {
     const result: SitePoint[] = []
-    p.forEach((a, i) => {
-      const b = p[(i + 1) % p.length], da = (across(a) - middle) * side, db = (across(b) - middle) * side
+    outline.forEach((a, i) => {
+      const b = outline[(i + 1) % outline.length], da = (across(a) - middle) * side, db = (across(b) - middle) * side
       if (da >= 0) result.push(a)
       if ((da > 0 && db < 0) || (da < 0 && db > 0)) {
         const t = da / (da - db)
@@ -51,7 +51,13 @@ export function roofGeometry(building: BuildingFootprint, roofDatum = building) 
   const positions: number[] = []
   const rise = roofRise(building)
   const heightAt = (point: SitePoint) => building.height + (rise ? rise * Math.max(0, 1 - Math.abs(across(point) - middle) / halfSpanM) : .08)
-  for (const ring of rise ? [split(1), split(-1)] : [p]) {
+  // A ridge can cross a concave outline more than twice. Clipping the whole
+  // ring in that case would join separate wings across an open courtyard.
+  const crossings = rise && p.filter((a, i) => (across(a) > middle) !== (across(p[(i + 1) % p.length]) > middle)).length
+  const parts = crossings > 2
+    ? ShapeUtils.triangulateShape(p.map(([x, z]) => new Vector2(x, z)), []).map(face => face.map(i => p[i]))
+    : [p]
+  for (const ring of rise ? parts.flatMap(part => [split(part, 1), split(part, -1)]) : parts) {
     if (ring.length < 3) continue
     const shape = new ShapeGeometry(polygonShape(ring, rise ? [] : building.holes))
     const points = shape.getAttribute('position'), indices = shape.index

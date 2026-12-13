@@ -17,7 +17,7 @@ const browserName = process.env.T3_ANONYMOUS_BROWSER === 'webkit' ? 'webkit' : '
 const executablePath = process.env.T3_ANONYMOUS_EXECUTABLE
 
 export default defineConfig({
-  testDir: './e2e',
+  testDir: '../../tests/e2e/web',
   testMatch: webgl ? ['anonymous-webgl.spec.ts', 'building-map.spec.ts', 'demo-drag.spec.ts'] : [
     'anonymous.spec.ts', 'anonymous-details.spec.ts', 'i18n.spec.ts', 'settings.spec.ts', 'public-assets.spec.ts',
     'demo-layout.spec.ts', 'arrangement-controls.spec.ts', 'apartment-viewer.spec.ts',

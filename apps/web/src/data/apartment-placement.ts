@@ -45,8 +45,10 @@ const xs = t3Apartment.perimeter.map(point => point[0])
 const zs = t3Apartment.perimeter.map(point => point[1])
 const minX = Math.min(...xs), maxX = Math.max(...xs)
 const minZ = Math.min(...zs), maxZ = Math.max(...zs)
-const floorIndex = 3
-const storeyHeight = target.height / (target.floors ?? 5)
+// The apartment is directly under the roof. The ground floor counts as level zero.
+export const TARGET_STOREYS = target.floors ?? 5
+const floorIndex = TARGET_STOREYS - 1
+const storeyHeight = target.height / TARGET_STOREYS
 const floorElevation = target.groundOffset + floorIndex * storeyHeight
 const facadeOffset = 5.5
 const exteriorInset = Math.max(...t3Apartment.walls.filter(wall => wall.kind === 'exterior').map(wall => wall.thickness)) / 2
@@ -54,8 +56,8 @@ const position = buildingFrameToSite([facadeOffset, floorElevation, -maxZ - exte
 const azimuth = ([x, , z]: ReadonlyPoint3) => (Math.atan2(x, -z) * 180 / Math.PI + 360) % 360
 
 /** Illustrative registration preserving the authored apartment geometry.
- * The third-floor placement, orientation and facade offsets are model
- * assumptions, not evidence of a surveyed or identified apartment. */
+ * The top floor is fixed. Its elevation, orientation and facade offsets
+ * remain estimates derived from the demonstration building. */
 export const APARTMENT_PLACEMENT = {
   buildingId: target.id,
   confidence: 'estimated' as const,
@@ -70,8 +72,8 @@ export const APARTMENT_PLACEMENT = {
   bounds: { minX, maxX, minZ, maxZ, width: maxX - minX, depth: maxZ - minZ },
   livingFacadeAzimuth: azimuth(axisZ),
   bedroomFacadeAzimuth: azimuth([-axisZ[0], 0, -axisZ[2]]),
-  label: 'T3 · 3.er piso estimado',
-  assumption: 'Ubicación ilustrativa del modelo: tercer piso, living hacia el patio suroeste y habitaciones hacia el noreste.',
+  label: `T3 · ${floorIndex}.º y último piso`,
+  assumption: 'Último piso, con el living hacia el patio suroeste y las habitaciones hacia el noreste.',
 }
 
 /** Transform a direction without translating it; preserves vector length. */

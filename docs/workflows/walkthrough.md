@@ -159,17 +159,15 @@ historical revisions and from temporary undo/redo history; see
 
 ## Verification
 
-Run navigation unit tests from the repository root:
+Run the web unit and integration tests from the repository root.
 
 ```sh
 pnpm --filter @t3-designer/web test
 ```
 
-All browser tests run locally before publication. CI runs quality, image
-publication and runtime smokes. The main browser suite separates
-`pnpm test:e2e:fast` (currently 54 tests) from tests tagged `@webgl`. The five
-rendered walkthrough tests belong to the 12-test WebGL suite. Run it on the
-local development host, with an unused port:
+The [test guide](../../tests/README.md) lists the runners for the browser
+suites. The main suite separates `pnpm test:e2e:fast` from tests tagged
+`@webgl`. Run the rendered tests locally with an unused port.
 
 ```sh
 T3_E2E_PORT=4207 pnpm test:e2e:webgl
@@ -178,7 +176,7 @@ T3_E2E_PORT=4207 pnpm test:e2e:webgl
 For focused walkthrough work, run both its fast and rendered tests locally:
 
 ```sh
-T3_E2E_PORT=4207 pnpm --filter @t3-designer/web exec playwright test e2e/walkthrough.spec.ts --workers=1
+T3_E2E_PORT=4207 pnpm --filter @t3-designer/web exec playwright test walkthrough.spec.ts --workers=1
 ```
 
 The browser suite checks the public route and WebGL fallback, an unsaved owner's

@@ -9,7 +9,7 @@
   },
   "scripts": {
     "lint": "eslint .",
-    "test": "node --test tests/*.test.ts",
+    "test": "node --test ../../tests/units/scene-schema/*.test.ts ../../tests/integration/scene-schema/*.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

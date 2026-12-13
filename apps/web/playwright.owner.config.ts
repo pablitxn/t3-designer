@@ -9,7 +9,7 @@ const directory = process.env.T3_QA_DIRECTORY ?? `artifacts/owner-qa/run-${Date.
 process.env.T3_QA_DIRECTORY = directory
 
 export default defineConfig({
-  testDir: './e2e', testMatch: webgl ? 'owner-webgl.spec.ts' : process.env.T3_QA_REGRESSIONS === 'true' ? regressionSpecs : 'owner-qa.spec.ts', fullyParallel: false, workers: 1,
+  testDir: '../../tests/e2e/web', testMatch: webgl ? 'owner-webgl.spec.ts' : process.env.T3_QA_REGRESSIONS === 'true' ? regressionSpecs : 'owner-qa.spec.ts', fullyParallel: false, workers: 1,
   forbidOnly: true, retries: 0, timeout: 90_000, expect: { timeout: 10_000 },
   outputDir: `../../${directory}/browser-results`,
   reporter: [['list'], ['json', { outputFile: `../../${directory}/results.json` }], ['html', { outputFolder: `../../${directory}/html`, open: 'never' }]],
@@ -21,7 +21,7 @@ export default defineConfig({
     { name: 'chromium-desktop', use: { viewport: { width: 1440, height: 1000 } } },
   ],
   webServer: [
-    { command: 'node ../api/test/owner-qa-backend.ts', url: `http://127.0.0.1:${apiPort}/api/live`, reuseExistingServer: false,
+    { command: 'node ../../tests/e2e/api/owner-qa-backend.ts', url: `http://127.0.0.1:${apiPort}/api/live`, reuseExistingServer: false,
       env: { NODE_ENV: 'development', T3_OWNER_QA: 'isolated-fixtures', T3_QA_DIRECTORY: directory, T3_QA_ORIGIN: baseURL, T3_QA_API_PORT: String(apiPort), T3_DATABASE_URL: '', OPENAI_API_KEY: '', CODEX_API_KEY: '', OTEL_EXPORTER_OTLP_ENDPOINT: '' } },
     { command: `pnpm dev:full --host 127.0.0.1 --port ${port} --strictPort`, url: baseURL, reuseExistingServer: false, env: { T3_VITE_CACHE_DIR: `../../${directory}/vite-cache`, T3_API_PROXY_URL: `http://127.0.0.1:${apiPort}` } },
   ],

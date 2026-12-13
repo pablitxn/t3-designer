@@ -15,9 +15,11 @@
   },
   "include": [
     "src",
-    "test",
     "vite.config.ts",
-    "e2e",
-    "playwright*.config.ts"
+    "playwright*.config.ts",
+    "../../tests/units/web",
+    "../../tests/integration/web",
+    "../../tests/e2e/web",
+    "../../tests/evals/web"
   ]
 }

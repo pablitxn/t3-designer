@@ -104,10 +104,12 @@ const dossier = {
     "oneBuilding": "Un bâtiment de démonstration",
     "rnbRelation": "Références internes d’une résidence fictive, avec un point public d’exemple à Quimper.",
     "consultBuilding": "Consulter le bâtiment et la parcelle",
-    "floorConfirmation": "Troisième étage, balcon et cave.",
-    "floorDescription": "T3 au troisième étage avec deux chambres, un balcon côté cour et une cave séparée. Les surfaces des annexes sont présentées séparément de l’intérieur.",
+    "floorConfirmation": "Dernier étage, balcon et cave.",
+    "floorDescription": "T3 au dernier étage avec deux chambres, un balcon côté cour et une cave séparée. Les surfaces des annexes sont présentées séparément de l’intérieur.",
     "seePending": "Explorer la démo complète",
     "documentedIdentity": "Identité de démonstration",
+    "identityDetails": "Données",
+    "identityMap": "Carte",
     "allSources": "Voir toutes les sources",
     "tourApartment": "Parcourir l’appartement",
     "returnInterior": "Revenir à l’intérieur et à sa lumière",
@@ -152,9 +154,6 @@ const dossier = {
     "libraryNote": "Le scénario fictif, la géométrie et les calculs disposent de leurs propres références. Les guides officiels servent de documentation méthodologique et ne justifient pas les valeurs inventées.",
     "downloadExtract": "Télécharger les données d’exemple",
     "questionsIntro": "Le scénario est complet et ses données fictives sont distinguées des estimations du modèle.",
-    "footerTitle": "Résidence du Jardin · Démo complète",
-    "footerDescription": "Scénario fictif de 2026, géométrie illustrative et références méthodologiques.",
-    "footerDate": "Démo · octobre 2026",
     "sitePlanAlt": "Plan local de la parcelle et du bâtiment de démonstration, nord en haut",
     "apartmentPlanAlt": "Plan schématique de l’appartement : surfaces déclarées et formes estimées",
     "mapPlot": "Parcelle {{label}} · démo",
@@ -258,7 +257,7 @@ const dossier = {
       "note": "Valeur conservée comme exemple du modèle. Ce n’est ni une caractéristique vérifiée d’un bien identifié ni une mesure indépendante."
     },
     "building-storeys": {
-      "label": "Étages illustratifs",
+      "label": "Niveaux, rez-de-chaussée compris",
       "value": "{{value}}",
       "note": "Valeur conservée comme exemple du modèle. Ce n’est ni une caractéristique vérifiée d’un bien identifié ni une mesure indépendante."
     },
@@ -304,13 +303,13 @@ const dossier = {
     },
     "floor-plan": {
       "label": "Étage représenté",
-      "value": "Troisième étage illustratif",
+      "value": "{{apartmentFloor}}",
       "note": "Valeur conservée comme exemple du modèle. Ce n’est ni une caractéristique vérifiée d’un bien identifié ni une mesure indépendante."
     },
     "floor-model": {
       "label": "Étage du modèle",
-      "value": "Troisième étage illustratif",
-      "note": "Troisième étage illustratif avec balcon donnant sur la cour. La cave est présentée comme une annexe distincte de l’intérieur."
+      "value": "{{apartmentFloor}}",
+      "note": "Le logement se trouve juste sous le toit. Le balcon donne sur la cour. La cave est présentée comme une annexe distincte de l’intérieur."
     },
     "living-orientation": {
       "label": "Séjour et cuisine côté cour",
