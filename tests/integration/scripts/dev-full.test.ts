@@ -7,7 +7,7 @@ import test from 'node:test'
 import { promisify } from 'node:util'
 
 const execute = promisify(execFile)
-const launcherModule = await import(new URL('../../../scripts/dev-full.mjs', import.meta.url).href)
+const launcherModule = await import(new URL('../../../scripts/dev/start-full.mjs', import.meta.url).href)
 const packageManagerCommand = launcherModule.packageManagerCommand as (managerPath: string) => string[]
 
 test('package manager launcher executes a native binary without parsing it as JavaScript', async () => {

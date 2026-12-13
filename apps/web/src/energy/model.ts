@@ -14,7 +14,7 @@ export type EnergySite = { latitude: number; longitude: number; timeZone: string
 /** Generalized regional example based on NASA POWER SYN1DEG, 2001–2020.
  * Monthly values are retained from the original regional sample. The rounded
  * demo origin is illustrative, not the original query location or a new API
- * observation. See photovoltaic-model.md for provenance and limits.
+ * observation. See docs/__to_reconciliate/photovoltaic-model.md for provenance and limits.
  */
 export const REGIONAL_DEMO_CLIMATE = {
   latitude: 48.0,

@@ -59,7 +59,7 @@ Collect only authorized originals, record issuer/date/page or field, and keep
 address, parcel, building, legal lots and apartment separate. Label conventional
 energy diagnosis, measured consumption and simulated energy independently.
 Resolve storage/access before ingesting contracts, invoices or private photos.
-The separate [architecture proposal](../architecture/property-dossier-architecture.md)
+The separate [architecture proposal](../__to_reconciliate/property-dossier-architecture.md)
 is optional future work; this separation introduces no S3 or document service.
 
 ## Verification

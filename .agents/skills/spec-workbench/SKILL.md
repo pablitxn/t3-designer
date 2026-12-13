@@ -8,7 +8,7 @@ description: Identify, name, draft, revise or review T3 business capabilities in
 Discuss the feature in the user's language. Write repository files in
 English. Follow [ADR-0002](../../../docs/workbench/adrs/0002-spec-driven-development.md)
 for this project's two-file specs. The ADR is a draft. Use the project's
-`specs/` directory directly. Use the linked templates for new drafts.
+`specs/` directory directly. This skill owns both spec templates in `assets/`. Copy them together for new drafts.
 
 ## Work from the case
 
@@ -56,9 +56,9 @@ Adapt the question to the unresolved decision. Skip it if already answered.
   from agreed rules. Keep draft status unless the user changes it.
 - For a new spec, check the catalog and directories for collisions.
   Use the next available four-digit ID above the highest existing ID,
-  unless the user reserved one. Create `specs/NNNN-<slug>/` from the
-  [requirements](../../../docs/workbench/templates/spec/requirements.md)
-  and [tasks](../../../docs/workbench/templates/spec/tasks.md) templates.
+  unless the user reserved one. Create `specs/SPEC-NNNN-<slug>/` from the
+  [requirements](assets/requirements.md)
+  and [tasks](assets/tasks.md) templates.
   Remove prompts and unused sections. Update the catalog and check links.
 - Record each rule once. Give each functional criterion an observable
   result. Check references in both directions. For a dependency, link

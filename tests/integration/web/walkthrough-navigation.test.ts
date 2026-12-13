@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { defaultDesignCustomization, type Point2D, type ProjectSnapshot, type Wall } from '@t3-designer/scene-schema'
 import { polygonCentroid } from '@t3-designer/geometry'
-import { buildProjectSnapshot } from '../../../scripts/lib/project-snapshot.ts'
+import { buildProjectSnapshot } from '../../../scripts/scene/project-snapshot.ts'
 import { addFixture, duplicateLayout, ensureEditor, selectLayout } from '../../../apps/web/src/editor/model.ts'
 import { buildWalkWorld, canSetWalkDoorOpenness, findWalkDoorTarget, findWalkSpawn, initialWalkDoorStates, isWalkPositionFree, moveWalkPosition, resolveWalkDoorOpenness, roomAtPosition, stepWalkVertical, walkDoorLeaf, withWalkDoorStates, WALK_CROUCH_HEIGHT, WALK_EYE_HEIGHT, WALK_RADIUS, type WalkDoorPose, type WalkVerticalState } from '../../../apps/web/src/walkthrough/navigation.ts'
 

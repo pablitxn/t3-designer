@@ -6,7 +6,7 @@ open Blender session. The background pipeline does not need the GUI, an add-on,
 MCP, `uv`, telemetry consent or external asset providers.
 
 See [architecture](../architecture/architecture.md) for the data contract and extension
-boundaries, and [solar assumptions](../model/solar-model.md) for the study's limits.
+boundaries, and [solar assumptions](../__to_reconciliate/solar-model.md) for the study's limits.
 
 ## Headless prerequisites
 
@@ -15,7 +15,7 @@ and Python 3.10+ for the asset audit and Python tests. Blender runs scene script
 with its own bundled Python. The implementation has been exercised with Blender
 5.2.2 LTS on macOS.
 
-`scripts/run_blender.mjs` chooses the executable in this order: `BLENDER_BIN`,
+`scripts/blender/run.mjs` chooses the executable in this order: `BLENDER_BIN`,
 `/Applications/Blender.app/Contents/MacOS/Blender` on macOS when present, or
 `blender` on `PATH`. For another installation:
 
@@ -175,19 +175,21 @@ reference builders are retained for explicit regeneration:
 pnpm blender:sample     # Rebuild sample .blend, PNG and GLB
 pnpm blender:assets     # Rebuild asset library, preview, 18 GLBs and manifest
 pnpm blender:apartment  # Refresh snapshots and rebuild the standalone apartment
-node scripts/run_blender.mjs assemble_building.py --render
+node scripts/blender/run.mjs assemble_building.py --render
 ```
 
 These older commands regenerate their named files under `assets/blender` and
 `apps/web/public/models`; save authored variants under different names first.
 The exterior adapter reads `docs/snapshots/building-site.json` and its sampled timeline.
-See [exterior reference details](../research/building-research.md#escena-blender-editable).
+See [the preserved building geometry](../research/building-research.md#what-is-preserved).
 
 ### Catalog models and previews
 
-The current library uses the joinery, appliance and fixture builders under
-`scripts/blender/current_*.py`. The shared finish generator uses Blender's bundled
-NumPy to create tileable color, normal and packed roughness/metallic maps.
+The [current apartment](../../scripts/blender/current/) groups the joinery,
+appliance and fixture builders. The [gallery](../../scripts/blender/gallery/)
+groups furniture and decor. The [shared finish generator](../../scripts/blender/current/finishes.py)
+uses Blender's bundled NumPy to create tileable color, normal and packed
+roughness/metallic maps.
 Color maps use sRGB. Normal and packed maps use linear data. The exported GLBs
 embed their images and use a floor-centred pivot with +Y up and +Z front.
 
@@ -291,7 +293,7 @@ visual-review status from its technical export validation. Its outside dimension
 are 0.82 × 1.01 × 0.96 m; no claim of manufacturer CAD or verified visual fidelity
 is made. The original generated fabric texture is embedded in the GLB.
 
-The [local asset backend](local-asset-workshop.md) now wraps this building block
+The [local asset backend](../__to_reconciliate/local-asset-workshop.md) now wraps this building block
 with a persistent SQLite queue, cancellation, timeouts, local storage and a Codex
 SDK adapter. It spawns Blender asynchronously; the synchronous repository runner
 is not used in an HTTP request handler. Remote deployment still needs service

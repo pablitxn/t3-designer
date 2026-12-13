@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { zstdCompressSync } from 'node:zlib'
-import { auditPrePush, auditPublicHistory } from '../../../scripts/audit_public_history.mjs'
+import { auditPrePush, auditPublicHistory } from '../../../scripts/audit/audit_public_history.mjs'
 
 const scripts = fileURLToPath(new URL('../../../scripts', import.meta.url))
 const privatePath = ['', 'Users', 'sample-person', 'project', 'source.blend'].join('/')
@@ -96,7 +96,7 @@ test('standalone hook auto-loads administrative policy across worktrees and hono
   const guard = join(cwd, '.git/privacy-guard'), hook = join(cwd, '.git/hooks/pre-push')
   mkdirSync(guard)
   save(cwd, '.git/privacy-guard/policy.json', JSON.stringify({ version: 1, blockedTerms: [hostname] }))
-  for (const name of ['audit_public_history.mjs', 'audit_public_artifacts.mjs']) copyFileSync(join(scripts, name), join(guard, name))
+  for (const name of ['audit_public_history.mjs', 'audit_public_artifacts.mjs']) copyFileSync(join(scripts, 'audit', name), join(guard, name))
   copyFileSync(join(scripts, 'hooks/pre-push'), hook)
   const other = join(cwd, 'secondary-worktree')
   git(cwd, 'worktree', 'add', '-q', '--detach', other, clean)

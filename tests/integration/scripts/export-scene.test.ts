@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const cli = fileURLToPath(new URL('../../../scripts/export_scene.ts', import.meta.url))
+const cli = fileURLToPath(new URL('../../../scripts/scene/export-scene.ts', import.meta.url))
 const run = (...args: string[]) => spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8' })
 
 test('CLI rejects an empty output path instead of choosing the repository defaults', () => {

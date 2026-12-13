@@ -58,7 +58,7 @@ purpose, then by the application, package or tool that they exercise.
 | `tests/integration/` | Boundaries between components or providers | Project storage and scene assembly |
 | `tests/e2e/` | User journeys across applications | Sign in, share a project and revoke access |
 | `tests/evals/` | Quality evaluations with inputs and scoring criteria | Compare route planning times and reachable rooms |
-| `specs/NNNN-<slug>/` | Business requirements and implementation plans under [ADR-0002](0002-spec-driven-development.md) | `requirements.md` and `tasks.md` |
+| `specs/SPEC-NNNN-<slug>/` | Business requirements and implementation plans under [ADR-0002](0002-spec-driven-development.md) | `requirements.md` and `tasks.md` |
 | `docs/workbench/adrs/` | Markdown records under discussion | This draft |
 | [`docs/decisions/`](../../decisions/README.md) | Published architecture decisions | The same ID and filename after approval and publication |
 
@@ -112,7 +112,7 @@ Apply the same test categories to future .NET test projects.
   declaration. Run the API tests in the workspace. Run the [image smoke test](../../../scripts/ci/smoke-api-runtime.mjs)
   in the built image. The filtered production install must resolve the package.
 
-The [local migration report](../../qa/project-structure-2026-12-13.md)
+The [local migration report](../../__to_reconciliate/project-structure-2026-12-13.md)
 records the checks that apply to the current Node and Python code.
 Service builds and endpoint comparisons remain pending until a .NET
 implementation exists.

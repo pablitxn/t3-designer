@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { Point2D } from '@t3-designer/scene-schema'
 import { ProjectSnapshotSchema } from '@t3-designer/scene-schema'
-import { buildProjectSnapshot } from '../../../scripts/lib/project-snapshot.ts'
+import { buildProjectSnapshot } from '../../../scripts/scene/project-snapshot.ts'
 import { addPartition, addFixture, duplicateLayout, rebuildApartmentGeometry, selectLayout, updateFixture } from '../../../apps/web/src/editor/model.ts'
 
 function regionalScene() {

@@ -17,8 +17,8 @@ required to recover the current model.
 | `apps/web/src/lib/useSolarStudy.ts`, `useApartmentView.ts` | Interaction state and actions. Shared solar/selection state lives above the workspace switch. |
 | `apps/web/src/components/*Explorer.tsx`, `SolarControls.tsx` | Inspector, navigation and controls; no astronomical equations or geometric source data. |
 | `apps/web/src/components/*Scene.tsx`, `Apartment.tsx`, `BuildingContext.tsx` | Three.js geometry, materials, lights, cameras and presentation cuts. |
-| `scripts/lib/project-snapshot.ts` | Pure assembly of the domain data into the validated export. |
-| `scripts/export_scene.ts` | Filesystem/CLI boundary: export, missing-asset checks and read-only drift verification. |
+| `scripts/scene/project-snapshot.ts` | Pure assembly of the domain data into the validated export. |
+| `scripts/scene/export-scene.ts` | Filesystem/CLI boundary: export, missing-asset checks and read-only drift verification. |
 | `scripts/blender/assemble_project.py` | Blender adapter for the combined apartment, context and exact selected sun. |
 | `scripts/blender/validate_assets.py` | Read-only integrity audit of persisted GLBs and editable Blender reference files. |
 
@@ -130,4 +130,4 @@ persisted inputs can reconstruct the combined scene with Blender's GUI closed.
   loading on target devices before splitting shared scene dependencies. Both
   views currently need the same renderer and many of the same assets.
 - Measurements, facade registration, terrain, vegetation and material photometry
-  remain approximate. See [solar limits](../model/solar-model.md) and [placement](../model/apartment-placement.md).
+  remain approximate. See [solar limits](../__to_reconciliate/solar-model.md) and [placement](../model/apartment-placement.md).

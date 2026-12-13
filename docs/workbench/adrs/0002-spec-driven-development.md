@@ -69,20 +69,20 @@ user already specified the outcome, proceed within the agreed scope.
 ### One directory per feature
 
 The project skill guides the work through versioned Markdown files.
-Create each feature in `specs/NNNN-<slug>/`. Use four digits with leading
-zeros, as for ADRs. Keep the feature ID when the feature changes.
+Create each feature in `specs/SPEC-NNNN-<slug>/`. Use its four-digit ID with
+leading zeros. Keep the feature ID when the feature changes.
 
 ```text
 specs/
-└── NNNN-<slug>/
+└── SPEC-NNNN-<slug>/
     ├── requirements.md
     └── tasks.md
 ```
 
 | File | What it defines | Acceptance criteria |
 | --- | --- | --- |
-| [requirements.md](../templates/spec/requirements.md) | Who needs the feature, what it must do and why. Include scope, business rules, exceptions and related features. | Describe results the user can observe. |
-| [tasks.md](../templates/spec/tasks.md) | How to implement the feature. Include technical context, design, execution order and individual tasks. | State the technical conditions, expected results and checks for each functional criterion. |
+| [requirements.md](../../../.agents/skills/spec-workbench/assets/requirements.md) | Who needs the feature, what it must do and why. Include scope, business rules, exceptions and related features. | Describe results the user can observe. |
+| [tasks.md](../../../.agents/skills/spec-workbench/assets/tasks.md) | How to implement the feature. Include technical context, design, execution order and individual tasks. | State the technical conditions, expected results and checks for each functional criterion. |
 
 Both files must use [ASD-STE100 Simplified Technical English](https://www.asd-ste100.org/about_STE.html).
 Use one term for each concept. Write one action per instruction.
@@ -90,7 +90,8 @@ Keep exact identifiers, commands and product names.
 
 ### Create and edit a feature
 
-1. For a new feature, copy both templates into its numbered directory.
+1. For a new feature, copy both templates from the Spec Workbench
+   `assets/` directory into the numbered feature directory.
    For an edit, open the existing pair. Use Git history to see earlier versions.
 2. Update `requirements.md` when the purpose, behavior or business rules change.
    Link related specs by ID and relative path.
@@ -112,10 +113,10 @@ the rule. Name the exact rule ID in that spec and each affected acceptance
 criterion in the current spec. Describe the effect without copying the rule.
 If the link only gives context, the feature link is sufficient.
 
-For example, [SPEC-0001](../../../specs/0001-account-access/requirements.md)
+For example, [SPEC-0001](../../../specs/SPEC-0001-account-access/requirements.md)
 R-05 defines what a new account can see. If activation ever grants project
 access, review AC-01, AC-02 and AC-03 in
-[SPEC-0002](../../../specs/0002-private-projects/requirements.md).
+[SPEC-0002](../../../specs/SPEC-0002-private-projects/requirements.md).
 
 ### Review before implementation
 

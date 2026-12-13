@@ -13,7 +13,7 @@ project already has a headless Blender pipeline. Fidelity from product photograp
 is the main uncertainty, rather than remote Blender execution.
 
 This document preserves research and proposed architecture. **Update from the
-same iteration:** the [local workshop](../workflows/local-asset-workshop.md) was
+same iteration:** the [local workshop](../__to_reconciliate/local-asset-workshop.md) was
 implemented with a library screen, API, SQLite queue, Codex SDK using the existing
 ChatGPT subscription and background Blender. Remote infrastructure and faithful
 automatic photographic reconstruction remain pending. Agent web search can read

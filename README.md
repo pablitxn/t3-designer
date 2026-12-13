@@ -28,7 +28,7 @@ sun's time or your eye height to see the same space differently.
 **W/A/S/D** to move · **Mouse or arrow keys** to look · **E** for doors ·
 **Shift** to run · **C** to crouch · **Space** to jump · **Esc** to pause.
 Touch and on-screen controls are available too.
-[Walkthrough controls and limits →](docs/workflows/walkthrough.md)
+[Walkthrough controls and limits →](docs/__to_reconciliate/walkthrough.md)
 
 ### Try another arrangement
 
@@ -44,7 +44,7 @@ be included or removed while their positions stay locked.
 The demo remembers your layout **in this browser**, and the walkthrough uses
 that arrangement. No account is needed. Placement remains approximate; it does
 not certify clearances or detect every collision.
-[Public demo guide →](docs/workflows/public-demo.md)
+[Public demo guide →](docs/__to_reconciliate/public-demo.md)
 
 ### Design a version of your own
 
@@ -87,8 +87,8 @@ warm or cool light.
   with an invited member as a viewer or editor.
 
 Private projects use explicit server saves; the public furniture demo uses
-browser storage. [Apartment editor →](docs/workflows/apartment-editor.md) ·
-[Accounts, sharing and recovery →](docs/workflows/private-projects.md)
+browser storage. [Apartment editor →](docs/__to_reconciliate/apartment-editor.md) ·
+[Accounts, sharing and recovery →](docs/__to_reconciliate/private-projects.md)
 
 ### From a product link to an object with a history
 
@@ -126,7 +126,7 @@ These are independent approximations, not official manufacturer models.
 Dimensions are checked, but shape and materials still need visual review;
 DYVLINGE's outstanding corrections remain visible. The generator supports a
 reviewed chair recipe, simple tables and bounded geometric furniture drafts.
-[Local workshop setup, activity and limitations →](docs/workflows/local-asset-workshop.md)
+[Local workshop setup, activity and limitations →](docs/__to_reconciliate/local-asset-workshop.md)
 
 ### Watch a day unfold
 
@@ -155,7 +155,7 @@ Save the scenario explicitly in your demo browser or with a private project.
 Climate factors and financial inputs remain visible and editable. This is a
 scenario study, not an installation plan or guaranteed return; the energy
 calculation does not measure the shadows shown in the 3D scene.
-[Photovoltaic method and limits →](docs/model/photovoltaic-model.md)
+[Photovoltaic method and limits →](docs/__to_reconciliate/photovoltaic-model.md)
 
 ### Follow the evidence, from room to neighbourhood
 
@@ -192,7 +192,7 @@ locally; the bundled apartment, object models and previews are included.
 
 For static hosting, run `pnpm build:demo` and publish `apps/web/dist` with SPA
 fallback. The default bundle excludes the private application. See the
-[portable deployment guide](docs/deployment.md) for Docker and hosting details.
+[deployment guide](docs/deployment.md) for hosting details.
 
 | Try it | Where | Persistence |
 | --- | --- | --- |
@@ -203,8 +203,8 @@ fallback. The default bundle excludes the private application. See the
 
 ### Optional local backend
 
-Docker includes the API, PostgreSQL and Blender. Generate local secrets once,
-then start the stack and create your administrator:
+Use Docker Compose for local development with the API, PostgreSQL and Blender.
+Run the setup command, then start the stack and create your administrator:
 
 ```sh
 pnpm local:setup
@@ -246,13 +246,13 @@ Architectural proposals do not require Blender.
 
 Set `T3_GENERATION_ENABLED=true` and configure the chosen provider privately to
 run generation locally. Furniture assets also require Blender. The
-[workshop guide](docs/workflows/local-asset-workshop.md) documents both adapters.
+[workshop guide](docs/__to_reconciliate/local-asset-workshop.md) documents both adapters.
 Public generation requires the hosted API adapter.
 
 Subscriptions and top-ups have a configurable ARS catalog and a **development-only
 Mercado Pago integration**. Payments are disabled until test credentials are
 configured; publishing the app does not enable real charges.
-[Credits, invitation privileges and payment states →](docs/credits-billing.md)
+[Credits, invitation privileges and payment states →](docs/__to_reconciliate/credits-billing.md)
 
 ### Follow generation and consumption
 
@@ -266,7 +266,7 @@ provider and authentication mode visible.
 Tracing is opt-in and records metadata; prompts, images, addresses and tool
 payloads stay out of the exported traces. The existing credit ledger remains
 the source of truth for account balances.
-[Development tracing, setup and limitations →](docs/observability.md)
+[Development tracing, setup and limitations →](docs/__to_reconciliate/observability.md)
 
 ## How it works
 
@@ -299,7 +299,7 @@ render the editor's new finish/light overrides or photovoltaic installations.**
 | [`packages/scene-schema`](packages/scene-schema) | Validated scene, project and customization contracts |
 | [`packages/asset-schema`](packages/asset-schema) | Product requests, recipes and asset-library contracts |
 | [`packages/geometry`](packages/geometry) | Renderer-independent geometry helpers |
-| [`scripts/blender`](scripts/blender) | Asset generation, auditing, scene assembly and rendering |
+| [`scripts`](scripts/README.md) | Development, QA, publication checks, media, scene exports and [Blender tools](scripts/blender) |
 | [`tests`](tests/README.md) | Unit, integration and E2E tests, plus local evaluations |
 
 Geometry uses metres. See the [architecture guide](docs/architecture/architecture.md)
@@ -374,7 +374,7 @@ It is not a property record, diagnostic certificate or legal-lot confirmation.
 
 [Apartment geometry](docs/model/apartment-geometry.md) ·
 [Building placement](docs/model/apartment-placement.md) ·
-[Solar model](docs/model/solar-model.md) ·
+[Solar model](docs/__to_reconciliate/solar-model.md) ·
 [Source provenance](docs/reference/evidence.md)
 
 ## Documentation and privacy
@@ -384,15 +384,15 @@ workflows and checkpoints. Other useful starting points:
 
 - [Building research and data attribution](docs/research/building-research.md)
 - [Property dossier scope and sources](docs/research/property-dossier.md)
-- [Internationalization](docs/architecture/i18n.md)
-- [Analytics and privacy](docs/analytics.md)
+- [Internationalization](docs/__to_reconciliate/i18n.md)
+- [Analytics and privacy](docs/__to_reconciliate/analytics.md)
 - [Public code and private installations](docs/public-private-boundary.md)
 
 The app includes a neutral `/privacy` notice. Analytics is disabled by default.
 Operators can provide a public runtime `site-config.json` describing their own
 identity, contact, hosting and retention policy; optional analytics additionally
 requires valid settings, a matching hostname and visitor consent. The privacy
-page itself is never measured. See [site configuration](docs/site-configuration.md).
+page itself is never measured. See [site configuration](docs/__to_reconciliate/site-configuration.md).
 Infrastructure addresses, deployment jobs and operator records belong in a
 separate private repository; credentials belong in secret storage.
 

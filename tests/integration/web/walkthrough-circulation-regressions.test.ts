@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { type FoundationCandidate, type Point2D, type ProjectSnapshot, type StairGeometry } from '@t3-designer/scene-schema'
-import { buildProjectSnapshot } from '../../../scripts/lib/project-snapshot.ts'
+import { buildProjectSnapshot } from '../../../scripts/scene/project-snapshot.ts'
 import { assembleFoundationScenes, rebaseBuildingFoundation } from '@t3-designer/scene-model/foundation-scenes'
 import { buildWalkWorld, initialWalkDoorStates, isWalkPositionFree, moveWalkBody, stepWalkVertical, withWalkDoorStates, type WalkFoundationContext, type WalkVerticalState, type WalkWorld } from '../../../apps/web/src/walkthrough/navigation.ts'
 import { stairGuardSegments } from '../../../apps/web/src/walkthrough/stair-guards.ts'

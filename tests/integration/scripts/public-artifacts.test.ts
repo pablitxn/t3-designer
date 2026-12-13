@@ -5,8 +5,8 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import test from 'node:test'
 import { crc32, deflateSync, zstdCompressSync } from 'node:zlib'
-import { pngMetadata, privacyFindings, parsePrivacyPolicy, loadPrivacyPolicy, safeFindingPath, auditPublicArtifacts } from '../../../scripts/audit_public_artifacts.mjs'
-import { stripPngMetadata } from '../../../scripts/sanitize_png_metadata.mjs'
+import { pngMetadata, privacyFindings, parsePrivacyPolicy, loadPrivacyPolicy, safeFindingPath, auditPublicArtifacts } from '../../../scripts/audit/audit_public_artifacts.mjs'
+import { stripPngMetadata } from '../../../scripts/media/sanitize-png-metadata.mjs'
 
 function chunk(kind: string, value: Buffer) {
   const header = Buffer.alloc(8), checksum = Buffer.alloc(4)

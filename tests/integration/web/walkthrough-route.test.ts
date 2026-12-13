@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { Point2D, ProjectSnapshot } from '@t3-designer/scene-schema'
-import { buildProjectSnapshot } from '../../../scripts/lib/project-snapshot.ts'
+import { buildProjectSnapshot } from '../../../scripts/scene/project-snapshot.ts'
 import { buildWalkWorld, findWalkSpawn, moveWalkBody, roomAtPosition, stepWalkVertical, withWalkDoorStates, type WalkFoundationContext, type WalkWorld } from '../../../apps/web/src/walkthrough/navigation.ts'
 import { planWalkRoute, type WalkWaypoint } from '../../../apps/web/src/walkthrough/route.ts'
 

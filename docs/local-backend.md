@@ -16,33 +16,34 @@ From the repository root:
 pnpm local:setup
 pnpm local:up
 pnpm local:account bootstrap owner@example.com
-docker compose --env-file deploy/local/.env exec api cat /data/accounts/bootstrap-link.txt
+docker compose --env-file docker/.env exec api cat /data/accounts/bootstrap-link.txt
 ```
 
-The setup command creates independent random secrets in `deploy/local/.env`, mode
-0600. Running it again preserves the file. The example email above is a placeholder;
-use the administrator email you want to activate. Open the generated single-use
-link locally, set a password, and sign in. No invitation email is sent automatically.
+The setup command creates `docker/.env` with independent random secrets and mode
+0600. On upgrade it moves the previous Compose settings to that path. Running it
+again preserves the file. Replace the sample email with the administrator email
+you want to activate. Open the generated single-use link locally, set a password,
+and sign in. No invitation email is sent automatically.
 Treat activation and recovery links as credentials; do not post them in issues.
 
 Open `http://127.0.0.1:8080` using that exact origin. The web container is the only
 published port and is bound to host loopback. PostgreSQL and the API are available
 only on the Compose network. `T3_LOCAL_CONTAINER=true` permits the API bridge bind
-only in development with a loopback browser origin. It is not a production mode.
+only in development with a loopback browser origin. The Compose stack and both
+Dockerfiles in this repository are for local development.
 
-If port 8080 is occupied, change `T3_WEB_PORT` in `deploy/local/.env` before starting.
+If port 8080 is occupied, change `T3_WEB_PORT` in `docker/.env` before starting.
 Restart the stack after changing configuration. Existing activation links contain
 the old origin and should be regenerated instead of edited.
 
 ```sh
-docker compose --env-file deploy/local/.env ps
+docker compose --env-file docker/.env ps
 pnpm local:logs
 pnpm local:down
 ```
 
 `local:down` stops the containers and preserves the named database/workshop volumes.
 Do not add `--volumes` unless you intentionally want to delete that local dataset.
-Do not reuse this reference Compose unchanged for an internet-facing deployment.
 
 ## Generation
 
@@ -150,4 +151,4 @@ public models. Promoting a generated model into the public catalog requires an
 explicit export, metadata sanitization, rights/provenance review and new hashes.
 
 For remote hosting, use [the deployment contract](deployment.md); for the notice
-and optional analytics, use [site configuration](site-configuration.md).
+and optional analytics, use [site configuration](__to_reconciliate/site-configuration.md).

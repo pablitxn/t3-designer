@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { ProjectSnapshotSchema } from '@t3-designer/scene-schema'
-import { snapshotsMatch } from '../../../scripts/lib/snapshot-comparison.ts'
+import { snapshotsMatch } from '../../../scripts/scene/snapshot-comparison.ts'
 import { buildSiteSolarSnapshot } from '@t3-designer/scene-model/solar-snapshot'
 import { getSolarPosition } from '@t3-designer/scene-model/solar'
 

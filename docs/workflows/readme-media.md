@@ -18,11 +18,11 @@ pnpm dev:web --host 127.0.0.1 --port 5173 --strictPort
 Keep Vite running. In another terminal at the repository root:
 
 ```sh
-node scripts/capture_readme.mjs
-node scripts/capture_readme_interactions.mjs
-node scripts/capture_readme_energy.mjs
-README_GALLERY_BASE_URL=http://127.0.0.1:5173 node scripts/capture_readme_workshop.mjs
-node scripts/capture_readme_reference.mjs
+node scripts/media/capture-readme.mjs
+node scripts/media/capture-interactions.mjs
+node scripts/media/capture-energy.mjs
+README_GALLERY_BASE_URL=http://127.0.0.1:5173 node scripts/media/capture-workshop.mjs
+node scripts/media/capture-reference.mjs
 ```
 
 The public and reference commands use the running static demo. The workshop command starts
@@ -47,10 +47,10 @@ The app's canonical model, snapshots and Blender sources remain unchanged.
 Set `README_MEDIA_DIR` to review an output before replacing checked-in media:
 
 ```sh
-README_MEDIA_DIR=artifacts/readme-preview node scripts/capture_readme.mjs
-README_MEDIA_DIR=artifacts/readme-preview node scripts/capture_readme_interactions.mjs
-README_MEDIA_DIR=artifacts/readme-preview node scripts/capture_readme_energy.mjs
-README_MEDIA_DIR=artifacts/readme-preview README_GALLERY_BASE_URL=http://127.0.0.1:5173 node scripts/capture_readme_workshop.mjs
+README_MEDIA_DIR=artifacts/readme-preview node scripts/media/capture-readme.mjs
+README_MEDIA_DIR=artifacts/readme-preview node scripts/media/capture-interactions.mjs
+README_MEDIA_DIR=artifacts/readme-preview node scripts/media/capture-energy.mjs
+README_MEDIA_DIR=artifacts/readme-preview README_GALLERY_BASE_URL=http://127.0.0.1:5173 node scripts/media/capture-workshop.mjs
 ```
 
 Paths are resolved from the repository root. Other options:
@@ -98,6 +98,13 @@ latency. The sunlight sequence samples real time-input changes; the energy
 sequence cuts between the roof and the study below it without changing the UI's
 layout. The object gallery shows archived results, not a newly generated job.
 
+## Demo plan
+
+Run `pnpm media:plan` to render the [apartment snapshot](../snapshots/t3-apartment.json)
+with Chromium. This overwrites the [SVG](../reference/demo-plan.svg), the
+[reference PNG](../reference/t3-plan.png) and the [public dossier PNG](../../apps/web/public/dossier/apartment-plan.png).
+The plan renderer runs independently of the Vite server.
+
 ## Review before committing
 
 Open the README preview, inspect the stills and sample decoded GIF frames.
@@ -111,7 +118,7 @@ All capture scripts fail on browser page errors. These checks complement source
 and browser tests; they do not certify model fidelity, physics or deployment.
 
 ```sh
-pnpm exec eslint scripts/capture_readme*.mjs
+pnpm exec eslint scripts/media
 node --test tests/integration/scripts/documentation.test.ts
 git diff --check
 ```

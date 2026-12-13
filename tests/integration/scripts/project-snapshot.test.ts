@@ -5,7 +5,7 @@ import { ProjectSnapshotSchema } from '@t3-designer/scene-schema'
 import { wallLength } from '@t3-designer/geometry'
 import { apartmentToSite } from '../../../apps/web/src/data/apartment-placement.ts'
 import { getLocalDate } from '@t3-designer/scene-model/solar'
-import { buildBuildingSnapshot, buildProjectSnapshot, buildSolarSnapshot } from '../../../scripts/lib/project-snapshot.ts'
+import { buildBuildingSnapshot, buildProjectSnapshot, buildSolarSnapshot } from '../../../scripts/scene/project-snapshot.ts'
 
 const close = (actual: number, expected: number) => assert.ok(Math.abs(actual - expected) < 1e-8, `${actual} != ${expected}`)
 

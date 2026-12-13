@@ -147,7 +147,7 @@ def tube(name, pts, radius, mat='metal'):
 
 
 BUILDERS = {}
-MODULES = Path(__file__).resolve().parent
+MODULES = Path(__file__).resolve().parent / 'current'
 
 
 SPECS.append(('wall-mirror','Grand miroir de salle de bain',(1.20,1.00,.035),['photo-02']))
@@ -208,11 +208,11 @@ def setup():
     emitter = next(n for n in led.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
     emitter.inputs['Emission Color'].default_value = (.58,.84,1,1)
     emitter.inputs['Emission Strength'].default_value = 1.6
-    runpy.run_path(str(MODULES / 'current_finishes.py'))['install'](materials, OWNER)
+    runpy.run_path(str(MODULES / 'finishes.py'))['install'](materials, OWNER)
     # Resolve relative to the script even when executed from Blender's text editor.
     built.clear()
     BUILDERS.clear()
-    for module in ('current_joinery', 'current_fixtures', 'current_appliances'):
+    for module in ('joinery', 'fixtures', 'appliances'):
         register = runpy.run_path(str(MODULES / (module + '.py')))['register']
         BUILDERS.update(register(globals()))
     if set(BUILDERS) != {spec[0] for spec in SPECS}:

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { buildProjectSnapshot } from '../../../scripts/lib/project-snapshot.ts'
+import { buildProjectSnapshot } from '../../../scripts/scene/project-snapshot.ts'
 import { previewScene } from '../../../apps/web/src/lib/preview-scene.ts'
 import { demoSwitches, pendant } from '../../../apps/web/src/lib/demo-lamp-placement.ts'
 import { aimsAtDemoSwitch, withDemoPendant } from '../../../apps/web/src/walkthrough/demo-switches.ts'

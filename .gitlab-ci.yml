@@ -59,5 +59,4 @@ browser:
     paths: [apps/web/test-results/]
     expire_in: 1 day
 
-# Image publishing and production promotion are operator workflows. This public
-# pipeline has no required runner tags, private includes or deployment secrets.
+# This public pipeline runs quality and browser checks on ordinary runners.

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { polygonCentroid } from '@t3-designer/geometry'
 import { DesignCustomizationSchema, LightSourceSchema, MAX_DESIGN_LIGHTS, ProjectSnapshotSchema, defaultDesignCustomization, fixtureLightPosition, type DesignCustomization, type LightSource, type ProjectSnapshot } from '@t3-designer/scene-schema'
-import { buildProjectSnapshot } from '../../../scripts/lib/project-snapshot.ts'
+import { buildProjectSnapshot } from '../../../scripts/scene/project-snapshot.ts'
 import { addFixedLight, addFixture, addPartition, duplicateArchitecture, duplicateFixture, duplicateLayout, ensureEditor, getActiveArchitecture, getActiveLayout, removeFixedLight, removePartition, selectArchitecture, selectLayout, setFixtureLight, syncActiveScene, updateCustomization, updateFixedLight, updateFixture } from '../../../apps/web/src/editor/model.ts'
 
 const baseline = buildProjectSnapshot()

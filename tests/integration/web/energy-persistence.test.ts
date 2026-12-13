@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { ProjectSnapshotSchema } from '@t3-designer/scene-schema'
-import { buildProjectSnapshot } from '../../../scripts/lib/project-snapshot.ts'
+import { buildProjectSnapshot } from '../../../scripts/scene/project-snapshot.ts'
 import { duplicateArchitecture, duplicateLayout, selectArchitecture } from '../../../apps/web/src/editor/model.ts'
 import { createDefaultBuildingEnergy } from '../../../apps/web/src/energy/model.ts'
 import { DEMO_ENERGY_KEY, readDemoEnergy, saveDemoEnergy } from '../../../apps/web/src/energy/demo-storage.ts'

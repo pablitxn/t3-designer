@@ -9,13 +9,12 @@ dist/
 !.env.example
 *.blend1
 *.blend2
-.superdesign/
 
 # Python-generated caches
 __pycache__/
 *.py[cod]
 
-# Reproducible render outputs and validation reports; canonical inputs are tracked.
+# Generated outputs, local backend data and validation reports.
 artifacts/
 
 # Browser test artifacts

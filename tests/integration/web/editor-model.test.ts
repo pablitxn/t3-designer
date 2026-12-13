@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { polygonCentroid, wallLength } from '@t3-designer/geometry'
 import { ProjectSnapshotSchema, type ProjectSnapshot } from '@t3-designer/scene-schema'
-import { buildProjectSnapshot } from '../../../scripts/lib/project-snapshot.ts'
+import { buildProjectSnapshot } from '../../../scripts/scene/project-snapshot.ts'
 import { addFixture, addPartition, duplicateArchitecture, duplicateFixture, duplicateLayout, ensureEditor, getActiveArchitecture, getActiveLayout, pointInPolygon, rebuildApartmentGeometry, removeFixture, removePartition, renameArchitecture, renameLayout, rotateFixture, selectArchitecture, selectLayout, syncActiveScene, updateFixture, type EditorSnapshot } from '../../../apps/web/src/editor/model.ts'
 
 const baseline = buildProjectSnapshot()

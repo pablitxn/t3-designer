@@ -1,5 +1,5 @@
 /** Solar geometry: NOAA/Meeus equations, with east-positive longitude.
- * See docs/model/solar-model.md for sources, coordinate conventions and limitations.
+ * See docs/__to_reconciliate/solar-model.md for sources, coordinate conventions and limitations.
  */
 export const DEFAULT_TIME_ZONE = 'Europe/Paris'
 

@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { readFile, readdir } from 'node:fs/promises'
 import test from 'node:test'
 import { publicAssetFile, publicAssets } from '../../../apps/web/src/data/public-assets.ts'
-import { privacyFindings } from '../../../scripts/audit_public_artifacts.mjs'
+import { privacyFindings } from '../../../scripts/audit/audit_public_artifacts.mjs'
 
 const publicRoot = new URL('../../../apps/web/public/', import.meta.url)
 type PackagedAsset = { id: string; derivedFrom?: string; sourceUrl: string; dimensions: number[]; fidelityStatus: string; files: Record<string, { bytes: number; sha256: string }> }

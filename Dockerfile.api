@@ -1,5 +1,5 @@
-# Preserve the workspace layout: its packages export TypeScript source and Node
-# follows pnpm's workspace links outside node_modules before stripping types.
+# Local development image. Preserve the workspace layout so Node can resolve
+# packages that export TypeScript source from outside node_modules.
 # Same Node 24/linux-amd64 base already pinned by the quality job.
 ARG NODE_IMAGE=node:24.22.1-bookworm@sha256:6449e19d8184d84062525b6a7524def03146c2cb04a7f08b076680d0e8e4240a
 ARG NODE_RUNTIME_IMAGE=node:24.22.1-bookworm-slim@sha256:55fb5f5a527ea2c5c4a95f963e48ef90aa38c7b346054fdc8ee9957a2b55d205
@@ -16,7 +16,7 @@ RUN pnpm --filter @t3-designer/api... install --prod --frozen-lockfile --ignore-
 
 # Official Blender 5.2.3 LTS, matching the authored recipes and local renderer.
 # Download tools/archive stay in this stage; the pinned checksum is checked
-# before extraction. The deployment/image contract is deliberately linux/amd64.
+# before extraction. This image uses linux/amd64.
 FROM ${NODE_RUNTIME_IMAGE} AS blender
 RUN test "$(dpkg --print-architecture)" = amd64 \
     && apt-get update \
@@ -38,7 +38,7 @@ LABEL org.opencontainers.image.title="T3 Designer API" \
       org.opencontainers.image.source="${OCI_SOURCE}" \
       org.opencontainers.image.revision="${OCI_REVISION}"
 WORKDIR /app
-ENV NODE_ENV=production \
+ENV NODE_ENV=development \
     T3_API_HOST=127.0.0.1 \
     T3_API_PORT=8787 \
     T3_ACCOUNT_DATA_DIR=/data/accounts \

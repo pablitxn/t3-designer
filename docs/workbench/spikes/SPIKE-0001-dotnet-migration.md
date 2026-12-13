@@ -114,7 +114,7 @@ unrelated work. First move coordination across processes and test
 
 The BFF is reachable. A person has 100 valid credits, room in the queue
 and a request that costs 50. The worker has stopped before claiming it.
-Both policies below remain open. The [local comparison](../../qa/adr-spec-review-2026-12-13.md#worker-downtime-comparison)
+Both policies below remain open. The [local comparison](../../__to_reconciliate/adr-spec-review-2026-12-13.md#worker-downtime-comparison)
 models the admission decision and uses the existing Node credit service.
 
 | What the person does | Accept and queue | Decline new requests |
@@ -179,7 +179,7 @@ the two backends.
 5. **Retire Node.** Port [operator commands](../../../apps/api/src/account-cli.ts)
    for bootstrap, recovery and legacy library claims. Replace the
    [API image](../../../Dockerfile.api), [Compose wiring](../../../compose.yaml),
-   [development launcher](../../../scripts/dev-full.mjs) and
+   [development launcher](../../../scripts/dev/start-full.mjs) and
    [runtime checks](../../../scripts/ci/smoke-api-runtime.mjs). Verify migrations,
    startup, telemetry, shutdown and restart with the old API unavailable.
    Remove forwarding and the obsolete runtime after the checks pass.
@@ -194,8 +194,8 @@ balances and hashes before cutover. A route change alone cannot restore data.
 
 | Check | Expected result |
 | --- | --- |
-| [Account access](../../../specs/0001-account-access/requirements.md) R-05, AC-05 and [private projects](../../../specs/0002-private-projects/requirements.md) R-01 to R-04, AC-01 to AC-06 | A new account starts empty. A nonmember, including an unrelated administrator, sees no private notes. Verify viewer, editor, stale save, revocation and copy access through the API and browser. |
-| [Model review](../../../specs/0005-model-review/requirements.md) R-01 to R-04, AC-01 to AC-07 | A proposal survives a restart. Only explicit acceptance of a reviewed, current version changes the model. Check both foundations, floor selection and recovery. |
+| [Account access](../../../specs/SPEC-0001-account-access/requirements.md) R-05, AC-05 and [private projects](../../../specs/SPEC-0002-private-projects/requirements.md) R-01 to R-04, AC-01 to AC-06 | A new account starts empty. A nonmember, including an unrelated administrator, sees no private notes. Verify viewer, editor, stale save, revocation and copy access through the API and browser. |
+| [Model review](../../../specs/SPEC-0005-model-review/requirements.md) R-01 to R-04, AC-01 to AC-07 | A proposal survives a restart. Only explicit acceptance of a reviewed, current version changes the model. Check both foundations, floor selection and recovery. |
 | [Project](../../../tests/integration/api/project-generations.test.ts), [foundation](../../../tests/integration/api/foundation-agent.test.ts) and [asset](../../../tests/integration/api/generation-credits.test.ts) failures | Interrupt each workflow before execution and after publication. Repeat the request and reconciliation. Verify outputs, charges, refunds and usage after each interruption. |
 | [Access and event delivery](../../../tests/integration/api/access-boundary.test.ts) | Restart the BFF during a job, reconnect from the last event, then revoke access. No duplicate progress, missing retained event or further private update. |
 | [Billing](../../../tests/integration/api/billing.test.ts), [credits](../../../tests/integration/api/credits.test.ts) and [usage](../../../tests/integration/api/usage.test.ts) | Replay a signed test webhook, retry settlement and compare grants, available credit, holds, ledger entries and usage totals. Keep unknown metrics distinct from zero. |
@@ -207,6 +207,6 @@ Record each affected criterion and its automated check in the owning spec.
 Include E2E evidence for every visible flow. Review changed rules, functional
 criteria and contracts before implementation.
 
-The [local baseline](../../qa/adr-spec-review-2026-12-13.md#spike-0001-baseline)
+The [local baseline](../../__to_reconciliate/adr-spec-review-2026-12-13.md#spike-0001-baseline)
 covers Node only. The .NET implementation, migration rehearsal and rollback
 remain pending.

@@ -15,45 +15,38 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import create_current_assets as library
-import gallery_bed
-import gallery_decor
-import gallery_living
-import gallery_office
-import gallery_plants
-import gallery_playful
-import gallery_storage
-import gallery_swivel
-import gallery_tables
-import gallery_textiles
-import gallery_wingback
-from current_finishes import field, finish, normal
+from current.finishes import field, finish, normal
+from gallery import (
+    bed, decor, living, office, plants, playful, storage, swivel, tables,
+    textiles, wingback,
+)
 from render_current_asset_previews import digest, render_asset
 
 GALLERY = library.ROOT / 'apps/web/public/demo-assets'
 BUILDERS = {
-    'strandmon-v2': lambda: gallery_wingback.build(vars(library)),
-    'dyvlinge-v3': lambda: gallery_swivel.build(vars(library)),
-    'fagelfjallet-v2': lambda: gallery_bed.build(vars(library)),
-    'klippan-v2': gallery_living.klippan,
-    'gladom-v2': gallery_tables.gladom,
-    'lisabo-v2': gallery_tables.lisabo,
-    'kallax-v2': gallery_storage.kallax,
-    'micke-v2': gallery_office.micke,
-    'marius-v2': gallery_office.marius,
-    'hemnes-v2': gallery_storage.hemnes,
-    'ekrar-v2': gallery_living.ekrar,
-    'lomsk-v1': gallery_playful.lomsk,
-    'ps2026-v1': gallery_playful.ps2026,
-    'mammut-v1': gallery_playful.mammut,
-    'monstera-v1': gallery_plants.monstera,
-    'sansevieria-v1': gallery_plants.sansevieria,
-    'rodalm-v1': gallery_decor.rodalm,
-    'fiskbo-v1': gallery_decor.fiskbo,
-    'elsystem-v1': gallery_textiles.elsystem,
-    'lohals-v1': gallery_textiles.lohals,
-    'varmblixt-v1': gallery_decor.varmblixt,
-    'parlhagg-v1': gallery_decor.parlhagg,
-    'konstrunda-v1': gallery_decor.konstrunda,
+    'strandmon-v2': lambda: wingback.build(vars(library)),
+    'dyvlinge-v3': lambda: swivel.build(vars(library)),
+    'fagelfjallet-v2': lambda: bed.build(vars(library)),
+    'klippan-v2': living.klippan,
+    'gladom-v2': tables.gladom,
+    'lisabo-v2': tables.lisabo,
+    'kallax-v2': storage.kallax,
+    'micke-v2': office.micke,
+    'marius-v2': office.marius,
+    'hemnes-v2': storage.hemnes,
+    'ekrar-v2': living.ekrar,
+    'lomsk-v1': playful.lomsk,
+    'ps2026-v1': playful.ps2026,
+    'mammut-v1': playful.mammut,
+    'monstera-v1': plants.monstera,
+    'sansevieria-v1': plants.sansevieria,
+    'rodalm-v1': decor.rodalm,
+    'fiskbo-v1': decor.fiskbo,
+    'elsystem-v1': textiles.elsystem,
+    'lohals-v1': textiles.lohals,
+    'varmblixt-v1': decor.varmblixt,
+    'parlhagg-v1': decor.parlhagg,
+    'konstrunda-v1': decor.konstrunda,
 }
 
 # Azimuth and elevation in degrees. Look across the upholstery and through

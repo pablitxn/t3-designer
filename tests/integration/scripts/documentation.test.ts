@@ -15,8 +15,11 @@ function markdownFiles(directory: string): string[] {
 test('documentation index and relative file links survive folder organization', () => {
   const files = [
     resolve(root, 'README.md'),
+    resolve(root, 'scripts/README.md'),
     resolve(root, 'services/README.md'),
     resolve(root, 'tests/README.md'),
+    ...markdownFiles(resolve(root, '.agents/skills/adr-workbench')),
+    ...markdownFiles(resolve(root, '.agents/skills/spec-workbench')),
     ...markdownFiles(resolve(root, 'docs')),
     ...markdownFiles(resolve(root, 'specs')),
   ]

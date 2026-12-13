@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { snapshotsMatch } from '../../../scripts/lib/snapshot-comparison.ts'
+import { snapshotsMatch } from '../../../scripts/scene/snapshot-comparison.ts'
 
 const reference = {
   geometry: { walls: [{ thickness: 0.12 }] },

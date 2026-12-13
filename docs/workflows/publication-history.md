@@ -3,9 +3,9 @@
 A clean checkout does not remove information from earlier commits. Before publishing a revision, run the same privacy rules against every reachable historical blob and commit message:
 
 ```sh
-node scripts/audit_public_history.mjs
+pnpm audit:history
 # Or select one branch, commit or annotated tag:
-node scripts/audit_public_history.mjs public-release
+pnpm audit:history public-release
 ```
 
 The default is `HEAD`; unrelated local branches are excluded. CI must fetch complete history (`fetch-depth: 0`). Shallow repositories, missing objects, malformed binary data, resource limits, symlinks and submodules fail closed. Git replacement objects and grafts cannot hide ancestors from this check. Output contains paths and finding categories, never matched text or commit messages; paths containing a detected private value are withheld.
@@ -49,7 +49,7 @@ If a custom hook path or existing `pre-push` hook is present, integrate the guar
 common_git_dir=$(git rev-parse --git-common-dir)
 test ! -e "$common_git_dir/hooks/pre-push" || exit 1
 mkdir -p "$common_git_dir/privacy-guard" "$common_git_dir/hooks"
-cp scripts/audit_public_history.mjs scripts/audit_public_artifacts.mjs "$common_git_dir/privacy-guard/"
+cp scripts/audit/audit_public_history.mjs scripts/audit/audit_public_artifacts.mjs "$common_git_dir/privacy-guard/"
 cp scripts/hooks/pre-push "$common_git_dir/hooks/pre-push"
 chmod +x "$common_git_dir/hooks/pre-push"
 ```

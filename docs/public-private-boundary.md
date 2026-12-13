@@ -9,7 +9,7 @@ private files and operational configuration belong to each installation.
 | Public repository | Private installation repository or secret storage |
 | --- | --- |
 | Demo scene and reviewed public asset catalog | Original property records, diagnostics and unpublished evidence |
-| Generic Dockerfiles, local Compose and example environment files | Production endpoints, cluster topology, ingress trust and image promotion |
+| Local development Dockerfiles, Compose and example environment files | Production endpoints, cluster topology, ingress trust and release configuration |
 | Reproducible guides and methodology | Operational reports, deployment evidence and internal runbooks |
 | Neutral privacy UI and configuration schema | Operator-specific profile and optional analytics proxy configuration |
 | Synthetic fixtures and sanitized captures | Real account exports, invitation links, uploads and generated libraries |
@@ -18,6 +18,24 @@ An operator profile is **public at runtime**. Keep its maintained source private
 to avoid coupling forks to one installation, but never put passwords, tokens,
 private network addresses or confidential records in `site-config.json`.
 Store credentials in the installation's secret manager, not either repository.
+
+## Runbooks
+
+Could an independent operator follow every step using only the public
+checkout, a local installation and synthetic data? Could they publish the
+example output without identifying an installation or a person? If both
+answers are yes, the procedure can go in `docs/runbooks/`.
+
+| Public procedure | Private operator procedure |
+| --- | --- |
+| [Check the local API](runbooks/api-liveness.md) and interpret its documented response | Identify the affected instance, dashboard, alert and escalation contact |
+| Describe the storage contract and how to verify a disposable restore | Select the actual data sources, recovery point, access path and rollback target |
+| Name a configuration key and show a synthetic value | Identify the environment, real values, network routes and access permissions |
+
+Split a mixed procedure at the first step that requires installation-specific
+knowledge. The private runbook can link to the public procedure. Do not put
+links to internal tools, real logs, screenshots or installation identifiers
+in the public copy. Keep secret values in a secret manager.
 
 ## Before publishing an asset or change
 
@@ -49,4 +67,4 @@ The [optional pre-push guard](workflows/publication-history.md) also protects
 existing linked worktrees from publishing a clean tree with private ancestors.
 
 See [local backend](local-backend.md), [deployment](deployment.md),
-[site configuration](site-configuration.md) and [source attribution](reference/evidence.md).
+[site configuration](__to_reconciliate/site-configuration.md) and [source attribution](reference/evidence.md).
