@@ -44,10 +44,11 @@ quality:
   # Release the shared runner between groups. Keep each group within one pod.
   resource_group: browser-$CI_COMMIT_REF_SLUG
   variables:
-    KUBERNETES_CPU_LIMIT: "2"
+    # Leave room for the previous pod and both helpers during runner cleanup.
+    KUBERNETES_CPU_LIMIT: "1"
     KUBERNETES_MEMORY_LIMIT: "2Gi"
     MALLOC_ARENA_MAX: "2"
-    RAYON_NUM_THREADS: "2"
+    RAYON_NUM_THREADS: "1"
   before_script:
     - !reference [.node, before_script]
     - cd apps/web
