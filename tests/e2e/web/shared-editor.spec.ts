@@ -40,7 +40,10 @@ async function section(page: Page, title: string) {
   const detail = panel.locator('details').filter({ has: page.locator('summary').filter({ hasText: title }) }).first()
   if (await detail.getAttribute('open') === null) await detail.locator('summary').click()
 }
-async function screenshot(page: Page, name: string) { await page.screenshot({ path: test.info().outputPath(`${name}.png`), fullPage: true }) }
+async function screenshot(page: Page, name: string) {
+  const prebuilt = process.env.CI === 'true' && process.env.T3_CI_PREBUILT === 'true'
+  await page.screenshot({ path: test.info().outputPath(`${name}.png`), fullPage: !prebuilt })
+}
 
 test('login validation, generic errors, list isolation and owner-only boundaries', async ({ page, scenario, seed }) => {
   await page.goto(`${scenario.origin}/app/projects/${seed.project.id}`)

@@ -70,7 +70,7 @@ quality:
           esac
           T3_ANONYMOUS_RUN_DIR="$PWD/test-results/anonymous/$suite-$part" \
           T3_ADMIN_EVIDENCE_DIR="../../artifacts/qa-global-admin/$part" \
-          T3_QA_REPORT="/tmp/t3-shared-editor-report-$part.json" \
+          T3_QA_REPORT="../../artifacts/ci-browser/shared-editor/$part/results.json" \
           T3_VIEWER_EVIDENCE_DIR="../../artifacts/qa-project-viewer/$part" \
           ./node_modules/.bin/playwright test --workers=1 --shard="$part/$total" --output="$output" "$@" || return 1
           part=$((part + 1))
@@ -78,7 +78,9 @@ quality:
       }
   artifacts:
     when: always
-    paths: [apps/web/test-results/]
+    paths:
+      - apps/web/test-results/
+      - artifacts/ci-browser/
     expire_in: 1 day
 
 browser:

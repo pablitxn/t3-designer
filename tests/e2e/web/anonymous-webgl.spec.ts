@@ -16,7 +16,7 @@ test.afterEach(async ({ page, browser }, info) => {
 async function evidence(page: Page, info: TestInfo, name: string) {
   const path = info.outputPath(`${name}.png`)
   if (name === 'object-webgl') await page.locator('.workshop-model').screenshot({ path, timeout: 90_000 })
-  else await page.screenshot({ path, fullPage: true, timeout: 90_000 })
+  else await page.screenshot({ path, fullPage: !process.env.CI, timeout: 90_000 })
   await info.attach(name, { path, contentType: 'image/png' })
 }
 async function controlRenderer(page: Page, selector: string) {
