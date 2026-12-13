@@ -17,7 +17,7 @@ Run these commands from the repository root.
 
 | Command | Selection |
 | --- | --- |
-| `pnpm test` | Turbo runs the Node suites owned by the apps and packages. Node then runs the script suites. Python discovers both Blender suites. |
+| `pnpm test` | Turbo runs the app and package suites, then the root Node and Python checks in `test:tools`. Use `pnpm test --force` to rerun all seven tasks. |
 | `pnpm --filter @t3-designer/api test` | Node unit and integration tests for the API, including its isolated QA server checks. |
 | `pnpm --filter @t3-designer/scene-model test` | Solar calculations and the shared snapshot comparison. |
 | `pnpm test:accounts` | Node runs [private-auth.browser.ts](e2e/web/private-auth.browser.ts) with Chromium and a disposable API. |
@@ -38,6 +38,33 @@ The [root manifest](../package.json) declares development dependencies used
 directly from this tree. The [Turbo inputs](../turbo.json) include tests
 outside the package directories. Keep future .NET test projects in the
 same categories and run them with `dotnet test`.
+
+## Reproduce the CI browser runs
+
+The normal local commands start their own servers. To reproduce a CI preview,
+run the build and its tests from the same checkout. Rebuild after source or
+asset changes. Both preview directories live outside the publishable demo.
+
+```sh
+pnpm build:full --outDir artifacts/ci-full
+CI=true T3_CI_PREBUILT=true pnpm test:analytics
+CI=true T3_CI_PREBUILT=true pnpm test:accounts
+
+(cd apps/web && node ci-webgl.mjs)
+CI=true T3_CI_PREBUILT=true NODE_ENV=development T3_QA_OWNER_PROFILE=360 \
+  pnpm test:owner --project=chromium-touch-360
+CI=true T3_CI_PREBUILT=true NODE_ENV=development T3_QA_WEBGL=true pnpm test:owner
+```
+
+The two analytics origins share JavaScript and intercept the operator profile
+separately. The demo has its own manifest. Keep `workspace-loading.spec.ts`
+on the development server because it inspects individual module requests.
+The WebGL and role build exposes Fiber and the private client to the tests.
+Each owner project can seed only its viewport. Omitting `T3_QA_OWNER_PROFILE`
+seeds all three. WebGL needs only the bootstrap administrator and standard owner.
+
+See the [CI timing audit](../docs/workflows/ci-performance.md) for measurements,
+cache boundaries and coverage limits.
 
 ## Local evaluations
 

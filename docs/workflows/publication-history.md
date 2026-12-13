@@ -10,7 +10,15 @@ pnpm audit:history public-release
 
 The default is `HEAD`; unrelated local branches are excluded. CI must fetch complete history (`fetch-depth: 0`). Shallow repositories, missing objects, malformed binary data, resource limits, symlinks and submodules fail closed. Git replacement objects and grafts cannot hide ancestors from this check. Output contains paths and finding categories, never matched text or commit messages; paths containing a detected private value are withheld.
 
-The scanner reuses `audit_public_artifacts.mjs`, including compressed Blender metadata, GLB embedded images and PNG metadata. Each historical filename extension is retained, so renaming a file does not hide its previous binary format. Binary decoding runs in a bounded child process. This is a preventive rule check, not proof that arbitrary confidential information or identifying image pixels are absent. Human review and the source/dist artifact audit remain necessary.
+The scanner reuses `audit_public_artifacts.mjs`, including compressed Blender metadata, GLB embedded images and PNG metadata. Each historical filename extension is retained, so renaming a file does not hide its previous binary format. This preventive check cannot prove the absence of arbitrary confidential information or identifying image pixels. Human review and the source/dist artifact audit remain necessary.
+
+Each decoder child reads up to 128 objects or 8 MiB through `git cat-file --batch`.
+Larger objects and compressed Blender sources get a child of their own.
+The parent applies the same heap, output and timeout limits to each batch.
+The decoder checks every header, payload boundary and final byte against the
+inventory. A missing result or failed child rejects the audit. No result is
+shared between revisions or runs. Only the job running this audit needs a
+full checkout.
 
 ## Optional operator policy
 

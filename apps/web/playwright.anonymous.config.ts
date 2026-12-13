@@ -16,7 +16,7 @@ const baseURL = `http://127.0.0.1:${port}`
 // Compile before launching Chromium to keep the CI container within 2 GiB.
 const prebuilt = process.env.CI === 'true' && process.env.T3_CI_PREBUILT === 'true'
 const server = prebuilt
-  ? `./node_modules/.bin/vite preview --mode full --outDir ${webgl ? 'artifacts/ci-webgl' : 'dist/ci-full'}`
+  ? `./node_modules/.bin/vite preview --mode full --outDir ${webgl ? 'artifacts/ci-webgl' : 'artifacts/ci-full'}`
   : 'pnpm exec vite --mode full'
 const browserName = process.env.T3_ANONYMOUS_BROWSER === 'webkit' ? 'webkit' : 'chromium'
 const executablePath = process.env.T3_ANONYMOUS_EXECUTABLE

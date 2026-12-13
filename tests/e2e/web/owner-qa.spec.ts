@@ -58,6 +58,12 @@ async function apply(page: Page, target: 'dwelling' | 'building') {
   await workshop(page, target).getByRole('button', { name: 'Usar esta versión', exact: true }).click()
   await expect(page.getByText('Cambios guardados.', { exact: true })).toBeVisible()
 }
+// The fixture profile limits setup work only. Playwright still selects all
+// requested projects, so a mismatched CI invocation must fail explicitly.
+test.beforeAll(() => {
+  const profile = process.env.T3_QA_OWNER_PROFILE
+  if (profile) expect(test.info().project.name.split('-').at(-1), 'T3_QA_OWNER_PROFILE must match --project').toBe(profile)
+})
 test.beforeEach(async ({ page, context }) => {
   await context.route(url => url.hostname !== '127.0.0.1' && !['data:', 'blob:'].includes(url.protocol), route => route.abort())
   const errors: string[] = []

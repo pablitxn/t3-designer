@@ -5,7 +5,8 @@ import globals from 'globals'
 import tseslint from 'typescript-eslint'
 
 export default defineConfig([
-  globalIgnores(['**/dist/**', '**/.turbo/**']),
+  // The two CI previews contain Vite's generated bundles, just like dist.
+  globalIgnores(['**/dist/**', '**/.turbo/**', 'apps/web/artifacts/ci-full/**', 'apps/web/artifacts/ci-webgl/**']),
   {
     files: ['**/*.{ts,tsx}'],
     extends: [js.configs.recommended, tseslint.configs.recommended],

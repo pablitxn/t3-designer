@@ -3,6 +3,28 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
+import { ownerFixtures } from '../../e2e/api/owner-qa-backend.ts'
+
+test('owner WebGL provisions only the standard owner alongside the bootstrap administrator', () => {
+  assert.deepEqual(ownerFixtures(true), [
+    { email: 'owner-standard@example.test', name: 'Owner QA standard', tier: 'standard',
+      grant: { sourceKey: 'qa:standard', reason: 'Synthetic owner QA scenarios' } },
+  ])
+})
+
+test('owner fixture profiles cover the full identity matrix without sharing case accounts across viewports', () => {
+  const full = ownerFixtures(false)
+  const combined = new Set<string>()
+  assert.equal(full.length, 123)
+  for (const profile of ['360', '430', 'desktop']) {
+    const fixtures = ownerFixtures(false, profile)
+    assert.equal(fixtures.length, 43)
+    assert.deepEqual(fixtures, full.filter(user => !/-\d\d-/.test(user.email) || user.email.endsWith(`-${profile}@example.test`)))
+    for (const user of fixtures) combined.add(user.email)
+  }
+  assert.deepEqual(combined, new Set(full.map(user => user.email)))
+  assert.throws(() => ownerFixtures(false, 'unknown'), /T3_QA_OWNER_PROFILE/)
+})
 
 test('QA executable fails closed before opening storage when exposed or configured for external services', async t => {
   const entry = fileURLToPath(new URL('../../e2e/api/owner-qa-backend.ts', import.meta.url))

@@ -31,8 +31,8 @@ quality:
   script:
     - pnpm audit:history
     - pnpm check
-    - pnpm build:full
-    - pnpm build:demo
+    # Keep the audited demo produced by check intact for publication.
+    - pnpm build:full --outDir artifacts/ci-full
   artifacts:
     paths: [apps/web/dist/]
     expire_in: 7 days
@@ -40,10 +40,15 @@ quality:
 .browser:
   extends: .node
   stage: browser
-  needs: [quality]
+  needs:
+    - job: quality
+      artifacts: false
   # Release the shared runner between groups. Keep each group within one pod.
   resource_group: browser-$CI_COMMIT_REF_SLUG
   variables:
+    # Only quality scans Git history. Browser jobs test this revision.
+    GIT_DEPTH: "1"
+    CHROMIUM_INSTALL: "--only-shell"
     # Leave room for the previous pod and both helpers during runner cleanup.
     KUBERNETES_CPU_LIMIT: "1"
     KUBERNETES_MEMORY_LIMIT: "2Gi"
@@ -52,7 +57,7 @@ quality:
   before_script:
     - !reference [.node, before_script]
     - cd apps/web
-    - ./node_modules/.bin/playwright install --with-deps chromium
+    - ./node_modules/.bin/playwright install --with-deps ${CHROMIUM_INSTALL} chromium
     # One worker alone still retains a long-lived browser and dev server.
     # Run sequential shards in fresh processes and keep each shard's evidence.
     - |
@@ -86,7 +91,7 @@ quality:
 browser:
   extends: .browser
   script:
-    - ./node_modules/.bin/vite build --mode full --outDir dist/ci-full
+    - ./node_modules/.bin/vite build --mode full --outDir artifacts/ci-full
     - T3_CI_PREBUILT=true run_shards fast 8 --grep-invert '@webgl|workspace-loading[.]spec[.]ts'
     # These two tests intercept individual .tsx requests from the dev server.
     - T3_CI_PREBUILT=false ./node_modules/.bin/playwright test --workers=1 --grep-invert @webgl --output=test-results/i18n/modules workspace-loading.spec.ts
@@ -94,9 +99,9 @@ browser:
 browser:public:
   extends: .browser
   script:
-    - ./node_modules/.bin/vite build --mode full --outDir dist/ci-full
-    - ./node_modules/.bin/playwright test --workers=1 --config playwright.analytics.config.ts
-    - node --run test:accounts
+    - ./node_modules/.bin/vite build --mode full --outDir artifacts/ci-full
+    - T3_CI_PREBUILT=true ./node_modules/.bin/playwright test --workers=1 --config playwright.analytics.config.ts
+    - T3_CI_PREBUILT=true node --run test:accounts
     - ./node_modules/.bin/playwright test --config playwright.demo.config.ts
     # Passing traces are duplicated in HTML reports and can exceed the artifact quota.
     - T3_CI_PREBUILT=true run_shards ui 3 --trace=retain-on-failure anonymous.spec.ts anonymous-details.spec.ts --config playwright.anonymous.config.ts
@@ -113,11 +118,20 @@ browser:management:
     - node ci-webgl.mjs
     - export T3_CI_PREBUILT=true NODE_ENV=development
     - run_shards admin 3 --config playwright.admin.config.ts
-    - run_shards owner 3 --config playwright.owner.config.ts
+    # Each project has its own disposable API and only needs its own users.
+    - |
+      for project in chromium-touch-360 chromium-touch-430 chromium-desktop; do
+        T3_QA_OWNER_PROFILE="${project##*-}" ./node_modules/.bin/playwright test \
+          --config playwright.owner.config.ts --project="$project" --workers=1 \
+          --output="../../artifacts/ci-browser/owner/$project" || exit 1
+      done
     - T3_QA_WEBGL=true run_shards owner-webgl 3 --config playwright.owner.config.ts
 
 browser:collaboration:
   extends: .browser
+  variables:
+    # Viewer uses full Chromium while shared-editor uses the headless shell.
+    CHROMIUM_INSTALL: ""
   script:
     - node ci-webgl.mjs
     - export T3_CI_PREBUILT=true NODE_ENV=development

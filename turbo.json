@@ -31,6 +31,26 @@
     "lint": {
       "outputs": []
     },
+    "//#lint:tools": {
+      "inputs": ["scripts/**/*.{ts,tsx,js,mjs,cjs}", "tests/**/*.{ts,tsx,js,mjs,cjs}"],
+      "outputs": []
+    },
+    "//#typecheck:tools": {
+      "inputs": [
+        "scripts/tsconfig.json",
+        "scripts/**/*.{ts,mts}",
+        "tests/units/scripts/**/*.ts",
+        "tests/integration/scripts/**/*.ts",
+        "packages/*/package.json",
+        "packages/*/src/**",
+        "apps/web/src/**"
+      ],
+      "outputs": []
+    },
+    "//#test:tools": {
+      "dependsOn": ["@t3-designer/api#test", "@t3-designer/web#test"],
+      "outputs": []
+    },
     "test": {
       "inputs": [
         "$TURBO_DEFAULT$",

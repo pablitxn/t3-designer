@@ -10,7 +10,7 @@ import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { chromium, expect, type Browser } from '@playwright/test'
-import { createServer } from 'vite'
+import { startQaServer } from '../../../apps/web/ci-browser-server.ts'
 
 // Real browser → Vite proxy → production API entry point → Better Auth/SQLite.
 // All accounts, passwords and files are disposable. Never consumes inference.
@@ -22,11 +22,10 @@ test('activation, login, project persistence, sharing and revocation through the
   const address = available.address(); assert.ok(address && typeof address !== 'string')
   const apiPort = address.port
   available.close(); await once(available, 'close')
-  const vite = await createServer({
+  const vite = await startQaServer({
     mode: 'full', cacheDir: join(directory, 'vite-cache'), configFile: join(root, 'apps/web/vite.config.ts'), root: join(root, 'apps/web'),
     server: { host: '127.0.0.1', port: 0, strictPort: true, proxy: { '/api': `http://127.0.0.1:${apiPort}` } },
-  })
-  await vite.listen()
+  }, 'artifacts/ci-full')
   const origin = vite.resolvedUrls!.local[0].replace(/\/$/, '')
   const env = { ...process.env, NODE_ENV: 'development', T3_DATABASE_URL: '', T3_AUTH_SECRET: randomBytes(48).toString('hex'),
     T3_BILLING_MODE: 'disabled', T3_TRIAL_DAYS: '15', T3_TRIAL_CREDITS: '100', T3_PREMIUM_MONTHLY_CREDITS: '1000',

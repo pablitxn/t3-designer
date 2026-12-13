@@ -68,6 +68,38 @@ test('historical extensions preserve decoding after compressed Blender blobs are
   assert.ok(result.failures.some(item => item.path === 'models/source.blend' && item.findings.includes('personal home directory')))
 }))
 
+test('batch boundaries preserve binary framing, per-path fixture rules and independent failures', () => fixture(cwd => {
+  for (let index = 0; index < 260; index++) save(cwd, `data/${index}.txt`, `record ${index}\0\n${zero} blob 0\n\n`)
+  save(cwd, 'empty.txt', '')
+  save(cwd, 'invalid.glb', 'invalid model')
+  save(cwd, 'network.test.ts', privateAddress)
+  save(cwd, 'network.ts', privateAddress)
+  save(cwd, 'other.ts', privateAddress)
+  save(cwd, 'tail.txt', privatePath)
+  commit(cwd)
+  const result = auditPublicHistory({ cwd })
+  assert.equal(result.checkedBlobs, 264)
+  assert.deepEqual(result.failures.map(item => item.path).sort(), ['invalid.glb', 'network.ts', 'other.ts', 'tail.txt'])
+  assert.ok(result.failures.some(item => item.path === 'tail.txt' && item.findings.includes('personal home directory')))
+  assert.ok(!JSON.stringify(result).includes(privateAddress))
+}))
+
+test('decoder rejects missing objects and batch frames that disagree with the inventory', () => fixture(cwd => {
+  save(cwd, 'text.txt', 'sample')
+  commit(cwd)
+  const oid = git(cwd, 'rev-parse', 'HEAD:text.txt')
+  const valid = { oid, type: 'blob', extension: '.txt', size: 6 }
+  for (const mismatch of [{ oid: zero }, { type: 'commit' }, { size: 5 }, { size: 7 }]) {
+    const result = spawnSync(process.execPath, [join(scripts, 'audit/audit_public_history.mjs'), '--scan-batch'], {
+      cwd, env: gitEnv, encoding: 'utf8', timeout: 10_000,
+      input: JSON.stringify({ policy: { version: 1, blockedTerms: [] }, items: [valid, { ...valid, ...mismatch }] }),
+    })
+    assert.equal(result.status, 1)
+    assert.ok(JSON.parse(result.stdout).failures.length)
+    assert.ok(!result.stdout.includes('sample'))
+  }
+}))
+
 test('unreadable binary content, shallow history and exhausted bounds fail closed', () => fixture(cwd => {
   save(cwd, 'broken.glb', `invalid ${privatePath}`); const tip = commit(cwd)
   const broken = auditPublicHistory({ cwd })

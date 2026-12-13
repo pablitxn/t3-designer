@@ -8,12 +8,10 @@ import { z } from 'zod'
 import type { Transaction } from 'kysely'
 import type { AppDatabase, AccountUserRow, AppTables } from './app-database.ts'
 import { CreditService, CreditError, type CreditConfig } from './credits.ts'
+import { AccountError } from './account-error.ts'
 
+export { AccountError }
 export interface User { id: string; email: string; name: string; role: 'admin' | 'user'; tier?: 'standard' | 'premium'; canInvite?: boolean }
-export class AccountError extends Error {
-  status: number
-  constructor(status: number, message: string) { super(message); this.status = status }
-}
 export function accountJson(response: ServerResponse, status: number, body: unknown): void {
   response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' })
   response.end(JSON.stringify(body))

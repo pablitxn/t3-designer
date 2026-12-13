@@ -3,20 +3,35 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { setTimeout as delay } from 'node:timers/promises'
-import { openAppDatabase } from '../../../apps/api/src/app-database.ts'
-import { createAccounts } from '../../../apps/api/src/accounts.ts'
-import { createProjects } from '../../../apps/api/src/projects.ts'
-import { AssetStore } from '../../../apps/api/src/store.ts'
-import { UsageStore } from '../../../apps/api/src/usage.ts'
-import { ReferenceLibrary } from '../../../apps/api/src/references.ts'
-import { AssetWorker } from '../../../apps/api/src/worker.ts'
-import { FoundationAgent } from '../../../apps/api/src/foundation-agent.ts'
-import { ProjectGenerations } from '../../../apps/api/src/project-generations.ts'
-import { BillingService, DEFAULT_BILLING_PRICES, migrateBilling } from '../../../apps/api/src/billing.ts'
-import { GenerationCredits } from '../../../apps/api/src/generation-credits.ts'
-import { createApi } from '../../../apps/api/src/server.ts'
-import { acquireLibraryLock } from '../../../apps/api/src/lock.ts'
-import { assetMock, artifactMock, demoScene, foundationMock } from './owner-qa-mocks.ts'
+
+const profiles = ['360', '430', 'desktop']
+const tiers = ['standard', 'premium'] as const
+
+// Each real invitation acceptance hashes a password. Limit the seed to the
+// requested suite and viewport while preserving separate accounts per case.
+export function ownerFixtures(webgl: boolean, profile?: string) {
+  if (profile && !profiles.includes(profile)) throw new Error('Unknown T3_QA_OWNER_PROFILE')
+  const users: { email: string; name: string; tier?: typeof tiers[number]; grant?: { sourceKey: string; reason: string } }[] = []
+  for (const tier of tiers) {
+    if (webgl && tier !== 'standard') continue
+    users.push({ email: `owner-${tier}@example.test`, name: `Owner QA ${tier}`, tier,
+      grant: { sourceKey: `qa:${tier}`, reason: 'Synthetic owner QA scenarios' } })
+  }
+  if (webgl) return users
+  users.push({ email: 'viewer-qa@example.test', name: 'QA isolated reader' })
+  for (const viewport of profile ? [profile] : profiles) for (let number = 1; number <= 18; number++) {
+    const caseId = String(number).padStart(2, '0')
+    for (const tier of tiers) {
+      const email = `owner-${tier}-${caseId}-${viewport}@example.test`
+      users.push({ email, name: `QA ${tier} ${caseId} ${viewport}`, tier,
+        grant: { sourceKey: `qa:${email}`, reason: 'Synthetic isolated QA case' } })
+    }
+    if ([7, 11, 14, 18].includes(number)) {
+      users.push({ email: `viewer-qa-${caseId}-${viewport}@example.test`, name: `Reader QA ${caseId} ${viewport}` })
+    }
+  }
+  return users
+}
 
 // Separate executable: there is no production environment switch to enable mocks.
 export async function startOwnerQA() {
@@ -30,6 +45,12 @@ export async function startOwnerQA() {
       || !directory.startsWith(resolve(root, 'artifacts/owner-qa') + '/')
       || process.env.T3_DATABASE_URL || process.env.OPENAI_API_KEY || process.env.CODEX_API_KEY
       || process.env.OTEL_EXPORTER_OTLP_ENDPOINT) throw new Error('Owner QA requires explicit development, loopback, isolated artifacts/owner-qa directory and no external credentials/database/telemetry.')
+  const webgl = process.env.T3_QA_WEBGL === 'true'
+  const fixtures = ownerFixtures(webgl, process.env.T3_QA_OWNER_PROFILE)
+  // Invalid invocations must fail before loading the API or touching storage.
+  const { openAppDatabase, createAccounts, createProjects, AssetStore, UsageStore, ReferenceLibrary, AssetWorker,
+    FoundationAgent, ProjectGenerations, BillingService, DEFAULT_BILLING_PRICES, migrateBilling, GenerationCredits,
+    createApi, acquireLibraryLock, assetMock, artifactMock, demoScene, foundationMock } = await import('./owner-qa-runtime.ts')
   await mkdir(directory, { recursive: true, mode: 0o700 })
   const releaseLock = acquireLibraryLock(directory)
   const secretFile = resolve(directory, 'session-secret')
@@ -42,6 +63,12 @@ export async function startOwnerQA() {
   }
   const database = openAppDatabase({ sqlitePath: resolve(directory, 'accounts.sqlite') })
   const accounts = await createAccounts({ database, baseURL: origin, secret, creditConfig: { trialDays: 15, trialCredits: 100, premiumMonthlyCredits: 1000, costs: { asset: 20, revision: 10, project: 50, building: 100, apartment: 50 } } })
+  const existing = new Set((await database.db.selectFrom('user').select('email').execute()).map(user => user.email))
+  if (existing.size && fixtures.some(({ email }) => !existing.has(email))) {
+    await database.close()
+    releaseLock()
+    throw new Error('This owner QA directory lacks the requested fixtures. Use a fresh T3_QA_DIRECTORY.')
+  }
   const credits = accounts.credits
   await migrateBilling(database)
   const billing = new BillingService(database, credits, { mode: 'disabled', publicUrl: origin, ...DEFAULT_BILLING_PRICES })
@@ -102,36 +129,18 @@ export async function startOwnerQA() {
     usage: { report: (userId, query) => usage.report(database, userId, query) },
     health: async () => ({ status: 'ok', codex: { available: true, authenticated: true, authMode: 'unavailable' }, blender: { available: true } }) })
   const password = 'Synthetic-QA-password-2026'
-  const existing = await database.db.selectFrom('user').selectAll().execute()
-  if (!existing.length) {
+  if (!existing.size) {
     const bootstrap = await accounts.createBootstrapInvitation('qa-admin@example.test')
     const admin = await accounts.acceptInvitation({ token: bootstrap.token, email: 'qa-admin@example.test', name: 'QA seed admin', password })
     const invitations: Record<string, string> = {}
-    for (const tier of ['standard', 'premium'] as const) {
-      const email = `owner-${tier}@example.test`
+    for (const { email, name, tier, grant } of fixtures) {
       const invite = await accounts.createInvitation(email, admin.id, false, tier)
-      const user = await accounts.acceptInvitation({ token: invite.token, email, name: `Owner QA ${tier}`, password })
-      await credits.grant(user.id, { amount: 8000, sourceKey: `qa:${tier}`, reason: 'Synthetic owner QA scenarios' })
+      const user = await accounts.acceptInvitation({ token: invite.token, email, name, password })
+      if (grant) await credits.grant(user.id, { amount: 8000, ...grant })
+    }
+    if (!webgl) for (const tier of tiers) {
       const activation = await accounts.createInvitation(`activation-${tier}@example.test`, admin.id, false, tier)
       invitations[tier] = `${origin}/invite#token=${activation.token}`
-    }
-    const invite = await accounts.createInvitation('viewer-qa@example.test', admin.id)
-    await accounts.acceptInvitation({ token: invite.token, email: 'viewer-qa@example.test', name: 'QA isolated reader', password })
-    // Distinct identities per case/viewport avoid history coupling and exercise
-    // real login throttling without changing any authorization or rate-limit gate.
-    for (const profile of ['360', '430', 'desktop']) for (let number = 1; number <= 18; number++) {
-      const caseId = String(number).padStart(2, '0')
-      for (const tier of ['standard', 'premium'] as const) {
-        const email = `owner-${tier}-${caseId}-${profile}@example.test`
-        const invite = await accounts.createInvitation(email, admin.id, false, tier)
-        const user = await accounts.acceptInvitation({ token: invite.token, email, name: `QA ${tier} ${caseId} ${profile}`, password })
-        await credits.grant(user.id, { amount: 8000, sourceKey: `qa:${email}`, reason: 'Synthetic isolated QA case' })
-      }
-      if ([7, 11, 14, 18].includes(number)) {
-        const email = `viewer-qa-${caseId}-${profile}@example.test`
-        const invite = await accounts.createInvitation(email, admin.id)
-        await accounts.acceptInvitation({ token: invite.token, email, name: `Reader QA ${caseId} ${profile}`, password })
-      }
     }
     await writeFile(resolve(directory, 'seed.json'), JSON.stringify({ password, invitations, origin, directory }), { mode: 0o600 })
   }

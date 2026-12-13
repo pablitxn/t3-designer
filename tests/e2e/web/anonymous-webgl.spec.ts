@@ -8,6 +8,27 @@ test.use({ launchOptions: {
   ...(process.env.T3_ANONYMOUS_BROWSER === 'webkit' ? {} : { args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'] }),
 } })
 
+test.beforeEach(async ({ page }) => {
+  if (process.env.CI !== 'true' || process.env.T3_CI_PREBUILT !== 'true') return
+  // Apply the interaction suite's existing budget before SwiftShader queues
+  // its first frame. Waiting for a visible canvas can take a full shadow pass.
+  await page.addInitScript(async () => {
+    if (location.hostname !== '127.0.0.1') return
+    const entry = new URL('/@react-three_fiber.js', location.href).href
+    const { addEffect, _roots }: typeof import('@react-three/fiber') = await import(entry)
+    const initialized = new WeakSet()
+    addEffect(() => {
+      for (const { store } of _roots.values()) {
+        const { gl, viewport, setDpr } = store.getState()
+        if (!gl || initialized.has(gl)) continue
+        initialized.add(gl)
+        if (viewport.dpr !== .5) setDpr(.5)
+        if (gl.shadowMap.enabled) gl.shadowMap.enabled = false
+      }
+    })
+  })
+})
+
 test.afterEach(async ({ page, browser }, info) => {
   await info.attach('environment', { body: JSON.stringify({ engine: browser.version(), viewport: page.viewportSize(),
     emulation: await page.evaluate(() => ({ touchPoints: navigator.maxTouchPoints, coarsePointer: matchMedia('(pointer: coarse)').matches })).catch(() => null), renderer: 'SwiftShader; DPR .5; shadows disabled for interaction coverage' }), contentType: 'application/json' })

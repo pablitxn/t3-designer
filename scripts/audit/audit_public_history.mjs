@@ -31,21 +31,78 @@ function git(cwd, args, limits, input, maxBuffer = limits.maxCommandBytes) {
     })
   } catch { throw new AuditError('git object read failed or exceeded its bound') }
 }
-function scanObject(cwd, oid, type, extension, size, limits, policy) {
-  try {
-    // Isolate synchronous binary decoders. A crash, timeout, invalid output or
-    // unreadable object is a rejection, never a skipped object or clean result.
-    const raw = execFileSync(process.execPath, [
-      '--max-old-space-size=384', ownFile, '--scan-object', oid, type,
-      extension || '.txt', String(size),
-    ], {
-      cwd, env: gitEnv, timeout: limits.scanTimeoutMs, input: JSON.stringify({ version: 1, ...policy }),
-      maxBuffer: 64 * 1024, stdio: ['pipe', 'pipe', 'pipe'],
-    })
-    const findings = JSON.parse(raw.toString('utf8'))
-    if (!Array.isArray(findings) || findings.length > 32 || findings.some(value => typeof value !== 'string' || value.length > 160)) throw new Error()
-    return findings
-  } catch { return ['artifact decoding failed or exceeded its bound'] }
+const batchCount = 128
+const batchBytes = 8 * 1024 * 1024
+const decoderFailure = 'artifact decoding failed or exceeded its bound'
+
+// Amortize Node and Git startup without sharing results across revisions.
+// Each batch has the original single-object timeout, heap and output limits.
+function createScanner(cwd, limits, policy, fail) {
+  const items = [], paths = []
+  let bytes = 0
+  function flush() {
+    if (!items.length) return
+    let rows
+    try {
+      const raw = execFileSync(process.execPath, ['--max-old-space-size=384', ownFile, '--scan-batch'], {
+        cwd, env: gitEnv, timeout: limits.scanTimeoutMs,
+        input: JSON.stringify({ items, policy: { version: 1, ...policy } }),
+        maxBuffer: 64 * 1024, stdio: ['pipe', 'pipe', 'pipe'],
+      })
+      rows = JSON.parse(raw.toString('utf8'))
+      if (!Array.isArray(rows) || rows.length !== items.length) throw new Error()
+      for (const [index, { oid, extension, findings }] of rows.entries()) {
+        if (oid !== items[index].oid || extension !== items[index].extension || !Array.isArray(findings)
+          || findings.length > 32 || findings.some(value => typeof value !== 'string' || value.length > 160)) throw new Error()
+      }
+    } catch { throw new AuditError(decoderFailure) }
+    for (const [index, { findings }] of rows.entries()) {
+      for (const path of paths[index]) fail(path, items[index].type, findings)
+    }
+    items.length = paths.length = bytes = 0
+  }
+  function add(oid, type, extension, size, names) {
+    // A small compressed Blender file can expand to a large working set.
+    const isolated = extension === '.blend'
+    if (isolated || items.length >= batchCount || bytes + size > batchBytes) flush()
+    items.push({ oid, type, extension: extension || '.txt', size })
+    paths.push(names)
+    bytes += size
+    if (isolated) flush()
+  }
+  return { add, flush }
+}
+
+function decodeBatch({ items, policy: snapshot }) {
+  const policy = parsePrivacyPolicy(JSON.stringify(snapshot))
+  if (!Array.isArray(items) || !items.length || items.length > batchCount) throw new AuditError('invalid decoder batch')
+  let bytes = 0
+  for (const { oid, type, extension, size } of items) {
+    if (typeof oid !== 'string' || !objectId.test(oid) || !['blob', 'commit', 'tag'].includes(type)
+      || typeof extension !== 'string' || !/^\.(?:test\.)?[a-z0-9_-]{1,24}$/i.test(extension)
+      || !Number.isSafeInteger(size) || size < 0 || size > defaults.maxBlobBytes) throw new AuditError('invalid decoder input')
+    bytes += size
+  }
+  if (items.length > 1 && bytes > batchBytes) throw new AuditError('oversized decoder batch')
+  const input = items.map(item => item.oid).join('\n') + '\n'
+  const raw = git(process.cwd(), ['cat-file', '--batch'], defaults, input, bytes + 128 * items.length)
+  let offset = 0
+  const rows = []
+  for (const { oid, type, extension, size } of items) {
+    // Payloads may contain arbitrary bytes, including newlines and fake headers.
+    const header = Buffer.from(`${oid} ${type} ${size}\n`)
+    if (!raw.subarray(offset, offset + header.length).equals(header)) throw new AuditError('unexpected object header')
+    offset += header.length
+    const content = raw.subarray(offset, offset + size)
+    offset += size
+    if (raw[offset++] !== 10) throw new AuditError('invalid object boundary')
+    let findings
+    try { findings = privacyFindings(content, `artifact${extension}`, policy) }
+    catch { findings = [decoderFailure] }
+    rows.push({ oid, extension, findings })
+  }
+  if (offset !== raw.length) throw new AuditError('unexpected trailing object data')
+  return rows
 }
 
 /** cwd is the repository being published, never the directory containing this tool. */
@@ -91,21 +148,24 @@ export function auditPublicHistory({ cwd = process.cwd(), revision = 'HEAD', lim
     }
     const commits = [...objects].filter(([, value]) => value.type === 'commit')
     if (commits.length > limits.maxCommits) throw new AuditError('commit limit exceeded')
+    const scanner = createScanner(cwd, limits, policy, fail)
     const trees = new Set()
     for (const [oid, { size }] of commits) {
       const raw = git(cwd, ['cat-file', 'commit', oid], limits, undefined, size + 1)
       const rootTree = raw.toString('utf8', 0, Math.min(raw.length, 80)).match(/^tree ([0-9a-f]+)\n/)?.[1]
       if (!rootTree || objects.get(rootTree)?.type !== 'tree') throw new AuditError('commit tree is missing from reachable history')
       trees.add(rootTree)
-      fail('[commit metadata]', 'commit', scanObject(cwd, oid, 'commit', '.txt', size, limits, policy))
+      scanner.add(oid, 'commit', '.txt', size, ['[commit metadata]'])
       result.checkedCommits++
     }
     for (const [oid, { type, size }] of objects) {
       if (type !== 'tag') continue
-      fail('[tag metadata]', 'tag', scanObject(cwd, oid, 'tag', '.txt', size, limits, policy))
+      scanner.add(oid, 'tag', '.txt', size, ['[tag metadata]'])
       result.checkedTags++
     }
+    scanner.flush()
     const blobPaths = new Map()
+    const checkedPaths = new Set()
     let entries = 0
     for (const tree of trees) {
       // NUL-delimited tree paths preserve whitespace/newlines and every filename
@@ -117,7 +177,10 @@ export function auditPublicHistory({ cwd = process.cwd(), revision = 'HEAD', lim
         const match = entry.match(/^(\d{6}) (blob|commit) ([0-9a-f]+)\t([\s\S]+)$/)
         if (!match) throw new AuditError('malformed tree entry')
         const [, mode, type, oid, path] = match
-        fail(path, 'path', privacyFindings(Buffer.from(path), 'path.txt', policy))
+        if (!checkedPaths.has(path)) {
+          fail(path, 'path', privacyFindings(Buffer.from(path), 'path.txt', policy))
+          checkedPaths.add(path)
+        }
         if (type === 'commit') { fail(path, 'submodule', ['submodule history requires separate publication review']); continue }
         if (objects.get(oid)?.type !== 'blob') throw new AuditError('tree blob missing from object inventory')
         if (mode === '120000') fail(path, 'symlink', ['historical symlink requires explicit publication review'])
@@ -136,11 +199,11 @@ export function auditPublicHistory({ cwd = process.cwd(), revision = 'HEAD', lim
         names.push(path); byExtension.set(extension, names)
       }
       for (const [extension, names] of byExtension) {
-        const findings = scanObject(cwd, oid, 'blob', extension, size, limits, policy)
-        for (const path of names) fail(path, 'blob', findings)
+        scanner.add(oid, 'blob', extension, size, names)
       }
       result.checkedBlobs++
     }
+    scanner.flush()
   } catch (error) {
     result.failures.push({ path: '[history]', type: 'audit-error', findings: [error instanceof AuditError ? error.message : 'history inspection failed'] })
   }
@@ -175,14 +238,8 @@ function boundedStdin() {
 if (process.argv[1] && resolve(process.argv[1]) === ownFile) {
   try {
     const args = process.argv.slice(2)
-    if (args[0] === '--scan-object') {
-      const [, oid, type, extension, bytes] = args
-      const size = Number(bytes)
-      if (args.length !== 5 || !objectId.test(oid) || !['blob', 'commit', 'tag'].includes(type) || !/^\.(?:test\.)?[a-z0-9_-]{1,24}$/i.test(extension) || !Number.isSafeInteger(size) || size < 0 || size > defaults.maxBlobBytes) throw new AuditError('invalid decoder input')
-      const content = git(process.cwd(), ['cat-file', type, oid], defaults, undefined, size + 1)
-      if (content.length !== size) throw new AuditError('object size changed during read')
-      const policy = parsePrivacyPolicy(boundedStdin())
-      console.log(JSON.stringify(privacyFindings(content, `artifact${extension}`, policy)))
+    if (args.length === 1 && args[0] === '--scan-batch') {
+      console.log(JSON.stringify(decodeBatch(JSON.parse(boundedStdin()))))
     } else {
       if (args.length > 1 || (args[0]?.startsWith('-') && args[0] !== '--pre-push')) throw new AuditError('usage: node scripts/audit/audit_public_history.mjs [revision|--pre-push]')
       const results = args[0] === '--pre-push' ? auditPrePush(boundedStdin()) : [auditPublicHistory({ revision: args[0] ?? 'HEAD' })]

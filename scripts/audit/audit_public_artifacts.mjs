@@ -115,9 +115,14 @@ export function pngMetadata(content) {
 function* textWindows(source, overlap, stripNulls) {
   const step = 64 * 1024
   let pending = '', previous = ''
+  let lastPart = '', stripped = ''
   for (let offset = 0; offset < source.length; offset += step) {
     const part = source.slice(offset, offset + step)
-    pending += stripNulls ? part.replaceAll('\0', '') : part
+    if (stripNulls && part !== lastPart) {
+      stripped = part.replaceAll('\0', '')
+      lastPart = part
+    }
+    pending += stripNulls ? stripped : part
     while (pending.length > step + overlap) {
       yield { text: previous + pending.slice(0, step + overlap), start: previous.length, end: previous.length + step }
       previous = pending.slice(step - overlap, step)
@@ -132,7 +137,12 @@ function scanText(source, filename, policy, findings, { general = true, binary =
   const activeRules = general ? rules.filter(([name]) => name !== 'private network address' || !isTestFixturePath(filename)) : []
   if (general && extname(filename).toLowerCase() === '.blend') activeRules.push(['external application resource', /(?:\/Applications\/|[A-Z]:\\Program Files\\)/g])
   for (const stripNulls of source.includes('\0') ? [false, true] : [false]) {
+    let previous
     for (const window of textWindows(source, overlap, stripNulls)) {
+      // Repeated binary blocks are common in Blender buffers. Include both
+      // overlap regions and the central match interval in the equality check.
+      if (previous && window.start === previous.start && window.end === previous.end && window.text === previous.text) continue
+      previous = window
       for (const [name, rule] of activeRules) {
         if (findings.has(name)) continue
         // Matches belong to the central interval; the surrounding context avoids
