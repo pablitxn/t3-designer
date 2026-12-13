@@ -3,7 +3,9 @@ import { BoxGeometry, type Texture } from 'three'
 import type { Apartment, Fixture } from '@t3-designer/scene-schema'
 import { assetCatalog, currentFixtures } from '../data/current-state'
 import { floorSurface, loadOak } from '../materials/surfaces'
+import { previewApartment } from '../data/demo-preview'
 import { DemoShower } from './DemoShower'
+import { DemoVanity } from './DemoVanity'
 
 type Vec3 = [number, number, number]
 type Rect = { west: number; east: number; north: number; south: number }
@@ -111,6 +113,7 @@ function CounterFiller({ rect, name, top }: { rect: Rect; name: string; top: num
 }
 
 export function ServiceDetails({ apartment, cutaway, fixtures = currentFixtures }: { apartment: Apartment; cutaway: boolean; fixtures?: Fixture[] }) {
+  const preview = apartment === previewApartment
   const kitchen = roomBounds(apartment, 'kitchen')
   const bathroom = roomBounds(apartment, 'bathroom')
   const entrance = roomBounds(apartment, 'entrance')
@@ -168,11 +171,12 @@ export function ServiceDetails({ apartment, cutaway, fixtures = currentFixtures 
         </group>
       )}
 
-      {shower && (
-        <DemoShower position={[(shower.west + shower.east) / 2, shower.bottom, shower.south]} cutaway={cutaway} />
+      {shower && bathroom && (
+        <DemoShower position={[(shower.west + shower.east) / 2, shower.bottom, shower.south]} cutaway={cutaway}
+          east={preview ? bathroom.east - .05 : undefined} />
       )}
 
-      {washer && (
+      {preview ? <DemoVanity fixtures={fixtures} cutaway={cutaway} /> : washer && (
         <group name="P02 butcher-block washer cap">
           <WasherCap washer={washer} />
         </group>

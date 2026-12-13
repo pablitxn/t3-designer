@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import type { Fixture } from '@t3-designer/scene-schema'
 import { BuildingScene } from './BuildingScene'
 import { BuildingMap } from './BuildingMap'
 import { buildingStudioCopy } from './building-studio-copy'
@@ -25,7 +26,9 @@ import './building-studio.css'
 
 const targetBuilding = SITE_BUILDINGS.find(building => building.isTarget)
 
-export function BuildingExplorer({ solar, energy, onOpenApartment }: { solar: SolarStudy; energy: DemoEnergy; onOpenApartment: () => void }) {
+export function BuildingExplorer({ solar, energy, fixtures, onOpenApartment }: {
+  solar: SolarStudy; energy: DemoEnergy; fixtures: Fixture[]; onOpenApartment: () => void
+}) {
   const { t } = useTranslation('workspace')
   const { locale, formatNumber, formatDate } = useLocale()
   const { formatLength, formatArea } = useUnits()
@@ -53,7 +56,7 @@ export function BuildingExplorer({ solar, energy, onOpenApartment }: { solar: So
     <section ref={container} className={`building-studio${expanded ? ' is-expanded' : ''}`} role={expanded ? 'dialog' : undefined} aria-modal={expanded || undefined} aria-label={studio.scene}>
     <div className="workspace building-workspace">
       <section className={`viewport building-viewport ${sun.isDaylight ? 'is-day' : 'is-night'}`} aria-label={t('building.sceneAria')}>
-        {camera === 'map' ? <BuildingMap resetRevision={revision} /> : <BuildingScene day={day} sun={sun} showNeighbors={showNeighbors} showSunPath={showSunPath} showLabels={showLabels} view={sceneView} cutaway={cutaway} focusApartment={focusApartment} solarLayout={showPanels ? layout : undefined} />}
+        {camera === 'map' ? <BuildingMap resetRevision={revision} /> : <BuildingScene day={day} sun={sun} fixtures={fixtures} showNeighbors={showNeighbors} showSunPath={showSunPath} showLabels={showLabels} view={sceneView} cutaway={cutaway} focusApartment={focusApartment} solarLayout={showPanels ? layout : undefined} />}
         <div className="viewer-toolbar building-studio-toolbar">
           <div className="view-buttons" role="group" aria-label={t('building.camera')}>
             <button aria-pressed={camera === '3d'} onClick={() => resetView('3d')}><StudioIcon name="perspective" /><span>{t('apartment.perspective')}</span></button>
@@ -70,7 +73,7 @@ export function BuildingExplorer({ solar, energy, onOpenApartment }: { solar: So
         {camera !== 'map' && <>
         <div className="building-legend">
           <span><i className="target-key" />{t('building.buildingPart')}</span>
-          <span><i className="apartment-key" />{t('building.apartmentKey')}</span>
+          <span><i className={cutaway === 'none' ? 'apartment-key' : 'apartment-key cutaway'} />{t('building.apartmentKey')}</span>
           {showNeighbors && <span><i className="neighbor-key" />{t('building.contextKey')}</span>}
         </div>
         <div className="layer-palette">

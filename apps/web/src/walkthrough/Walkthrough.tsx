@@ -10,11 +10,12 @@ import { useUnits } from '../lib/useUnits'
 import { roomLabel } from '../i18n/workspace-labels'
 import { WebGLGuard } from '../components/WebGLGuard'
 import { PrepareShaders } from '../components/PrepareShaders'
+import { DemoMirror } from '../components/DemoMirror'
 import { DemoLampButton } from '../components/DemoLampButton'
 import { useDemoLamp } from '../lib/demo-lamp'
 import { ViewerIcon, ViewerPanel } from '../components/ViewerPanel'
 import { getSolarPosition, resolveLocalDateTime } from '@t3-designer/scene-model/solar'
-import { demoServiceView } from './demo-service-view'
+import { demoServiceView, withShowerStep } from './demo-service-view'
 import { demoLampLabel, walkCopy } from './copy'
 import { aimsAtDemoSwitch, withDemoPendant } from './demo-switches'
 import { captureWalkPointer, type WalkRouteEnd } from './walk-motion'
@@ -49,10 +50,13 @@ const WalkCanvas = memo(function WalkCanvas({
   fov, torch, title, onCreated, snapshot, sun, artificialLights, doorStates, context, reference, ...controller
 }: WalkCanvasProps) {
   const destination = controller.route?.at(-1)
+  const mirror = reference && snapshot.fixtures.find(item => item.id === 'b-mirror')
   return <Canvas frameloop="demand" shadows={{ type: PCFShadowMap }} dpr={[1, 1.5]} camera={{ fov, near: .04, far: 600 }} fallback={title} onCreated={onCreated}>
     {reference && <PrepareShaders />}
     <WalkthroughWorld snapshot={snapshot} sun={sun} artificialLights={artificialLights} doorStates={doorStates} context={context} reference={reference} />
     <WalkController {...controller} />
+    {/* Read the updated camera even on a single frame after a room change. */}
+    {mirror && <DemoMirror fixture={mirror} />}
     {destination && <mesh position={[destination.x, controller.collisionWorld.floorElevation + destination.feetOffset + .022, destination.z]}
       rotation={[-Math.PI / 2, 0, 0]} userData={{ ignoreFloorPick: true }}>
       <ringGeometry args={[.114, .14, 48]} /><meshBasicMaterial color="#eefff1" transparent opacity={.95} toneMapped={false} />
@@ -120,7 +124,7 @@ export function Walkthrough({ snapshot: source, onClose, initialMoment, referenc
   const entryDoors = visitDoors.initialDoors === initialDoors ? visitDoors.entry : doorStates
   const initialWorld = useMemo(() => {
     const world = buildWalkWorld(snapshot, entryDoors, context)
-    return reference ? withDemoPendant(world) : world
+    return reference ? withDemoPendant(withShowerStep(world, snapshot.fixtures)) : world
   }, [snapshot, entryDoors, context, reference])
   const world = useMemo(() => withWalkDoorStates(initialWorld, doorStates), [initialWorld, doorStates])
   const [roomId, setRoomId] = useState(() => {

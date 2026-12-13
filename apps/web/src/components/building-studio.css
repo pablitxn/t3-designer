@@ -104,8 +104,9 @@
 .building-legend span { gap: 9px; }
 .building-legend i { width: 12px; height: 12px; border-radius: 50%; margin: 0; }
 .building-legend .target-key { background: #ffe0af; }
-/* Match the apartment outline in both building renderers. */
-.building-legend .apartment-key { background: #124dff; }
+/* Match the location pin outside and the floor outline in section. */
+.building-legend .apartment-key { background: var(--studio-primary); }
+.building-legend .apartment-key.cutaway { background: #124dff; }
 .building-legend .neighbor-key { background: #c9cfdd; }
 
 .building-labels-overlay .building-model-label {

@@ -8,6 +8,7 @@ import { localSite } from '../data/local-site'
 import { roofHeightAt, TARGET_SOLAR_ROOF } from '../energy/roof-layout'
 import { previewPlacement, previewSections } from '../data/demo-preview'
 import { siteToApartment, TARGET_STOREYS } from '../data/apartment-placement'
+import { apartmentFacadeGeometry, apartmentFacadeTrim, apartmentSlab } from './apartment-facade'
 import { SiteLandscape } from './SiteLandscape'
 import { ShadowOnly } from './ShadowOnly'
 import { neighborFinish, polygonShape, reverseFacadeEdges, roofGeometry } from './site-geometry'
@@ -91,14 +92,15 @@ function RoofFinish() {
   return <meshStandardMaterial map={map} color="#626d85" roughness={.78} side={DoubleSide} />
 }
 
-function Volume({ building, base = 0, height = building.height, roof = true, roofDatum = building, castShadow = true, plaster = null }: {
+function Volume({ building, base = 0, height = building.height, roof = true, roofDatum = building, castShadow = true, plaster = null, apartmentFacade = false }: {
   building: BuildingFootprint; base?: number; height?: number; roof?: boolean; roofDatum?: BuildingFootprint; castShadow?: boolean
-  plaster?: DataTexture | null
+  plaster?: DataTexture | null; apartmentFacade?: boolean
 }) {
   const receiveShadow = useContext(SiteShadowCoverage)
   const geometry = useMemo(() => {
-    const wall = new ExtrudeGeometry(polygonShape(building.footprint, building.holes), { depth: height, bevelEnabled: false })
-    wall.rotateX(-Math.PI / 2)
+    const mass = new ExtrudeGeometry(polygonShape(building.footprint, building.holes), { depth: height, bevelEnabled: false })
+    mass.rotateX(-Math.PI / 2)
+    const wall = apartmentFacade ? mergeGeometries([mass, ...apartmentFacadeGeometry()]) : mass
     if (plaster) {
       // Project each face along its tangent. The same wall keeps continuous
       // UV coordinates where the building splits above and beside the flat.
@@ -110,7 +112,7 @@ function Volume({ building, base = 0, height = building.height, roof = true, roo
       }
     }
     return wall
-  }, [building, height, base, plaster])
+  }, [building, height, base, plaster, apartmentFacade])
   const roofMesh = useMemo(() => roof ? roofGeometry(building, roofDatum) : null, [building, roof, roofDatum])
   useEffect(() => () => { geometry.dispose(); roofMesh?.dispose() }, [geometry, roofMesh])
   // A common ground datum is deliberate: the source has building base altitudes,
@@ -297,7 +299,7 @@ function Facades({ cutaway = 'none', castShadow = true, altitude = 90 }: {
     function keep(box: Box) {
       const [x, y] = siteToApartment(box.position)
       const top = y + box.scale[1] / 2, bottom = y - box.scale[1] / 2
-      if (cutaway === 'floor' && top > -.14) return false
+      if (cutaway === 'floor' && top > -apartmentSlab) return false
       // Approximate façade windows must never paint over the real apartment's
       // openings. Test the whole decoration's longitudinal extent, not only its
       // centre; long cornices would otherwise bridge a section opening.
@@ -306,11 +308,12 @@ function Facades({ cutaway = 'none', castShadow = true, altitude = 90 }: {
       const overlaps = x + halfWidth > previewPlacement.bounds.minX - .2
         && x - halfWidth < previewPlacement.bounds.maxX + .2
       if (!overlaps) return true
-      if (cutaway === 'apartment' && top > -.14) return false
+      if (cutaway === 'apartment' && top > -apartmentSlab) return false
       return top <= 0 || bottom >= previewPlacement.wallHeight
     }
-    return { glass, panes: new Float32Array(styles), frames: frames.filter(keep), rails: rails.filter(keep), recesses: recesses.filter(keep),
-      shutters: shutters.filter(keep), trim: trim.filter(keep), zinc: zinc.filter(keep) }
+    const surrounds = !castShadow && cutaway === 'none' ? apartmentFacadeTrim() : { frames: [], trim: [] }
+    return { glass, panes: new Float32Array(styles), frames: frames.filter(keep).concat(surrounds.frames), rails: rails.filter(keep), recesses: recesses.filter(keep),
+      shutters: shutters.filter(keep), trim: trim.filter(keep).concat(surrounds.trim), zinc: zinc.filter(keep) }
   }, [cutaway, castShadow, local])
   return <>
     <Boxes boxes={details.glass} panes={details.panes} altitude={altitude} castShadow={false} />
@@ -330,10 +333,9 @@ export function SiteGround({ sun, showNeighbors = true, children }: { sun: Solar
   </>
 }
 
-/** The apartment is a genuine empty storey in the building mass. Its own
- * demo walls and openings are rendered by Apartment, not by a solid
- * proxy box or the decorative façade windows. The aperture crosses the full
- * building depth because the IGN outline and inferred plan differ slightly. */
+/** Keep the full cross-depth aperture in the solar pass. In the closed
+ * exterior view, the plaster follows the building around the stepped plan
+ * and leaves the apartment's own windows and balcony open. */
 function TargetStructure({ cutaway, castShadow }: { cutaway: BuildingCutaway; castShadow: boolean }) {
   const plaster = useMemo(() => castShadow ? null : plasterMap(), [castShadow])
   useEffect(() => () => plaster?.dispose(), [plaster])
@@ -344,14 +346,14 @@ function TargetStructure({ cutaway, castShadow }: { cutaway: BuildingCutaway; ca
       middle: { ...target, id: `${target.id}-apartment-band`, footprint: apartmentBand },
     }
   }, [])
-  const below = previewPlacement.floorElevation - .14
+  const below = previewPlacement.floorElevation - apartmentSlab
   const ceiling = previewPlacement.floorElevation + previewPlacement.wallHeight
   return <>
     <Volume building={target} height={below} roof={false} castShadow={castShadow} plaster={plaster} />
     {cutaway !== 'floor' && sections.sides.map(building => <Volume key={building.id} building={building}
       base={below} height={target.height - below} roofDatum={target} castShadow={castShadow} plaster={plaster} />)}
     {cutaway === 'none' && <Volume building={sections.middle} base={ceiling} height={target.height - ceiling}
-      roofDatum={target} castShadow={castShadow} plaster={plaster} />}
+      roofDatum={target} castShadow={castShadow} plaster={plaster} apartmentFacade={!castShadow} />}
   </>
 }
 

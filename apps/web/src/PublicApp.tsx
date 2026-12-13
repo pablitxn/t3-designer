@@ -115,7 +115,7 @@ export default function PublicApp() {
         : workspaceView === 'documentation'
         ? <DossierExplorer onOpenApartment={() => { apartmentView.setPanel('rooms'); switchWorkspace('apartment') }} onOpenBuilding={() => switchWorkspace('building')} />
         : workspaceView === 'building'
-        ? <BuildingExplorer solar={solar} energy={demoEnergy} onOpenApartment={() => { apartmentView.setPanel('sun'); switchWorkspace('apartment') }} />
+        ? <BuildingExplorer solar={solar} energy={demoEnergy} fixtures={demoLayout.fixtures} onOpenApartment={() => { apartmentView.setPanel('sun'); switchWorkspace('apartment') }} />
         : <ApartmentExplorer solar={solar} state={apartmentView} layout={demoLayout} />}</PublicCanvases>}
       <PrivacyControls onOpenPrivacy={openPrivacy} onChoice={() => optionsTrigger.current?.focus({ preventScroll: true })} />
     </main>

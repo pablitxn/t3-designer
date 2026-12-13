@@ -38,9 +38,11 @@ export function fixturesForApartment(apartment: Apartment, preview = false): Fix
   }
   const k = bounds('kitchen'), b = bounds('bathroom'), wc = bounds('wc'), entrance = bounds('entrance'), living = bounds('living')
   const halfTurn = Math.PI, quarterTurn = Math.PI / 2
-  // The preview seats the 80 cm receptor against the two tiled walls. The
-  // screen stands beside the rolled rim, leaving the full north edge open.
-  const showerX = b.east - 0.47, showerZ = b.south - 0.47
+  // Looking into the bathroom along +Z, the WC wall is on the right.
+  // P02 and V04 place the washer first and the basin beside the glass.
+  // Fit the tray in the short arm behind the WC. The mixer is out of
+  // sight in V04, so its placement on the end wall is an estimate.
+  const showerX = preview ? b.west + .51 : b.east - .47
   const raw: Omit<Fixture, 'placementStatus' | 'evidence' | 'label'>[] = [
     { id: 'k-fridge', assetId: 'fridge-freezer', roomId: 'kitchen', position: [preview ? k.west + 2.30 : k.east - 0.43, 0.015, k.south - 0.43], rotation: halfTurn },
     { id: 'k-sink', assetId: 'sink-cabinet', roomId: 'kitchen', position: [k.west + 0.40, 0.015, (k.north + k.south) / 2], rotation: quarterTurn },
@@ -51,15 +53,20 @@ export function fixturesForApartment(apartment: Apartment, preview = false): Fix
     { id: 'k-hood', assetId: 'extractor-hood', roomId: 'kitchen', position: [k.west + 1.06, 1.52, k.north + 0.30], rotation: 0 },
     { id: 'k-boiler', assetId: 'boiler', roomId: 'kitchen', position: [k.west + 0.49, 1.20, k.north + 0.22], rotation: 0 },
     { id: 'k-upper', assetId: 'wall-cabinet', roomId: 'kitchen', position: [k.west + 0.25, 1.48, (k.north + k.south) / 2], rotation: quarterTurn },
-    { id: 'b-washer', assetId: 'washing-machine', roomId: 'bathroom', position: [wc.east + 0.36, 0.015, b.north + 0.45], rotation: quarterTurn },
-    { id: 'b-vanity', assetId: 'bathroom-vanity', roomId: 'bathroom', position: [wc.east + 0.31, 0.015, b.north + 1.06], rotation: quarterTurn },
-    { id: 'b-shower', assetId: 'shower-tray', roomId: 'bathroom', position: [showerX, 0.015, showerZ], rotation: preview ? -quarterTurn : 0 },
+    { id: 'b-washer', assetId: 'washing-machine', roomId: 'bathroom',
+      position: [wc.east + .36, .015, b.north + (preview ? .375 : .45)], rotation: quarterTurn },
+    { id: 'b-vanity', assetId: 'bathroom-vanity', roomId: 'bathroom',
+      position: preview ? [wc.east + .36, .135, b.north + .985] : [wc.east + .31, .015, b.north + 1.06], rotation: quarterTurn },
+    { id: 'b-shower', assetId: 'shower-tray', roomId: 'bathroom',
+      position: [showerX, .015, b.south - .47], rotation: preview ? quarterTurn : 0 },
     { id: 'b-glass', assetId: 'glass-block-screen', roomId: 'bathroom',
-      position: preview ? [showerX - .40 - .04, 0.015, showerZ] : [wc.east + .18, 0.015, b.south - 0.24], rotation: preview ? quarterTurn : 0 },
-    { id: 'b-towel', assetId: 'towel-rail', roomId: 'bathroom', position: [b.east - 0.11, 0.50, b.north + 0.53], rotation: -quarterTurn },
-    { id: 'b-mirror', assetId: 'wall-mirror', roomId: 'bathroom', position: [wc.east + 0.075, 0.98, b.north + 0.755], rotation: quarterTurn },
+      position: preview ? [wc.east + .05, .015, b.north + 1.33] : [wc.east + .18, .015, b.south - .24], rotation: 0 },
+    { id: 'b-towel', assetId: 'towel-rail', roomId: 'bathroom',
+      position: [b.east - .11, .50, b.north + .53], rotation: -quarterTurn },
+    { id: 'b-mirror', assetId: 'wall-mirror', roomId: 'bathroom',
+      position: preview ? [wc.east + .075, .925, b.north + .68] : [wc.east + .075, .98, b.north + .755], rotation: quarterTurn },
     { id: 'wc-toilet', assetId: 'toilet', roomId: 'wc', position: [(wc.west + wc.east) / 2, 0.015, wc.south - 0.405], rotation: halfTurn },
-    { id: 'living-radiator', assetId: 'radiator', roomId: 'living', position: [living.west + 0.11, 0.18, b.north + 1], rotation: quarterTurn },
+    { id: 'living-radiator', assetId: 'radiator', roomId: 'living', position: [living.west + 0.11, 0.18, preview ? b.south - .588 : b.north + 1], rotation: quarterTurn },
     { id: 'living-table', assetId: 'low-table', roomId: 'living', position: [living.east - 0.50, 0.015, living.south - 0.60], rotation: 0 },
     { id: 'entry-electrics', assetId: 'electrical-panel', roomId: 'entrance', position: [living.west - 0.13, 2.07, (entrance.north + entrance.south) / 2], rotation: -quarterTurn },
     ...apartment.windows.filter(w => w.id.startsWith('bedroom')).map((window, i) => ({

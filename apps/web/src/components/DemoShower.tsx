@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from 'react'
 import { BoxGeometry, CatmullRomCurve3, CylinderGeometry, TubeGeometry, Vector3 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { showerStep } from '../data/demo-preview'
 import { floorSurface } from '../materials/surfaces'
 
 // Local origin is the middle of the tray's back rim at floor level.
@@ -44,24 +45,86 @@ function ShowerColumn() {
   </>
 }
 
-export function DemoShower({ position, cutaway }: { position: [number, number, number]; cutaway: boolean }) {
+// Model the visible frosted panel against the rear wall, clear of the
+// side entry. The hinge location and opening motion are unconfirmed.
+function ShowerScreen({ cutaway }: { cutaway: boolean }) {
+  const height = cutaway ? .80 : 1.84
   const tile = floorSurface('ivory-tile')
-  const height = cutaway ? .885 : 2.2
+  return <group name="Frosted shower screen" position={[.4, 0, -.024]}>
+    <mesh position={[0, .09, 0]} receiveShadow>
+      <boxGeometry args={[.8, .18, .088]} />
+      <meshStandardMaterial map={tile.color} roughness={.36} />
+    </mesh>
+    <mesh position={[0, .184, -.012]} castShadow receiveShadow>
+      <boxGeometry args={[.8, .012, .023]} />
+      <meshStandardMaterial color="#81796c" roughness={.37} metalness={.66} />
+    </mesh>
+    <mesh position={[0, .19 + height / 2, -.012]} receiveShadow>
+      <boxGeometry args={[.784, height, .009]} />
+      <meshStandardMaterial color="#cbd3ca" roughness={.34} metalness={.12} transparent opacity={.70} />
+    </mesh>
+    <mesh position={[-.389, .17 + height / 2, -.012]} castShadow receiveShadow>
+      <boxGeometry args={[.026, height + .18, .035]} />
+      <meshStandardMaterial color="#faf8e9" roughness={.42} />
+    </mesh>
+    <mesh position={[.397, .19 + height / 2, -.012]} receiveShadow>
+      <boxGeometry args={[.006, height, .012]} />
+      <meshStandardMaterial color="#555749" roughness={.32} metalness={.42} />
+    </mesh>
+  </group>
+}
+
+// Twin surface feeds turn up above the parked screen and down at the tray.
+function SurfaceFeeds({ width }: { width: number }) {
+  const geometry = useMemo(() => mergeGeometries([0, 1].flatMap(i => {
+    const y = 2.065 + .048 * i, elbow = .53 + .048 * i
+    const h = 2.29 + .048 * i, end = .17 - .048 * i
+    const horizontal = (left: number, right: number, y: number) =>
+      new CylinderGeometry(.011, .011, right - left + .02, 12).rotateZ(Math.PI / 2).translate((left + right) / 2, y, -.015)
+    const riser = (x: number, start: number) =>
+      new CylinderGeometry(.011, .011, h - start, 12).translate(x, (h + start) / 2, -.015)
+    return [horizontal(elbow, width, y), riser(elbow, y), horizontal(end, elbow, h), riser(end, 2.055)]
+  })), [width])
+  useEffect(() => () => geometry.dispose(), [geometry])
+  return <mesh name="Shower surface feeds" geometry={geometry} castShadow receiveShadow>
+    <meshStandardMaterial color="#f0ede4" roughness={.5} />
+  </mesh>
+}
+
+export function DemoShower({ position, cutaway, east }: {
+  position: [number, number, number]; cutaway: boolean; east?: number
+}) {
+  const tile = floorSurface('ivory-tile')
+  const alcove = east !== undefined
+  const height = cutaway ? .885 : alcove ? 1.94 : 2.2
+  const width = alcove ? east - position[0] + .40 : .9
+  const step = showerStep.east - showerStep.west
   const panels = useMemo(() => {
-    // Both 20 mm returns meet the raised lip and clear the skirting.
-    const back = new BoxGeometry(.90, height, .02).translate(-.03, .10 + height / 2, .01)
-    const side = new BoxGeometry(.80, height, .02).rotateY(Math.PI / 2).translate(.41, .10 + height / 2, -.4)
-    for (const panel of [back, side]) {
+    const back = new BoxGeometry(width, height, .02).translate(alcove ? width / 2 - .40 : -.03, .10 + height / 2, .01)
+    const end = new BoxGeometry(.80, height, .02).rotateY(Math.PI / 2).translate(alcove ? -.41 : .41, .10 + height / 2, -.4)
+    for (const panel of [back, end]) {
       const uv = panel.getAttribute('uv')
       for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * panel.parameters.width * 1.5, uv.getY(i) * height * 1.5)
     }
-    return mergeGeometries([back, side])
-  }, [height])
+    return mergeGeometries([back, end])
+  }, [height, width, alcove])
   useEffect(() => () => panels.dispose(), [panels])
   return <group name="Shower enclosure" position={position}>
     <mesh name="Glazed tile returns" geometry={panels} receiveShadow>
-      <meshStandardMaterial color="#d3edee" map={tile.color} bumpMap={tile.relief} bumpScale={.004} roughness={.29} />
+      <meshStandardMaterial color={alcove ? '#fffdf5' : '#d3edee'} map={tile.color} bumpMap={tile.relief} bumpScale={.004} roughness={.29} />
     </mesh>
-    {!cutaway && <ShowerColumn />}
+    {alcove && <>
+      <mesh name="Raised tiled step" position={[.40 + step / 2, .06, -.40]} castShadow receiveShadow>
+        <boxGeometry args={[step, .12, .80]} />
+        <meshStandardMaterial map={tile.color} color="#fffdf5" roughness={.34} />
+      </mesh>
+      <group position-x={.40 + step}>
+        <ShowerScreen cutaway={cutaway} />
+        {!cutaway && <SurfaceFeeds width={east - showerStep.east - .05} />}
+      </group>
+    </>}
+    {!cutaway && (alcove
+      ? <group position={[-.40, 0, -.40]} rotation-y={-Math.PI / 2}><ShowerColumn /></group>
+      : <ShowerColumn />)}
   </group>
 }

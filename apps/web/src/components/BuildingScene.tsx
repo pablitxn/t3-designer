@@ -6,7 +6,8 @@ import { BUILDING_SITE, SITE_BUILDINGS } from '../data/building-site'
 import { localSite } from '../data/local-site'
 import { viewerSite } from '../lib/viewer-site'
 import { apartmentToSite } from '../data/apartment-placement'
-import { previewApartment, previewPlacement, previewFixtures } from '../data/demo-preview'
+import { previewApartment, previewPlacement, previewFixtures, previewLayout } from '../data/demo-preview'
+import type { Fixture } from '@t3-designer/scene-schema'
 import { Apartment } from './Apartment'
 import { ApartmentPendant } from './DemoPendant'
 import { DemoBalcony } from './DemoBalcony'
@@ -29,6 +30,7 @@ import { RooftopSolarPanels } from './RooftopSolarPanels'
 import type { RoofSolarLayout } from '../energy/roof-layout'
 
 export type BuildingSceneProps = {
+  fixtures: Fixture[]
   day: SolarDay
   sun: SolarPosition
   showNeighbors: boolean
@@ -40,6 +42,14 @@ export type BuildingSceneProps = {
   solarLayout?: RoofSolarLayout
   view: { mode: '3d' | 'top' | 'district' | 'river'; revision: number }
 }
+
+const courtyard = previewApartment.walls.find(wall => wall.id === 'exterior-south')!
+const facadeCenter = (courtyard.from[0] + courtyard.to[0]) / 2
+const facadeZ = courtyard.from[1] + courtyard.thickness / 2
+const facadePin = apartmentToSite([facadeCenter, previewPlacement.wallHeight - .15, facadeZ + .04])
+const sectionPin = apartmentToSite([previewPlacement.bounds.maxX - 1, 1, previewPlacement.bounds.minZ])
+const cardinals = [['N', 'building.north', 0, -34], ['S', 'building.south', 0, 34],
+  ['E', 'building.east', 34, 0], ['W', 'building.west', -34, 0]] as const
 
 function Sunlight({ sun, focusApartment }: Pick<BuildingSceneProps, 'sun' | 'focusApartment'>) {
   const light = useRef<DirectionalLight>(null)
@@ -107,9 +117,15 @@ function Camera({ view, focusApartment, focusRoof, cutaway }: Pick<BuildingScene
     const cx = (bounds.minX + bounds.maxX) / 2, cz = (bounds.minZ + bounds.maxZ) / 2
     const district = view.mode === 'district', river = view.mode === 'river'
     const { eye, target } = viewerSite.riverView
-    const targetPosition = focusRoof ? new Vector3(0, 15.5, 0) : focusApartment ? new Vector3(...apartmentToSite([cx, .7, cz]))
+    // Locate the closed flat on its elevation. Only the cutaway needs a
+    // steep view toward the center of the plan.
+    const exterior = focusApartment && cutaway === 'none' && view.mode === '3d'
+    const targetPosition = focusRoof ? new Vector3(0, 15.5, 0) : exterior ? new Vector3(...apartmentToSite([facadeCenter, 1, facadeZ]))
+      : focusApartment ? new Vector3(...apartmentToSite([cx, .7, cz]))
       : district ? new Vector3(-31 + Math.min(6, (factor - 1) * 9), 29 + Math.min(5, (factor - 1) * 12), -12) : river ? new Vector3(target[0], .2, target[1]) : new Vector3(0, 7, 0)
-    const position = focusRoof ? (view.mode === 'top' ? new Vector3(0, 75 * factor, .01) : new Vector3(-35 * factor, 42 * factor, 44 * factor)) : focusApartment
+    const position = focusRoof ? (view.mode === 'top' ? new Vector3(0, 75 * factor, .01) : new Vector3(-35 * factor, 42 * factor, 44 * factor))
+      : exterior ? new Vector3(...apartmentToSite([facadeCenter + 3 * factor, 1 + 4.5 * factor, facadeZ + 16 * factor]))
+      : focusApartment
       ? new Vector3(...apartmentToSite(view.mode === 'top' ? [cx, 26 * factor, cz + .01] : [cx + (cutaway === 'apartment' ? 0 : 9 * factor), 17 * factor, cz + 18 * factor]))
       : district ? new Vector3(-33, 94, 213).multiplyScalar(Math.min(1.42, factor)).add(targetPosition)
       : river ? new Vector3(eye[0], 9.5, eye[1])
@@ -138,17 +154,8 @@ function Camera({ view, focusApartment, focusRoof, cutaway }: Pick<BuildingScene
 }
 
 function ApartmentMarker() {
-  const { bounds, wallHeight } = previewPlacement
-  const rectangle = (z: number): [number, number, number][] => [
-    [bounds.minX - .14, .04, z], [bounds.maxX + .14, .04, z],
-    [bounds.maxX + .14, wallHeight + .08, z], [bounds.minX - .14, wallHeight + .08, z], [bounds.minX - .14, .04, z],
-  ]
-  return <group>
-    <Line points={previewApartment.perimeter.concat([previewApartment.perimeter[0]]).map(([x, z]) => [x, .045, z])}
-      color="#125bff" lineWidth={2.4} />
-    {[bounds.maxZ + .2, bounds.minZ - .2].map(z => <Line key={z} points={rectangle(z)}
-      color="#114cff" lineWidth={3} transparent opacity={.98} renderOrder={10} />)}
-  </group>
+  return <Line points={previewApartment.perimeter.concat([previewApartment.perimeter[0]]).map(([x, z]) => [x, .045, z])}
+    color="#125bff" lineWidth={2.4} />
 }
 
 // Keep the reflector's foreground ref with its canvas across workspace visits.
@@ -170,6 +177,10 @@ export const BuildingScene = memo(function BuildingScene(props: BuildingScenePro
   const { t } = useTranslation('workspace')
   const { formatNumber } = useLocale()
   const { day, sun, showNeighbors, showSunPath, showLabels, view, cutaway, focusApartment, focusRoof, solarLayout } = props
+  // Load the user's furniture in close-ups and sections, without loading
+  // the entire furniture catalog for a distant neighborhood view.
+  const furnished = focusApartment || cutaway !== 'none'
+  const fixtures = useMemo(() => furnished ? previewLayout(props.fixtures) : previewFixtures, [furnished, props.fixtures])
   const { points, orbitPoint } = useMemo(() => {
     const path = day.path.filter(point => point.isDaylight)
     const orbitPoint = solarOrbit(path)
@@ -184,8 +195,8 @@ export const BuildingScene = memo(function BuildingScene(props: BuildingScenePro
   const labels: BuildingLabel[] = showLabels ? [
     ...(view.mode === 'district' ? [{ id: 'river', position: [riverX, -.5, riverZ] as [number, number, number], text: viewerSite.riverName, kind: 'river' as const }] : []),
     ...(!focusApartment && !focusRoof ? [{ id: 'building', position: buildingAnchor, text: t(localSite ? 'building.buildingPart' : 'building.demoName'), subtitle: localSite ? undefined : BUILDING_SITE.targetId, kind: 'building' as const }] : []),
-    { id: 'apartment', position: apartmentToSite([(previewPlacement.bounds.minX + previewPlacement.bounds.maxX) / 2, previewPlacement.wallHeight + (focusApartment ? 1 : .15), previewPlacement.bounds.maxZ + .6]), text: t('building.apartmentLabel'), subtitle: t('building.apartmentFloor', { floor: formatNumber(previewPlacement.floorIndex) }), kind: 'building' },
-    ...([['N', 'building.north', 0, -34], ['S', 'building.south', 0, 34], ['E', 'building.east', 34, 0], ['W', 'building.west', -34, 0]] as const).map(([id, key, x, z]) => ({ id, position: [x, .3, z] as [number, number, number], text: t(key), kind: 'cardinal' as const })),
+    { id: 'apartment', position: cutaway === 'none' ? facadePin : sectionPin, text: t('building.apartmentLabel'), subtitle: t('building.apartmentFloor', { floor: formatNumber(previewPlacement.floorIndex) }), kind: 'building' },
+    ...focusApartment ? [] : cardinals.map(([id, key, x, z]) => ({ id, position: [x, .3, z] as [number, number, number], text: t(key), kind: 'cardinal' as const })),
     ...(sun.isDaylight && showSunPath ? [{ id: 'sun', position: orbitPoint(sun.direction), text: t('building.sunLabel', { altitude: formatNumber(sun.altitude, 0) }), kind: 'sun' as const }] : []),
   ] : []
   return <div className="building-scene-surface">
@@ -198,15 +209,15 @@ export const BuildingScene = memo(function BuildingScene(props: BuildingScenePro
       <WalkSky sun={sun} fogRange={315} elevatedView />
       <PrepareShaders />
       <Sunlight sun={sun} focusApartment={focusApartment} />
-      <ViewerShadows sun={sun} focusApartment={focusApartment} cutaway={cutaway}
+      <ViewerShadows sun={sun} focusApartment={focusApartment} cutaway={cutaway} fixtures={fixtures}
         showNeighbors={showNeighbors} solarLayout={solarLayout} />
       <Scenery sun={sun} showNeighbors={showNeighbors} focusApartment={focusApartment} cutaway={cutaway}>
         {solarLayout && cutaway === 'none' && <RooftopSolarPanels layout={solarLayout} />}
         <group position={previewPlacement.position} rotation={[0, previewPlacement.rotationY, 0]}>
-          <Apartment apartment={previewApartment} fixtures={previewFixtures} cutaway={cutaway !== 'none'} solarStudy />
+          <Apartment apartment={previewApartment} fixtures={fixtures} cutaway={cutaway !== 'none'} solarStudy />
           <ApartmentPendant cutaway={cutaway !== 'none'} />
           <DemoBalcony cutaway={cutaway !== 'none'} />
-          <ApartmentMarker />
+          {cutaway !== 'none' && <ApartmentMarker />}
         </group>
         {showSunPath && <SolarOrbit points={points} sunPoint={sun.isDaylight ? orbitPoint(sun.direction) : undefined} />}
       </Scenery>

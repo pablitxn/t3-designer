@@ -10,22 +10,37 @@ const sx = 1.08, sz = 1.05
 const south = APARTMENT_PLACEMENT.bounds.maxZ
 const wall = (id: string) => t3Apartment.walls.find(item => item.id === id)!
 const spine = wall('service-spine')
-const west = -.60
+const west = -1.10
 const wcEast = wall('wc-east').from[0]
+const wcNorth = wall('wc-east').from[1]
+const wcSouth = wall('wc-south').from[1]
 const bathSouth = wall('bathroom-south').from[1]
+const bedroomWest = wall('exterior-north').from[0]
+const divider = wall('bedroom-divider').from[0]
+const scaledZ = (z: number) => south + (z - south) * sz
+// Keep the kitchen aisle and allow a 1.22 m counter, a block partition
+// and an 80 cm tray in succession. The WC ends beside the partition.
+const kitchenNorth = scaledZ(bathSouth) - .16 - .40
+const bathroomNorth = kitchenNorth - 2.24
+// Both the WC door and front door swing out into this passage.
+const entryNorth = bathroomNorth - 1.40
+const bedroomExtension = 1
 
 // Widen the service rooms outwards, preserving the living room and balcony.
 function previewX(x: number) {
   if (x === 0) return west
   if (x === wcEast) return west + 1.08
+  // Recover the bedroom area along the street elevation.
+  if (x === bedroomWest) return x * sx - bedroomExtension
+  if (x === divider) return x * sx - .44
   return x * sx
 }
 function previewZ(z: number) {
-  const base = south + (z - south) * sz
-  if (z === bathSouth) return base - .16
-  // Reserve enough space to walk past both open panels in the hall.
-  if (z === spine.from[1]) return base - .18
-  return base
+  if (z === bathSouth) return kitchenNorth
+  if (z === wcSouth) return bathroomNorth + 1.24
+  if (z === wcNorth) return bathroomNorth
+  if (z === spine.from[1]) return entryNorth
+  return scaledZ(z)
 }
 function previewPoint([x, z]: Point2D): Point2D {
   return [previewX(x), previewZ(z)]
@@ -39,11 +54,11 @@ const kitchenDepth = south - previewZ(bathSouth)
 // Rough openings in meters. Each jamb takes 28 mm and a fully open panel
 // projects another 13.5 mm. Offsets follow the direction of each wall.
 const openings: Record<string, Pick<Door, 'width' | 'offset'> & Partial<Pick<Door, 'hinge' | 'opensToward'>>> = {
-  'main-entry': { width: .93, offset: south - hallNorth - .145 - .93 },
+  'main-entry': { width: .93, offset: south - hallNorth - .105 - .93 },
   'entrance-living': { width: 1, offset: (hallDepth - 1) / 2 },
   'bedroom-1-entry': { width: .90, offset: serviceEast + .22 - previewX(wall('bedroom-1-south').from[0]) },
   'bedroom-2-entry': { width: .90, offset: .26 },
-  'bathroom-entry': { width: .90, offset: serviceEast - west - .18 - .90 },
+  'bathroom-entry': { width: .90, offset: previewX(wcEast) - west + .76 },
   'closet-entry': { width: .86, offset: (closetDepth - .04 - .86) / 2, opensToward: -1 },
   'wc-entry': { width: .80, offset: .16, hinge: 'end' },
   'kitchen-passage': { width: kitchenDepth - .34, offset: .15 },
@@ -53,6 +68,7 @@ const openings: Record<string, Pick<Door, 'width' | 'offset'> & Partial<Pick<Doo
 // width and rail spacing intact so the facade stays registered to the site.
 const balcony = t3Apartment.balcony!
 const east = Math.max(...balcony.polygon.map(([x]) => x))
+
 export const previewApartment = ApartmentSchema.parse({
   ...t3Apartment,
   perimeter: t3Apartment.perimeter.map(previewPoint),
@@ -61,7 +77,7 @@ export const previewApartment = ApartmentSchema.parse({
   doors: t3Apartment.doors.map(door => ({ ...door, ...openings[door.id] })),
   windows: t3Apartment.windows.map(window => window.id === 'kitchen-window'
     ? { ...window, offset: previewX(east) - west - 1.88, width: 1.52 }
-    : { ...window, offset: window.offset * sx, width: window.width * sx }),
+    : { ...window, offset: window.offset * sx + (window.wallId === 'exterior-north' ? bedroomExtension : 0), width: window.width * sx }),
   balcony: { ...balcony, polygon: balcony.polygon.map(([x, z]) => [x + east * (sx - 1), z]) },
 })
 
@@ -74,20 +90,33 @@ export const previewPlacement = {
 export const previewSections = splitTargetBuildingFootprint(.2, previewPlacement.bounds)
 
 const installedById = new Map(fixturesForApartment(previewApartment, true).map(item => [item.id, item]))
+
+// Between the recessed tray and the end of the vanity, V04 shows a raised
+// tiled step. Share its edges with the walk controller and the parked screen.
+const tray = installedById.get('b-shower')!
+export const showerStep = {
+  west: tray.position[0] + .40,
+  east: installedById.get('b-washer')!.position[0] + .30,
+  top: tray.position[1] + .12,
+}
+
 type Pair = [number, number]
 
-// The WC partition and bedroom step occupy different rows of the plan.
-// They can trade places on X, so interpolate the bedroom row independently.
-function edges(axis: 0 | 1): Pair[] {
-  const rooms = t3Apartment.rooms.filter(room => axis === 1 || !room.id.startsWith('bedroom'))
-  const values = new Set(rooms.flatMap(room => room.polygon.map(p => p[axis])))
-  return [...values].sort((a, b) => a - b).map(value => [value, axis === 0 ? previewX(value) : previewZ(value)])
+// Project each strip separately. The closet and bathroom boundaries
+// have different depths, and the bedroom divider is independent of the WC.
+function marks(values: number[], transform: (value: number) => number): Pair[] {
+  return values.map(value => [value, transform(value)])
 }
-const xEdges = edges(0), zEdges = edges(1)
+const bedroomX = marks([bedroomWest, divider, APARTMENT_PLACEMENT.bounds.maxX], previewX)
+const xEdges = marks([0, wcEast, spine.from[0], east, APARTMENT_PLACEMENT.bounds.maxX], previewX)
+const zEdges = marks([0, spine.from[1], wcNorth, wcSouth, bathSouth, south], previewZ)
+const livingZ = marks([0, spine.from[1], wall('closet-west').to[1], wcNorth, wcSouth, bathSouth, south],
+  z => z === spine.from[1] ? entryNorth : z === bathSouth ? scaledZ(z) - .16 : scaledZ(z))
 const anchors = new Map(currentFixtures.map(fixture => {
   const installed = installedById.get(fixture.id)!
   const axis = (values: Pair[], i: 0 | 2) => [...values, [fixture.position[i], installed.position[i]] as Pair].sort((a, b) => a[0] - b[0])
-  return [fixture.id, { fixture, installed, x: axis(xEdges, 0), z: axis(zEdges, 2) }]
+  return [fixture.id, { fixture, installed, x: axis(xEdges, 0), z: axis(zEdges, 2),
+    livingZ: fixture.roomId === 'living' ? axis(livingZ, 2) : livingZ }]
 }))
 
 function project(value: number, marks: Pair[], from: 0 | 1) {
@@ -102,21 +131,25 @@ function project(value: number, marks: Pair[], from: 0 | 1) {
   return a[to] + (b[to] - a[to]) * (value - a[from]) / (b[from] - a[from])
 }
 
+function mapPosition(id: string, [x, y, z]: Fixture['position'], from: 0 | 1): Fixture['position'] {
+  const anchor = anchors.get(id)
+  if (anchor?.fixture.mobility === 'fixed') return from ? [...anchor.fixture.position] : anchor.installed.position
+  if (from) y = decorFloor(id) ?? y
+  const bedroom = z < (from ? entryNorth : spine.from[1])
+  const living = x >= (from ? serviceEast : spine.from[0])
+  const depth = living ? anchor?.livingZ ?? livingZ : anchor?.z ?? zEdges
+  const mappedX = project(x, bedroom ? bedroomX : anchor?.x ?? xEdges, from)
+  return [mappedX, y, project(z, depth, from)]
+}
+
 export function previewFixture(fixture: Fixture): Fixture {
   const anchor = anchors.get(fixture.id)
   if (anchor?.fixture.mobility === 'fixed') return anchor.installed
-  const [x, y, z] = fixture.position
-  return { ...fixture, position: [
-    z < spine.from[1] ? x * sx : project(x, anchor?.x ?? xEdges, 0),
-    y, project(z, anchor?.z ?? zEdges, 0),
-  ] }
+  return { ...fixture, position: mapPosition(fixture.id, fixture.position, 0) }
 }
 
 export function referencePosition(id: string, point: Fixture['position']): Fixture['position'] {
-  const anchor = anchors.get(id)
-  if (anchor?.fixture.mobility === 'fixed') return [...anchor.fixture.position]
-  const [x, y, z] = point
-  return [z < hallNorth ? x / sx : project(x, anchor?.x ?? xEdges, 1), decorFloor(id) ?? y, project(z, anchor?.z ?? zEdges, 1)]
+  return mapPosition(id, point, 1)
 }
 
 // Extend each run by one full-size cabinet. Both modules follow the same

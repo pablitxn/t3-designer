@@ -68,8 +68,8 @@ test('floor area between wall faces matches each reported room area, excluding t
 test('only the temporary preview increases the usable area in every room', () => {
   const areas = clearAreas(previewApartment)
   const reference = clearAreas(t3Apartment)
-  assert.equal(areas.reduce((sum, area) => sum + area, 0).toFixed(2), '59.39')
-  assert.equal(areas[previewApartment.rooms.findIndex(room => room.id === 'kitchen')].toFixed(2), '6.57')
+  assert.equal(areas.reduce((sum, area) => sum + area, 0).toFixed(2), '66.04')
+  assert.equal(areas[previewApartment.rooms.findIndex(room => room.id === 'kitchen')].toFixed(2), '9.07')
   previewApartment.rooms.forEach((room, i) => {
     assert.ok(areas[i] > reference[i], room.id)
     assert.equal(room.reportedArea, t3Apartment.rooms[i].reportedArea)
@@ -86,13 +86,15 @@ test('the balcony starts at the outer facade and preserves its full area', () =>
   assert.ok(Math.abs(polygonArea(balcony.polygon) - balcony.reportedArea) < 1e-9)
 })
 
-test('room polygons tile the stepped footprint without gaps or overlaps', () => {
-  const grossArea = t3Apartment.rooms.reduce((sum, room) => sum + polygonArea(room.polygon), 0)
-  assert.ok(Math.abs(polygonArea(t3Apartment.perimeter) - grossArea) < 1e-9)
-  const points = [...t3Apartment.perimeter, ...t3Apartment.rooms.flatMap(room => room.polygon)]
-  for (const { point } of cells(points)) {
-    const occupancy = t3Apartment.rooms.filter(room => contains(point, room.polygon)).length
-    assert.equal(occupancy, contains(point, t3Apartment.perimeter) ? 1 : 0, point.join(','))
+test('the reference and preview tile the stepped footprint without gaps or overlaps', () => {
+  for (const apartment of [t3Apartment, previewApartment]) {
+    const grossArea = apartment.rooms.reduce((sum, room) => sum + polygonArea(room.polygon), 0)
+    assert.ok(Math.abs(polygonArea(apartment.perimeter) - grossArea) < 1e-9)
+    const points = [...apartment.perimeter, ...apartment.rooms.flatMap(room => room.polygon)]
+    for (const { point } of cells(points)) {
+      const occupancy = apartment.rooms.filter(room => contains(point, room.polygon)).length
+      assert.equal(occupancy, contains(point, apartment.perimeter) ? 1 : 0, point.join(','))
+    }
   }
 })
 

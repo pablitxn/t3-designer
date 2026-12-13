@@ -14,7 +14,7 @@ type Props = BuildingSceneProps & FallbackLabels & { points: Point3[]; sunPoint?
 const target = SITE_BUILDINGS.find(item => item.isTarget)!
 const { buildings: district, roads: districtRoads, bridges, water, riverView } = viewerSite
 const { before, after } = previewSections
-const { bounds, floorElevation, wallHeight } = placement
+const { bounds, floorElevation } = placement
 
 /** Group visible façades by facing instead of drawing each polygon edge as
  * a separate DOM node. Roof ridges use the same datum as the energy layout. */
@@ -120,7 +120,6 @@ function Target({ camera, cutaway, id }: Pick<Props, 'cutaway'> & { camera: Proj
   const sections = [{ points: target.footprint, base: 0, top: cut ? floor : target.height }]
   if (cutaway === 'apartment') sections.push(...[before, after].map(points => ({ points, base: floor, top: target.height })))
   const roomPoint = ([x, z]: SitePoint) => camera.site(apartmentToSite([x, .04, z]))
-  const front = (x: number, y: number) => camera.site(apartmentToSite([x, y, bounds.maxZ + .2]))
   return <>
     {sections.map(({ points, base, top }, i) => {
       const { light, dark, roof, other } = volume(camera, points, target, base, top)
@@ -133,12 +132,11 @@ function Target({ camera, cutaway, id }: Pick<Props, 'cutaway'> & { camera: Proj
         {top !== floor && <path d={roof + (other ?? '')} fill={`url(#${id}-slate)`} />}
       </g>
     })}
-    {cut ? <g stroke="#1758ff" strokeWidth=".09">
+    {cut && <g stroke="#1758ff" strokeWidth=".09">
       {previewApartment.rooms.map(room => <path key={room.id} d={path(room.polygon.map(roomPoint)) + 'Z'} fill={room.color} />)}
       {previewApartment.walls.map(wall => <path key={wall.id} d={path([roomPoint(wall.from), roomPoint(wall.to)])} stroke="#6b7292" strokeWidth={wall.thickness} />)}
       <path d={path(previewApartment.perimeter.map(roomPoint)) + 'Z'} strokeWidth=".16" fill="none" />
-    </g> : <path d={path([front(bounds.minX, 0), front(bounds.maxX, 0), front(bounds.maxX, wallHeight), front(bounds.minX, wallHeight)]) + 'Z'}
-      stroke="#124dff" strokeWidth=".18" fill="#164bff" fillOpacity=".22" />}
+    </g>}
   </>
 }
 

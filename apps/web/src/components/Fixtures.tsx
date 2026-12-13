@@ -1,7 +1,7 @@
-import { Component, Suspense, useLayoutEffect, useMemo, type ReactNode, type RefObject } from 'react'
-import { useThree } from '@react-three/fiber'
+import { Component, Suspense, type ReactNode, type RefObject } from 'react'
 import { Html, useGLTF } from '@react-three/drei'
-import { Mesh, type Group } from 'three'
+import type { Group } from 'three'
+import { FixtureModel } from './FixtureModel'
 import { currentFixtures } from '../data/current-state'
 import { selectionColor } from './apartment-backdrop'
 import { demoAssets } from '../data/demo-catalog'
@@ -29,30 +29,6 @@ class AssetBoundary extends Component<AssetBoundaryProps, { failed: boolean }> {
   }
 }
 
-function FixtureModel({ url }: { url: string }) {
-  const { scene } = useGLTF(url)
-  const gl = useThree(state => state.gl)
-  const invalidate = useThree(state => state.invalidate)
-  // A suspended GLB can arrive after the initial shadow map was rendered.
-  useLayoutEffect(() => {
-    gl.shadowMap.needsUpdate = true
-    invalidate()
-  }, [scene, gl, invalidate])
-  const model = useMemo(() => {
-    // Clone nodes per instance; geometry and immutable PBR materials are shared.
-    // In particular the three radiators must never reparent one cached scene.
-    const clone = scene.clone(true)
-    clone.traverse((node) => {
-      if (node instanceof Mesh) {
-        node.castShadow = true
-        node.receiveShadow = true
-      }
-    })
-    return clone
-  }, [scene])
-  return <primitive object={model} dispose={null} />
-}
-
 export type FixtureEditing = {
   objects: RefObject<Map<string, Group>>
   selectedId: string | null
@@ -73,7 +49,7 @@ export function Fixtures({ fixtures = currentFixtures, editing }: { fixtures?: F
           }} name={fixture.id} position={fixture.position} rotation={[0, fixture.rotation, 0]} userData={{ fixtureId: fixture.id, roomId: fixture.roomId, label: assetLabel(t, fixture.assetId, asset.label), evidence: assetEvidence(t, fixture.assetId) || asset.evidence }}>
             <AssetBoundary label={t('fixtures.failed', { label: assetLabel(t, fixture.assetId, asset.label) })} retryLabel={t('fixtures.retry')} url={asset.url}>
               <Suspense fallback={null}>
-                <FixtureModel url={asset.url} />
+                <FixtureModel url={asset.url} fullHeight />
               </Suspense>
             </AssetBoundary>
             {editing?.enabled && <mesh position={[0, asset.dimensions[1] / 2, 0]}>

@@ -1,11 +1,12 @@
 import { Component, Suspense, memo, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
 import { useThree } from '@react-three/fiber'
-import { useGLTF } from '@react-three/drei'
 import { apartmentBounds, polygonBounds } from '@t3-designer/geometry'
 import { defaultDesignCustomization, fixtureLightPosition, type DesignCustomization, type Fixture, type Point2D, type ProjectSnapshot } from '@t3-designer/scene-schema'
-import { Color, DirectionalLight, DoubleSide, Mesh, Object3D, PMREMGenerator, Vector3 } from 'three'
+import { Color, DirectionalLight, DoubleSide, Object3D, PMREMGenerator, Vector3 } from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { ArchitecturalDetails } from '../components/ArchitecturalDetails'
+import { FixtureModel } from '../components/FixtureModel'
+import { previewApartment } from '../data/demo-preview'
 import { DemoPendant } from '../components/DemoPendant'
 import { DemoBalcony } from '../components/DemoBalcony'
 import { ServiceDetails } from '../components/ServiceDetails'
@@ -85,22 +86,6 @@ class ModelBoundary extends Component<{ children: ReactNode; fallback: ReactNode
   render() { return this.state.failed ? this.props.fallback : this.props.children }
 }
 
-function Model({ url }: { url: string }) {
-  const { scene } = useGLTF(url)
-  const { gl, invalidate } = useThree()
-  const model = useMemo(() => {
-    const clone = scene.clone(true)
-    clone.traverse(node => { if (node instanceof Mesh) { node.castShadow = true; node.receiveShadow = true } })
-    return clone
-  }, [scene])
-  useLayoutEffect(() => {
-    // A loaded mesh replaces its placeholder after the static shadow pass.
-    gl.shadowMap.needsUpdate = true
-    invalidate()
-  }, [gl, invalidate, model])
-  return <primitive object={model} dispose={null} />
-}
-
 function ModelPlaceholder({ asset, failed = false }: { asset: SceneAsset; failed?: boolean }) {
   return <group name={failed ? 'unavailable-model-placeholder' : 'loading-model-placeholder'}>
     <mesh position={[0, asset.dimensions[1] / 2, 0]} castShadow receiveShadow>
@@ -114,12 +99,12 @@ function ModelPlaceholder({ asset, failed = false }: { asset: SceneAsset; failed
   </group>
 }
 
-function PlacedObject({ fixture, asset, projectId }: { fixture: Fixture; asset: SceneAsset; projectId: string }) {
+function PlacedObject({ fixture, asset, projectId, preview }: { fixture: Fixture; asset: SceneAsset; projectId: string; preview: boolean }) {
   const url = projectModelUrl(asset.url, projectId)
   const fallback = <ModelPlaceholder asset={asset} failed />
   return <group name={fixture.id} position={fixture.position} rotation={[0, fixture.rotation, 0]}>
     {url ? <ModelBoundary key={url} fallback={fallback}>
-      <Suspense fallback={<ModelPlaceholder asset={asset} />}><Model url={url} /></Suspense>
+      <Suspense fallback={<ModelPlaceholder asset={asset} />}><FixtureModel url={url} fullHeight={preview} /></Suspense>
     </ModelBoundary> : fallback}
   </group>
 }
@@ -254,9 +239,10 @@ function ApartmentInterior({ snapshot, doorStates, levelId, sun }: Pick<Walkthro
       style: door.appearance ?? 'panel',
       color: door.finish === 'blue-gray' ? '#d0d5ca' : '#b7c0b6',
       ...customization?.doors[door.id],
+      ...(apartment === previewApartment && door.id === 'bathroom-entry' && { color: '#426e99' }),
       openness: resolveWalkDoorOpenness(doorStates, levelId ? walkEntityId(levelId, door.id) : door.id, customization?.doors[door.id]?.openness ?? 1),
     }])),
-  }), [apartment.doors, customization, doorStates, levelId])
+  }), [apartment, customization, doorStates, levelId])
   const doors = useMemo(() => Object.fromEntries(apartment.doors.map(door => [door.id, touringCustomization.doors[door.id].openness])), [apartment.doors, touringCustomization])
   return <>
     <InteriorLight snapshot={snapshot} doors={doors} daylight={skyIntensity(snapshot, sun)}>
@@ -269,7 +255,7 @@ function ApartmentInterior({ snapshot, doorStates, levelId, sun }: Pick<Walkthro
     </InteriorLight>
     {snapshot.fixtures.map(fixture => {
       const asset = assetMap.get(fixture.assetId)
-      return asset ? <PlacedObject key={fixture.id} fixture={fixture} asset={asset} projectId={snapshot.project.id} /> : null
+      return asset ? <PlacedObject key={fixture.id} fixture={fixture} asset={asset} projectId={snapshot.project.id} preview={apartment === previewApartment} /> : null
     })}
   </>
 }
