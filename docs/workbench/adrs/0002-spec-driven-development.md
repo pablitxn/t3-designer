@@ -197,7 +197,17 @@ location of feature specs to this ADR.
 
 ## Working notes
 
+### Technical investigation
+
+[SPIKE-0001 · Full backend migration to .NET](../spikes/SPIKE-0001-dotnet-migration.md)
+explores how a BFF and one worker process can replace the Node backend.
+Use the existing project and account specs to check both implementations.
+If the split changes what a user can do during a restart, bring that
+behavior back for review before implementation.
+
 ### Open question
+
+Keep the GitHub failure policy open during the SPIKE-0001 discussion.
 
 What should happen if the repository plan changes but the GitHub update
 fails? Retrying the update later keeps delivery independent of GitHub

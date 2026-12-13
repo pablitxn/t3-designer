@@ -15,6 +15,7 @@ This index groups the project’s technical method, generalized demo data, optio
   - [ADR-0001 · Project Structure (draft)](workbench/adrs/0001-project-structure.md)
   - [ADR-0002 · Spec-Driven Development (draft)](workbench/adrs/0002-spec-driven-development.md)
     - Draft templates for [functional requirements](workbench/templates/spec/requirements.md) and [implementation tasks](workbench/templates/spec/tasks.md)
+- [SPIKE-0001 · Full backend migration to .NET (draft)](workbench/spikes/SPIKE-0001-dotnet-migration.md)
 - [Spec Workbench](../.agents/skills/spec-workbench/SKILL.md) guides drafting and review of the [feature specs](#feature-specs).
 - [Internationalization](architecture/i18n.md): language detection, catalogs, formatting, and browser tests.
 - [Analytics and privacy](analytics.md): optional Umami, consent, `/privacy`, public configuration, events, and activation checks.

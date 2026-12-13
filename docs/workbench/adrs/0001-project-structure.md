@@ -131,6 +131,11 @@ belong under `services/`. Internal Node abstractions belong under `packages/`.
 The four root test categories and both ADR locations are agreed. The record
 itself remains open.
 
+[SPIKE-0001](../spikes/SPIKE-0001-dotnet-migration.md) investigates how
+to retire the Node backend. The target has two .NET processes, a BFF
+and a worker that runs several types of job. Split the worker further
+when a workload needs independent deployment.
+
 ### Decisions deferred to other ADRs
 
 - Choose service names and the .NET solution layout when defining the backend

@@ -269,3 +269,65 @@ frequency or prove a lost credit.
 No product changes, live provider calls, PostgreSQL checks, remote issue
 updates, PR prose review, publication or deployment. The checks cover the
 local worktree.
+
+## SPIKE-0001 baseline
+
+The [backend migration investigation](../workbench/spikes/SPIKE-0001-dotnet-migration.md)
+uses Node v26.15.0 at `9740ec4` as its starting point. The following
+checks ran on 2026-12-13 with disposable data.
+
+| Command | Result | Limits |
+| --- | --- | --- |
+| `env -u TEST_DATABASE_URL pnpm --filter @t3-designer/api test` | 361 passed, 0 skipped. | Current Node unit and integration suites. Database tests used SQLite. Provider failures and restarts used fixtures. |
+| `env -u TEST_DATABASE_URL pnpm test:accounts` | One Chromium journey passed. | The test starts Node and its account CLI. It checks activation, login, persistence, sharing and revocation. |
+
+Two preliminary runs failed to bind the local HTTP server with `EPERM`.
+With loopback available, the account and project foundation suites passed
+16 tests and the project generation suite passed 13. Both counts are
+included in the full API run.
+
+A separate in-memory SQLite probe called `projects.list` directly. The owner
+saw a new project in `setup` and an existing scene in `ready`. A nonmember
+and an unrelated administrator saw neither. The recipient saw the original
+as a viewer, made a copy, then saw the original as an editor. Revocation
+left only the owned copy. The probe checked the nine summary fields and
+descending update times. It bypassed HTTP and changed the membership row
+between reads. It is an exploratory observation, outside the test counts.
+
+### Worker downtime comparison
+
+An exploratory `node --input-type=module` probe ran eight cases in memory.
+Each used a fresh standard account with 100 valid credits, a 50-credit
+apartment request and the same request key for retries within the case.
+It used [ProjectGenerations](../../apps/api/src/project-generations.ts),
+the [credit service](../../apps/api/src/credits.ts), SQLite and a deterministic
+one-room generator. It suppressed `kick()` to pause dispatch. The probe
+simulated refusal by skipping creation for an unknown key while paused.
+It replayed known requests through the actual creation method.
+
+| Case | Accept while paused | Decline new work while paused |
+| --- | --- | --- |
+| Submit twice with the same key, then cancel if queued | One job and one hold. Cancellation returned 50 once. | No job, reservation or refund. |
+| Resume dispatch, resubmit only if declined | One project and one charge, without resubmission. | One project and one charge after resubmission. |
+| Lose the response to a request accepted before the pause, then retry | Same job ID, one generation and one charge. | Same job ID, one generation and one charge. |
+| Call Node startup recovery twice instead of resuming | The queued job failed. One refund, no generation. | No job or credit operation. |
+
+All eight cases matched those counts and ended with no outstanding hold.
+No actual process stopped in this probe. The [existing restart test](../../tests/integration/api/project-generations.test.ts)
+also reopens a file-backed queue and checks refunds for unpublished jobs.
+The comparison excludes HTTP availability detection, a live provider,
+expired grants and the browser. The .NET implementation, separate processes,
+PostgreSQL migration and rollback remain untested.
+
+### Spike document checks
+
+- `node --test tests/integration/scripts/documentation.test.ts tests/integration/scripts/workspace.test.ts`
+  passed both checks. A local YAML check confirmed the three distinct
+  workbench IDs, dates and draft states. The supplementary link and
+  dependency check above passed for the eight spec pairs.
+- `pnpm audit:english --base cde5833`, `pnpm audit:public` and
+  `git diff --check` passed. The audits search configured patterns.
+  Manual review covered the English prose, preserved API names, file
+  names and fixture data. No ambiguous language exceptions surfaced.
+  Remote PR text, GitHub issue synchronization and deployment were outside
+  this review.
