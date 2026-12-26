@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
 import test from 'node:test'
-import { foundationInputFingerprintValue, type FoundationCandidate, type FoundationVersion } from '@t3-designer/scene-schema'
+import { foundationInputFingerprintValue, type FoundationCandidate, type FoundationVersion, type HomePlan } from '@t3-designer/scene-schema'
 import { AccountError, createAccounts, type User } from '../../../apps/api/src/accounts.ts'
 import { openAppDatabase } from '../../../apps/api/src/app-database.ts'
 import { createProjects, type ProjectDocument } from '../../../apps/api/src/projects.ts'
@@ -104,7 +104,19 @@ test('reviewed foundations unlock independent floors, preserve checkpoints, rest
   const floors = structuredClone(project.foundationModels!.levels)
   floors[0].scene.apartment.metadata.description = 'Ajuste manual de planta baja'
   floors[1].scene.apartment.metadata.description = 'Ajuste manual del subsuelo'
-  project = await projects.save(owner, project.id, { revision: project.revision, name: 'Casa revisada', scene: floors[1].scene, levels: floors, activeLevelId: 'basement' })
+  const template = await projects.create(owner, { name: 'Model catalog', template: 't3' })
+  const asset = template.scene!.assets[0]
+  floors[1].scene.assets.push(asset)
+  const planning: HomePlan = { limitCents: null, currency: 'EUR', items: [{
+    id: 'fridge', name: asset.label, room: 'Subsuelo', status: 'wish', category: 'appliances',
+    quantityMillis: 1000, unit: 'each', unitCents: null, spentCents: null, supplier: 'Private quote', link: '', notes: '',
+    model: { levelId: 'basement', assetId: asset.id },
+  }] }
+  const draft = { revision: project.revision, name: 'Casa revisada', scene: floors[1].scene, levels: floors, activeLevelId: 'basement' }
+  const wrongLevel = structuredClone(planning)
+  wrongLevel.items[0].model!.levelId = floors[0].id
+  await assert.rejects(projects.save(owner, project.id, { ...draft, planning: wrongLevel }), errorStatus(400))
+  project = await projects.save(owner, project.id, { ...draft, planning })
   assert.equal(project.scene!.apartment.metadata.description, 'Ajuste manual del subsuelo')
   assert.equal(project.foundationModels!.levels[0].scene.project.name, 'Casa revisada')
   await assert.rejects(projects.save(owner, project.id, { revision: project.revision, scene: project.scene, levels: [floors[0]], activeLevelId: 'ground-floor' }), errorStatus(400))
@@ -114,6 +126,16 @@ test('reviewed foundations unlock independent floors, preserve checkpoints, rest
   assert.notEqual(project.scene!.apartment.metadata.description, 'Ajuste manual del subsuelo')
   const checkpoints = await projects.listCheckpoints(owner, project.id)
   assert.equal(checkpoints.length, 1); assert.equal(checkpoints[0].revision, beforeReplacement.revision)
+  const checkpoint = await database.db.selectFrom('t3_project_checkpoint').select('document').where('id', '=', checkpoints[0].id).executeTakeFirstOrThrow()
+  assert.ok(!('planning' in JSON.parse(checkpoint.document)))
+  assert.deepEqual(project.planning, planning)
+  assert.equal(project.scene!.assets.length, 0)
+  // A retired model must neither block price changes nor allow new invalid references.
+  const repriced = structuredClone(planning)
+  repriced.items[0].unitCents = 90500
+  const staleLink = { ...repriced, items: [{ ...repriced.items[0], id: 'another' }] }
+  await assert.rejects(projects.save(owner, project.id, { revision: project.revision, planning: staleLink }), errorStatus(400))
+  project = await projects.save(owner, project.id, { revision: project.revision, planning: repriced })
   await assert.rejects(projects.listCheckpoints(outsider, project.id), errorStatus(404))
   await database.db.insertInto('t3_project_member').values({ projectId: project.id, userId: outsider.id, role: 'viewer', createdAt: new Date().toISOString() }).execute()
   assert.equal((await projects.listCheckpoints(outsider, project.id)).length, 1)
@@ -122,8 +144,10 @@ test('reviewed foundations unlock independent floors, preserve checkpoints, rest
   project = await projects.restoreCheckpoint(owner, project.id, checkpoints[0].id, project.revision)
   assert.deepEqual(project.foundationModels, beforeReplacement.foundationModels)
   assert.deepEqual(project.scene, beforeReplacement.scene)
+  assert.deepEqual(project.planning, repriced)
   assert.equal((await projects.listCheckpoints(owner, project.id)).length, 2)
   const clone = await projects.create(owner, { name: 'Copia de casa' }, project.id)
+  assert.deepEqual(clone.planning, repriced)
   assert.equal(clone.foundationModels!.levels.length, 2)
   assert.equal(clone.foundationModels!.activeLevelId, 'basement')
   for (const floor of clone.foundationModels!.levels) { assert.equal(floor.scene.project.id, clone.id); assert.equal(floor.scene.project.name, clone.name) }

@@ -183,7 +183,7 @@ export class FoundationAgent {
       try {
         if (!this.store.reserveGeneration(user.id, this.limits.dailyLimit, this.limits.globalDailyLimit, this.limits.pendingLimit)) throw new AccountError(429, 'Alcanzaste el límite diario de generación.')
         const row: Row = {
-          id, projectId, userId: user.id, requestKey, requestFingerprint, project,
+          id, projectId, userId: user.id, requestKey, requestFingerprint, project: { ...project, planning: undefined },
           foundationsFingerprint: createHash('sha256').update(foundationInputFingerprintValue(project.foundations)).digest('hex'), inferenceStarted: false,
           target: validated.target, message: validated.message, parentVersionId: validated.parentVersionId ?? null,
           sourceRevision: project.revision, status: 'queued', createdAt: now, updatedAt: now, error: null,

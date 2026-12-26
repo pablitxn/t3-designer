@@ -58,7 +58,7 @@ export function WalkMap({ snapshot, context, levelId, pose, world, doorStates, r
     const objects = fixtures.map(fixture => {
       const asset = byId.get(fixture.assetId)
       if (!asset) return null
-      const [x, , z] = fixture.position, [w, , d] = asset.dimensions
+      const [x, , z] = fixture.position, [w, , d] = fixture.dimensions ?? asset.dimensions
       return <rect key={fixture.id} data-fixture-id={fixture.id} x={x - w / 2} y={z - d / 2} width={w} height={d}
         transform={`rotate(${-fixture.rotation * 180 / Math.PI} ${x} ${z})`} rx={.035} fill="#25382520" stroke="#30463159" strokeWidth={.032} />
     })
@@ -107,6 +107,7 @@ export function WalkMap({ snapshot, context, levelId, pose, world, doorStates, r
 type PickerProps = MapProps & {
   reference?: boolean
   roomName: (room: WalkRoom) => string
+  details?: Record<string, string>
   onClose: () => void
   onWalk: (roomId: string) => void
   onStart: (roomId: string) => void
@@ -114,7 +115,7 @@ type PickerProps = MapProps & {
   notice: string
 }
 
-export function RoomPicker({ reference, roomName, onClose, onWalk, onStart, canWalk, notice, ...props }: PickerProps) {
+export function RoomPicker({ reference, roomName, details, onClose, onWalk, onStart, canWalk, notice, ...props }: PickerProps) {
   const { locale } = useLocale(), c = walkCopy[locale]
   const { formatArea } = useUnits()
   const [floor, setFloor] = useState(props.levelId)
@@ -131,7 +132,7 @@ export function RoomPicker({ reference, roomName, onClose, onWalk, onStart, canW
       <div className="walk-room-list">
         {rooms.map(room => <button key={room.id} type="button" aria-pressed={room === selected} data-room-id={room.id}
           onClick={() => setSelection(room.id)}>
-          <span>{roomName(room)}</span><small>{reference ? formatArea(room.reportedArea) : formatArea(polygonArea(room.polygon), 1)}</small>
+          <span>{roomName(room)}</span><small>{details?.[room.id] ?? (reference ? formatArea(room.reportedArea) : formatArea(polygonArea(room.polygon), 1))}</small>
         </button>)}
       </div>
     </div>

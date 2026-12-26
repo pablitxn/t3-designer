@@ -1,7 +1,9 @@
 import { polygonCentroid, segmentWall, wallLength, wallRotation } from '@t3-designer/geometry'
+import { splitTargetBuildingFootprint } from '../data/apartment-placement.ts'
 import { DesignCustomizationSchema, LightSourceSchema, ProjectSnapshotSchema, WallSchema, defaultDesignCustomization, getAssetMobility, isFixtureMovable, pointInEditorPolygon, type ArchitectureVariant, type DesignCustomization, type FixedLight, type Fixture, type FurnitureLayout, type LightSource, type Point2D, type ProjectEditor, type ProjectSnapshot, type Wall } from '@t3-designer/scene-schema'
 
 export type EditorSnapshot = ProjectSnapshot & { editor: ProjectEditor }
+export type TrialSelection = { layoutId: string; fixtureId: string }
 export type FixtureEdit = Partial<Pick<Fixture, 'position' | 'rotation' | 'roomId' | 'label'>>
 export type PartitionInput = Pick<Wall, 'id' | 'from' | 'to' | 'height' | 'thickness'>
 const epsilon = 1e-8
@@ -66,7 +68,18 @@ function materialize(snapshot: EditorSnapshot): EditorSnapshot {
   const next = { ...snapshot, apartment: architecture.apartment, fixtures: layout.fixtures }
   if (layout.customization) next.customization = layout.customization
   else delete next.customization
-  if (snapshot.apartment !== architecture.apartment) next.geometry = rebuildApartmentGeometry(next)
+  if (snapshot.apartment !== architecture.apartment) {
+    next.geometry = rebuildApartmentGeometry(next)
+    if (architecture.survey || architecture.apartment.id === 't3-demo-reference') {
+      const xs = next.apartment.perimeter.map(p => p[0]), zs = next.apartment.perimeter.map(p => p[1])
+      const minX = Math.min(...xs), maxX = Math.max(...xs), minZ = Math.min(...zs), maxZ = Math.max(...zs)
+      const bounds = { minX, maxX, minZ, maxZ, width: maxX - minX, depth: maxZ - minZ }
+      const wallHeight = Math.max(...next.apartment.walls.map(wall => wall.height))
+      next.placement = { ...next.placement, bounds, wallHeight }
+      next.geometry.ceiling.elevation = wallHeight
+      next.geometry.contextSections = { ...next.geometry.contextSections, ceilingBase: next.placement.floorElevation + wallHeight, ...splitTargetBuildingFootprint(.2, bounds) }
+    }
+  }
   return validated(next)
 }
 function replaceArchitecture(snapshot: EditorSnapshot, architecture: ArchitectureVariant): EditorSnapshot {
@@ -173,6 +186,29 @@ export function duplicateLayout(snapshot: ProjectSnapshot, id: string, name: str
   const layout = { ...structuredClone(getActiveLayout(next)), id, name: requireName(name) }
   return replaceArchitecture(next, { ...architecture, activeLayoutId: id, layouts: [...architecture.layouts, layout] })
 }
+
+/** A trial always branches from the current layout. A fitted slot retains
+ * its physical envelope and lock even when the new model is movable. */
+export function tryModelInCopy(snapshot: ProjectSnapshot, layoutId: string, name: string, assetId: string,
+  target: { replaceId: string } | { addId: string; roomId: string }): EditorSnapshot {
+  const asset = snapshot.assets.find(entry => entry.id === assetId)
+  if (!asset) throw new Error('Unknown trial model')
+  const copy = duplicateLayout(snapshot, layoutId, name)
+  if ('addId' in target) return addFixture(copy, asset.id, target.addId, target.roomId)
+  const original = copy.fixtures.find(item => item.id === target.replaceId)
+  const previous = copy.assets.find(entry => entry.id === original?.assetId)
+  if (!original || !previous || previous.id === asset.id) throw new Error('Select a different model')
+  const fixed = !isFixtureMovable(original, previous)
+  const replacement: Fixture = {
+    id: original.id, roomId: original.roomId, position: original.position, rotation: original.rotation,
+    assetId: asset.id, label: asset.label, evidence: asset.evidence, placementStatus: 'estimated',
+    mobility: fixed ? 'fixed' : getAssetMobility(asset),
+    ...(fixed ? { dimensions: original.dimensions ?? [...previous.dimensions] as Fixture['dimensions'] } : {}),
+    ...(asset.light ? { light: structuredClone(asset.light) } : {}),
+  }
+  return replaceFixtures(copy, copy.fixtures.map(item => item === original ? replacement : item))
+}
+
 export function renameLayout(snapshot: ProjectSnapshot, id: string, name: string): EditorSnapshot {
   const next = ensureEditor(snapshot), architecture = getActiveArchitecture(next)
   if (!architecture.layouts.some(item => item.id === id)) throw new Error('Unknown layout')

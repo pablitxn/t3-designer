@@ -70,6 +70,7 @@ COPY packages/asset-schema/src/ packages/asset-schema/src/
 COPY packages/scene-schema/package.json packages/scene-schema/package.json
 COPY packages/scene-schema/src/ packages/scene-schema/src/
 COPY assets/scenes/t3-project.json assets/scenes/t3-project.json
+COPY apps/web/public/demo-assets/catalog.json apps/web/public/demo-assets/catalog.json
 COPY scripts/ci/smoke-api-runtime.mjs scripts/ci/smoke-api-runtime.mjs
 COPY scripts/ci/smoke-blender-runtime.mjs scripts/ci/smoke-blender-runtime.mjs
 COPY scripts/blender/generate_asset.py scripts/blender/procedural_recipe.py scripts/blender/strandmon_recipe.py scripts/blender/upholstery.py scripts/blender/validate_assets.py scripts/blender/

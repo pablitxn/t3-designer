@@ -127,10 +127,11 @@ export function buildWalkWorld(snapshot: ProjectSnapshot, doorStates = initialWa
     const asset = assets.get(fixture.assetId)
     if (!asset) continue
     if (demoRugs.has(asset.id) && asset.url === `/demo-assets/${asset.id}/model.glb` && fixture.id === `demo-${asset.id}`) continue
+    const dimensions = fixture.dimensions ?? asset.dimensions
     blockers.push({ center: [fixture.position[0], fixture.position[2]],
-      halfWidth: asset.dimensions[0] / 2, halfDepth: asset.dimensions[2] / 2,
+      halfWidth: dimensions[0] / 2, halfDepth: dimensions[2] / 2,
       cos: Math.cos(fixture.rotation), sin: Math.sin(fixture.rotation),
-      bottom: fixture.position[1], top: fixture.position[1] + asset.dimensions[1] })
+      bottom: fixture.position[1], top: fixture.position[1] + dimensions[1] })
   }
   const regions = snapshot.apartment.floorRegions
   const floorHoles = snapshot.apartment.floorOpenings?.map(opening => opening.polygon) ?? []

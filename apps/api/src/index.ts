@@ -66,9 +66,8 @@ async function main() {
       const attachment = store.projectAssets(projectId).find(item => item.id === asset.id)
       return !!attachment && asset.url === attachment.url && asset.repoPath === `private/${attachment.id}/model.glb`
     },
-    cloneAssetReferences: async (sourceId, targetId, _user, scene) => {
+    cloneAssetReferences: async (sourceId, targetId, _user, scene, replacementIds) => {
       const result = structuredClone(scene)
-      const replacementIds = new Map<string, string>()
       for (const asset of result.assets) {
         if (!asset.url.startsWith('/api/')) continue
         const previous = store.projectAssets(sourceId).find(item => item.id === asset.id)

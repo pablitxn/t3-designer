@@ -184,7 +184,7 @@ function Drawing({ apartment, fixtures, assets, focusRoomId, top, cutaway = true
     }
   }
   for (const fixture of fixtures) {
-    const size = objects.get(fixture.assetId)
+    const size = fixture.dimensions ?? objects.get(fixture.assetId)
     if (!size) continue
     const [x, , z] = fixture.position
     // Draw rugs first and small tabletop pieces last so both the rug and furniture remain selectable.

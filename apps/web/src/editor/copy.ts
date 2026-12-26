@@ -1,4 +1,5 @@
 const en = {
+  planChange: 'Plan replacement',
   title: 'Arrange your apartment', subtitle: 'Explore a layout, keep what works, and try another idea.',
   architecture: 'Apartment variants', layouts: 'Furniture layouts', original: 'Original apartment', initial: 'Initial layout',
   copyName: 'Copy name', copyPlaceholder: 'e.g. Dressing room · option B', duplicateArchitecture: 'Duplicate variant', duplicateLayout: 'Duplicate layout',
@@ -22,6 +23,7 @@ const en = {
   noAssets: 'No models available in this project.', rename: 'Rename', name: 'Name', apply: 'Apply name',
 }
 const es: typeof en = {
+  planChange: 'Planificar cambio',
   title: 'Diseñá tu departamento', subtitle: 'Probá una distribución, guardá lo que funciona y explorá otra idea.',
   architecture: 'Variantes del departamento', layouts: 'Distribuciones', original: 'Departamento original', initial: 'Distribución inicial',
   copyName: 'Nombre de la copia', copyPlaceholder: 'Ej. Cambiador · opción B', duplicateArchitecture: 'Duplicar variante', duplicateLayout: 'Duplicar distribución',
@@ -45,6 +47,7 @@ const es: typeof en = {
   noAssets: 'Todavía no hay modelos en este proyecto.', rename: 'Renombrar', name: 'Nombre', apply: 'Aplicar nombre',
 }
 const fr: typeof en = {
+  planChange: 'Prévoir un remplacement',
   title: 'Aménagez votre appartement', subtitle: 'Explorez un agencement, gardez ce qui fonctionne et essayez une autre idée.',
   architecture: 'Variantes de l’appartement', layouts: 'Agencements', original: 'Appartement original', initial: 'Agencement initial',
   copyName: 'Nom de la copie', copyPlaceholder: 'Ex. Dressing · option B', duplicateArchitecture: 'Dupliquer la variante', duplicateLayout: 'Dupliquer l’agencement',

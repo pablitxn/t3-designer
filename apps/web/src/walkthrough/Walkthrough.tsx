@@ -15,6 +15,7 @@ import { DemoLampButton } from '../components/DemoLampButton'
 import { useDemoLamp } from '../lib/demo-lamp'
 import { ViewerIcon, ViewerPanel } from '../components/ViewerPanel'
 import { getSolarPosition, resolveLocalDateTime } from '@t3-designer/scene-model/solar'
+import { fittedT3 } from '../lib/fixture-sizing'
 import { demoServiceView, withShowerStep } from './demo-service-view'
 import { demoLampLabel, walkCopy } from './copy'
 import { aimsAtDemoSwitch, withDemoPendant } from './demo-switches'
@@ -50,7 +51,7 @@ const WalkCanvas = memo(function WalkCanvas({
   fov, torch, title, onCreated, snapshot, sun, artificialLights, doorStates, context, reference, ...controller
 }: WalkCanvasProps) {
   const destination = controller.route?.at(-1)
-  const mirror = reference && snapshot.fixtures.find(item => item.id === 'b-mirror')
+  const mirror = (reference || fittedT3(snapshot.apartment)) && snapshot.fixtures.find(item => item.id === 'b-mirror')
   return <Canvas frameloop="demand" shadows={{ type: PCFShadowMap }} dpr={[1, 1.5]} camera={{ fov, near: .04, far: 600 }} fallback={title} onCreated={onCreated}>
     {reference && <PrepareShaders />}
     <WalkthroughWorld snapshot={snapshot} sun={sun} artificialLights={artificialLights} doorStates={doorStates} context={context} reference={reference} />
@@ -81,9 +82,10 @@ type Panel = 'rooms' | 'light' | 'help' | 'settings'
 type Guide = { world: WalkWorld; steps: WalkWaypoint[]; line: WalkWaypoint[]; roomId?: string }
 
 /** All comparisons and door positions are local to this visit. */
-export function Walkthrough({ snapshot: source, onClose, initialMoment, reference = false, context: levels, memory }: {
+export function Walkthrough({ snapshot: source, onClose, initialMoment, reference = false, context: levels, memory, roomDetails }: {
   snapshot: ProjectSnapshot; onClose: () => void; initialMoment?: { date: string; minutes: number }; reference?: boolean
   context?: WalkFoundationContext; memory?: RefObject<WalkMemory | null>
+  roomDetails?: Record<string, Record<string, string>>
 }) {
   const [preview, setPreview] = useState<{ source: ProjectSnapshot; scene: ProjectSnapshot }>()
   const snapshot = preview?.source === source ? preview.scene : source
@@ -98,7 +100,7 @@ export function Walkthrough({ snapshot: source, onClose, initialMoment, referenc
   const settingsId = useId()
   const { formatLength } = useUnits(), c = walkCopy[locale]
   const { t } = useTranslation('workspace')
-  const roomName = (room: ProjectSnapshot['apartment']['rooms'][number]) => reference ? roomLabel(t, room.id) : room.name
+  const roomName = (room: ProjectSnapshot['apartment']['rooms'][number]) => reference || fittedT3(snapshot.apartment) ? roomLabel(t, room.id) : room.name
   const root = useRef<HTMLElement>(null), canvas = useRef<HTMLCanvasElement | null>(null)
   const input = useRef<WalkInput>(emptyInput())
   function requestAction(action: 'jump' | 'interact') {
@@ -108,7 +110,7 @@ export function Walkthrough({ snapshot: source, onClose, initialMoment, referenc
   const initialDoors = useMemo(() => {
     const doors = initialWalkDoorStates(snapshot, context)
     // Keep the entry hall clear beside the outward-opening WC leaf.
-    if (reference) doors['main-entry'] = 0
+    if (reference || (fittedT3(snapshot.apartment) && !snapshot.customization?.doors['main-entry'])) doors['main-entry'] = 0
     return doors
   }, [snapshot, context, reference])
   const [visitDoors, setVisitDoors] = useState(() => ({ initialDoors, entry: initialDoors, values: initialDoors }))
@@ -124,11 +126,14 @@ export function Walkthrough({ snapshot: source, onClose, initialMoment, referenc
   const entryDoors = visitDoors.initialDoors === initialDoors ? visitDoors.entry : doorStates
   const initialWorld = useMemo(() => {
     const world = buildWalkWorld(snapshot, entryDoors, context)
+    if (fittedT3(snapshot.apartment)) return withShowerStep(world, snapshot.fixtures)
     return reference ? withDemoPendant(withShowerStep(world, snapshot.fixtures)) : world
   }, [snapshot, entryDoors, context, reference])
   const world = useMemo(() => withWalkDoorStates(initialWorld, doorStates), [initialWorld, doorStates])
   const [roomId, setRoomId] = useState(() => {
-    if (!reference || initialPose) return ''
+    if (initialPose) return ''
+    if (fittedT3(snapshot.apartment) && findWalkSpawn(initialWorld, 'living')) return 'living'
+    if (!reference) return ''
     // Open the demo on its largest navigable room. Private homes retain their entrance.
     const rooms = [...initialWorld.rooms].sort((a, b) => polygonArea(b.polygon) - polygonArea(a.polygon))
     return rooms.find(room => findWalkSpawn(initialWorld, room.id))?.id ?? ''
@@ -138,7 +143,7 @@ export function Walkthrough({ snapshot: source, onClose, initialMoment, referenc
   const [localSensitivity, setLocalSensitivity] = useState(1)
   // Three uses vertical degrees. A wide viewport otherwise exaggerates depth
   // in the demo. Retain the visitor's adjustment through changes of orientation.
-  const [defaultFov] = useState(() => reference && window.matchMedia('(orientation: landscape)').matches ? 60 : 70)
+  const [defaultFov] = useState(() => (reference || fittedT3(snapshot.apartment)) && window.matchMedia('(orientation: landscape)').matches ? 60 : 70)
   const [localFov, setLocalFov] = useState(defaultFov)
   const eyeHeight = reference ? savedView.eyeHeight : localEyeHeight
   const sensitivity = reference ? savedView.sensitivity : localSensitivity
@@ -150,11 +155,11 @@ export function Walkthrough({ snapshot: source, onClose, initialMoment, referenc
     const room = initialWorld.rooms.find(room => room.id === roomId)
     const start = findWalkSpawn(initialWorld, room?.id, spawnHeight)
     if (!room || !start || room.levelId !== initialWorld.activeLevelId) return start
-    const serviceView = reference && demoServiceView(initialWorld, room.id, spawnHeight)
+    const serviceView = (reference || fittedT3(snapshot.apartment)) && demoServiceView(initialWorld, room.id, spawnHeight, fittedT3(snapshot.apartment))
     if (serviceView) return serviceView
     const view = frameWalkRoom(initialWorld, room, snapshot, spawnHeight, start)
     // Keep the balcony, floor and suspended shade in the opening view.
-    return reference && room.id === 'living' ? { ...view, pitch: -.045 } : view
+    return (reference || fittedT3(snapshot.apartment)) && room.id === 'living' ? { ...view, pitch: -.045 } : view
   }, [snapshot, initialWorld, roomId, spawnHeight, reference])
   const [active, setActive] = useState(false), [entered, setEntered] = useState(false)
   const [ready, setReady] = useState(false), [pose, setPose] = useState<WalkPose | null>(null)
@@ -372,7 +377,7 @@ export function Walkthrough({ snapshot: source, onClose, initialMoment, referenc
         {active && !route && !screenControls && <span className="walk-bottom-hint">
           {mouseCaptured ? c.mouse : c.mouseFree} · WASD {c.move} · M {c.rooms} · Esc {c.pause}
         </span>}
-        {panel === 'rooms' && <RoomPicker {...mapProps} reference={reference} roomName={roomName} notice={message}
+        {panel === 'rooms' && <RoomPicker {...mapProps} reference={reference} roomName={roomName} notice={message} details={architecture && roomDetails?.[architecture.id]}
           onClose={closePanel} canWalk={!!pose?.grounded && !!spawn && validMoment}
           onWalk={id => pose && navigate({ roomId: id }, pose)}
           onStart={id => { setRoomId(id); restart(); closePanel() }} />}

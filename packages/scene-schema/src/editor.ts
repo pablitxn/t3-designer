@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { HomeSurveySchema } from './survey.ts'
 import { ApartmentSchema, FixtureSchema, type Apartment, type Fixture, type Point2D } from './apartment.ts'
 import { DesignCustomizationSchema, MAX_DESIGN_LIGHTS, fixtureLightPosition, type DesignCustomization } from './customization.ts'
 
@@ -15,6 +16,7 @@ export type FurnitureLayout = z.infer<typeof FurnitureLayoutSchema>
 
 export const ArchitectureVariantSchema = z.object({
   id, name, apartment: ApartmentSchema,
+  survey: HomeSurveySchema.optional(),
   // Only explicitly authored partitions are removable in the first editor.
   partitionWallIds: z.array(id).max(128),
   activeLayoutId: id,
@@ -114,7 +116,7 @@ export function validateEditorScene(snapshot: { apartment: Apartment; fixtures: 
     if (!pointInEditorPolygon(point, apartment.perimeter)) context.addIssue({ code: 'custom', message: 'Object origin must stay inside its apartment', path: [...path, 'position'] })
     if (apartment.floorOpenings?.some(opening => pointInEditorPolygon(point, opening.polygon))) context.addIssue({ code: 'custom', message: 'Object origin must stay outside floor openings', path: [...path, 'position'] })
     if (fixture.position[1] < bounds.floor - 1e-8) context.addIssue({ code: 'custom', message: 'Object extends below the local floor', path: [...path, 'position'] })
-    if (asset && fixture.position[1] + asset.dimensions[1] > bounds.ceiling + 1e-8) context.addIssue({ code: 'custom', message: 'Object extends above the ceiling', path: [...path, 'position'] })
+    if (asset && fixture.position[1] + (fixture.dimensions ?? asset.dimensions)[1] > bounds.ceiling + 1e-8) context.addIssue({ code: 'custom', message: 'Object extends above the ceiling', path: [...path, 'position'] })
   }
   snapshot.fixtures.forEach((fixture, index) => {
     // Stored v1 scenes without an editor predate spatial fixture validation.

@@ -46,7 +46,7 @@ function AccountForm({ invitation, recovery, token, c, language, onSignedIn, onR
       pages.Projects.preload()
       const body = { email: String(data.get('email')).trim(), password: String(data.get('password')), ...(invitation ? { token, name: String(data.get('name')).trim() } : {}) }
       const { user } = await mutate<{ user: AccountUser }>(`/api/account/${invitation ? 'accept-invitation' : 'sign-in'}`, body, 'POST', false)
-      onSignedIn(user); goTo('/app', true)
+      onSignedIn(user)
     } catch (reason) {
       setError(reason instanceof PrivateApiError && reason.status < 500 ? recovery ? c.recoveryFailed : invitation ? c.inviteFailed : c.loginFailed : c.serverUnavailable)
     } finally { setBusy(false) }
@@ -110,6 +110,7 @@ export default function PrivateApp() {
   const sessionEpoch = useRef(0)
   const sessionCheckSequence = useRef(0)
   const authenticated = useRef(false)
+  const requestedProject = useRef<string | undefined>(undefined)
   const currentCopy = useRef(c)
   useEffect(() => { currentCopy.current = c }, [c])
   useEffect(listenForThemeChanges, [])
@@ -136,7 +137,21 @@ export default function PrivateApp() {
     window.addEventListener('t3:session-expired', expired)
     return () => window.removeEventListener('t3:session-expired', expired)
   }, [c.expired, checkSession])
-  useEffect(() => { if (status === 'ready' && !user && !accountPage) goTo('/login', true, true) }, [status, user, accountPage])
+  useEffect(() => {
+    if (status !== 'ready' || user || accountPage) return
+    // Keep only the recognized project and section in this tab during sign-in. Never
+    // write private links to browser storage or accept arbitrary redirects.
+    requestedProject.current = projectId && '/app/projects/' + projectId + (window.location.hash === '#planning' ? '#planning' : '')
+    goTo('/login', true, true)
+  }, [status, user, accountPage, projectId])
+  function signedIn(account: AccountUser) {
+    sessionEpoch.current++
+    authenticated.current = true
+    setUser(account); setStatus('ready'); setError('')
+    const destination = requestedProject.current
+    requestedProject.current = undefined
+    goTo(destination && !invitation ? destination : '/app', true)
+  }
   useEffect(() => { if (!user) return; const onFocus = () => { if (!document.hidden) void checkSession() }; window.addEventListener('focus', onFocus); const interval = setInterval(onFocus, 60_000); return () => { window.removeEventListener('focus', onFocus); clearInterval(interval) } }, [user, checkSession])
   async function signOut() { if (busy || !window.dispatchEvent(new CustomEvent('t3:before-navigate', { cancelable: true }))) return; setBusy(true); setError(''); try { await mutate('/api/account/sign-out', {}); sessionEpoch.current++; authenticated.current = false; setUser(null); setStatus('ready'); goTo('/login', true, true) } catch { setError(c.genericError) } finally { setBusy(false) } }
   return <main className="account-workspace">
@@ -154,7 +169,7 @@ export default function PrivateApp() {
         </button>}
       </div>
     </header>
-    {status === 'loading' ? <p className={`${muted} tw:p-10 tw:text-center`} role="status">{c.loading}</p> : status === 'unavailable' ? <div className="tw:mx-auto tw:max-w-lg tw:p-8"><Feedback message={c.unavailable} error /><button className={button} onClick={() => { setStatus('loading'); void checkSession() }}>{c.retry}</button></div> : accountPage ? <><div className="tw:mx-auto tw:max-w-5xl tw:px-5"><Feedback message={error} /></div><AccountForm key={path} invitation={invitation} recovery={recovery} token={token} c={c} language={language} onSignedIn={account => { sessionEpoch.current++; authenticated.current = true; setUser(account); setStatus('ready'); setError('') }} onRecovered={() => { sessionEpoch.current++; authenticated.current = false; setUser(null); setStatus('ready'); setError(c.recoveryDone) }} /></> : user ? <div className="account-shell">
+    {status === 'loading' ? <p className={`${muted} tw:p-10 tw:text-center`} role="status">{c.loading}</p> : status === 'unavailable' ? <div className="tw:mx-auto tw:max-w-lg tw:p-8"><Feedback message={c.unavailable} error /><button className={button} onClick={() => { setStatus('loading'); void checkSession() }}>{c.retry}</button></div> : accountPage ? <><div className="tw:mx-auto tw:max-w-5xl tw:px-5"><Feedback message={error} /></div><AccountForm key={path} invitation={invitation} recovery={recovery} token={token} c={c} language={language} onSignedIn={signedIn} onRecovered={() => { sessionEpoch.current++; authenticated.current = false; setUser(null); setStatus('ready'); setError(c.recoveryDone) }} /></> : user ? <div className="account-shell">
       <WorkspaceNavigation user={user} path={path} language={language} />
       <div className="account-content">
         <Feedback message={error} error />

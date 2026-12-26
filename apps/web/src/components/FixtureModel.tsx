@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo } from 'react'
 import { useThree } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
-import { Mesh } from 'three'
+import { Mesh, type BufferGeometry } from 'three'
+import { fitInsert } from '../lib/worktop'
 import { GlassTransom } from './GlassTransom'
 import { mattressFrameUrl, mattressGeometry } from '../lib/demo-mattress'
 
@@ -14,18 +15,26 @@ function Mattress() {
 }
 
 /** Both apartment views dress the placed frame while the gallery retains its bare GLB. */
-export function FixtureModel({ url, fullHeight }: { url: string; fullHeight?: boolean }) {
+export function FixtureModel({ url, fullHeight, inset }: { url: string; fullHeight?: boolean; inset?: [number, number] }) {
   const { scene } = useGLTF(url)
   const gl = useThree(state => state.gl)
   const invalidate = useThree(state => state.invalidate)
-  const model = useMemo(() => {
+  const [width, depth] = inset ?? []
+  const { model, fitted } = useMemo(() => {
     // Clone nodes per instance. Geometry and immutable PBR materials are shared.
     const clone = scene.clone(true)
+    const fitted: BufferGeometry[] = []
     clone.traverse(node => {
-      if (node instanceof Mesh) { node.castShadow = true; node.receiveShadow = true }
+      if (!(node instanceof Mesh)) return
+      node.castShadow = true
+      node.receiveShadow = true
+      if (!width || !depth) return
+      const geometry = fitInsert(node.geometry, url, node.material.name ?? '', width, depth)
+      if (geometry) { node.geometry = geometry; fitted.push(geometry) }
     })
-    return clone
-  }, [scene])
+    return { model: clone, fitted }
+  }, [scene, url, width, depth])
+  useEffect(() => () => fitted.forEach(geometry => geometry.dispose()), [fitted])
   useLayoutEffect(() => {
     // A suspended GLB can arrive after the initial shadow map was rendered.
     gl.shadowMap.needsUpdate = true

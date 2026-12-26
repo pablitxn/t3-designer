@@ -1,11 +1,17 @@
+import { FixtureModel } from '../components/FixtureModel'
+import { worktopInset } from '../lib/worktop'
+import { fittedT3, fixtureScale } from '../lib/fixture-sizing'
+import { ArchitecturalDetails } from '../components/ArchitecturalDetails'
+import { ServiceDetails } from '../components/ServiceDetails'
 import { button, input } from './ui'
 import { useUnits } from '../lib/useUnits'
 import { Component, Suspense, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react'
 import { Canvas, useThree } from '@react-three/fiber'
-import { Html, OrbitControls, useGLTF } from '@react-three/drei'
+import { Html, OrbitControls } from '@react-three/drei'
 import { apartmentBounds, polygonCentroid } from '@t3-designer/geometry'
 import { getAssetMobility, isFixtureMovable, type Fixture, type FoundationModels, type Point2D, type ProjectSnapshot } from '@t3-designer/scene-schema'
-import { Mesh, PCFShadowMap, PerspectiveCamera } from 'three'
+import { PCFShadowMap, PerspectiveCamera } from 'three'
+import { roomLabel } from '../i18n/workspace-labels'
 import { useTranslation } from 'react-i18next'
 import { Wall } from '../components/Wall'
 import { WebGLGuard } from '../components/WebGLGuard'
@@ -70,16 +76,6 @@ class ModelBoundary extends Component<{ children: ReactNode; fallback: ReactNode
   render() { return this.state.failed ? this.props.fallback : this.props.children }
 }
 
-function Model({ url }: { url: string }) {
-  const { scene } = useGLTF(url)
-  const clone = useMemo(() => {
-    const copy = scene.clone(true)
-    copy.traverse(node => { if (node instanceof Mesh) { node.castShadow = true; node.receiveShadow = true } })
-    return copy
-  }, [scene])
-  return <primitive object={clone} dispose={null} />
-}
-
 function ModelPlaceholder({ asset, label }: { asset: SceneAsset; label?: string }) {
   return <group>
     <mesh position={[0, asset.dimensions[1] / 2, 0]}>
@@ -89,13 +85,13 @@ function ModelPlaceholder({ asset, label }: { asset: SceneAsset; label?: string 
   </group>
 }
 
-function PlacedObject({ fixture, asset, projectId, selected, onSelect, unavailable, lightActive }: { fixture: Fixture; asset: SceneAsset; projectId: string; selected: boolean; onSelect: () => void; unavailable: string; lightActive: boolean }) {
+function PlacedObject({ inset, fitted, fixture, asset, projectId, selected, onSelect, unavailable, lightActive }: { inset?: [number, number]; fitted: boolean; fixture: Fixture; asset: SceneAsset; projectId: string; selected: boolean; onSelect: () => void; unavailable: string; lightActive: boolean }) {
   const url = projectModelUrl(asset.url, projectId)
   const fallback = <ModelPlaceholder asset={asset} label={unavailable} />
   const light = fixtureLight(fixture)
-  return <group position={fixture.position} rotation={[0, fixture.rotation, 0]} onClick={event => { event.stopPropagation(); onSelect() }}>
+  return <group scale={fixtureScale(fixture, asset)} position={fixture.position} rotation={[0, fixture.rotation, 0]} onClick={event => { event.stopPropagation(); onSelect() }}>
     {url ? <ModelBoundary key={url} fallback={fallback}>
-      <Suspense fallback={<ModelPlaceholder asset={asset} />}><Model url={url} /></Suspense>
+      <Suspense fallback={<ModelPlaceholder asset={asset} />}><FixtureModel url={url} inset={inset} fullHeight={fitted} /></Suspense>
     </ModelBoundary> : fallback}
     {light && <LightEmitter source={{ ...light, enabled: lightActive }} position={light.offset} />}
     {selected && <mesh position={[0, asset.dimensions[1] / 2, 0]}>
@@ -147,6 +143,7 @@ export function ProjectScene({ snapshot, onChange, readOnly, foundationModels }:
   const elevation = dwelling?.target === 'dwelling' ? dwelling.levels.find(level => level.levelId === foundationModels?.activeLevelId)?.elevation ?? 0 : 0
   const units = useUnits()
   const { i18n } = useTranslation('common')
+  const { t } = useTranslation('workspace')
   const locale = i18n.resolvedLanguage === 'es' || i18n.resolvedLanguage === 'fr' ? i18n.resolvedLanguage : 'en'
   const copy = sceneCopy[locale], mobilityCopy = editorCopy[locale]
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -204,14 +201,17 @@ export function ProjectScene({ snapshot, onChange, readOnly, foundationModels }:
                 {!regional && <Floor polygon={room.polygon} elevation={snapshot.geometry.floor.elevation + .002} color={room.color}
                   tint={finish?.color ?? '#ffffff'}
                   finish={finish?.material === 'concrete' ? undefined : finish?.material ?? roomFinish(room.id)} />}
-                {labels && <Html position={[polygonCentroid(room.polygon)[0], .05, polygonCentroid(room.polygon)[1]]} center style={{ pointerEvents: 'none' }}><span className="tw:block tw:whitespace-nowrap tw:rounded-md tw:bg-[var(--settings-bg)] tw:px-2 tw:py-1 tw:text-xs tw:text-[color:var(--settings-text)] tw:shadow-sm">{room.name}</span></Html>}
+                {labels && <Html position={[polygonCentroid(room.polygon)[0], .05, polygonCentroid(room.polygon)[1]]} center style={{ pointerEvents: 'none' }}><span className="tw:block tw:whitespace-nowrap tw:rounded-md tw:bg-[var(--settings-bg)] tw:px-2 tw:py-1 tw:text-xs tw:text-[color:var(--settings-text)] tw:shadow-sm">{fittedT3(snapshot.apartment) ? roomLabel(t, room.id) : room.name}</span></Html>}
                 </group>
               })}
               {snapshot.apartment.balcony && <Surface polygon={snapshot.apartment.balcony.polygon} elevation={.002} color="#c9c7ae" />}
               {snapshot.apartment.walls.map(wall => <Wall key={wall.id} wall={wall} doors={snapshot.apartment.doors.filter(door => door.wallId === wall.id)} windows={snapshot.apartment.windows.filter(window => window.wallId === wall.id)} cutaway={lowWalls} customization={snapshot.customization} />)}
+              {fittedT3(snapshot.apartment) && <><ArchitecturalDetails apartment={snapshot.apartment} cutaway={lowWalls} />
+                <ServiceDetails apartment={snapshot.apartment} fixtures={snapshot.fixtures} cutaway={lowWalls} /></>}
               {snapshot.fixtures.map(fixture => {
+                if (lowWalls && fittedT3(snapshot.apartment) && selectedId !== fixture.id && (fixture.position[1] >= 1 || fixture.id === 'b-mirror')) return null
                 const asset = assetMap.get(fixture.assetId)
-                return asset ? <PlacedObject key={fixture.id} fixture={fixture} asset={asset} projectId={snapshot.project.id} selected={selectedId === fixture.id} onSelect={() => setSelectedId(fixture.id)} unavailable={copy.modelUnavailable} lightActive={activeLights.has(fixture.id)} /> : null
+                return asset ? <PlacedObject inset={worktopInset(snapshot, fixture)} fitted={!lowWalls && fittedT3(snapshot.apartment)} key={fixture.id} fixture={fixture} asset={asset} projectId={snapshot.project.id} selected={selectedId === fixture.id} onSelect={() => setSelectedId(fixture.id)} unavailable={copy.modelUnavailable} lightActive={activeLights.has(fixture.id)} /> : null
               })}
             </Canvas>
           </WebGLGuard>
@@ -227,9 +227,9 @@ export function ProjectScene({ snapshot, onChange, readOnly, foundationModels }:
           </select>
         </label>
         {selected && <div className="tw:grid tw:gap-3" aria-label={copy.selected}>
-          <div><strong className="tw:text-sm">{selected.label}</strong>{selectedAsset && <p className="tw:mb-0 tw:mt-1 tw:text-xs tw:text-[var(--settings-muted)]">{units.formatDimensions(selectedAsset.dimensions, 1)}</p>}</div>
+          <div><strong className="tw:text-sm">{selected.label}</strong>{selectedAsset && <p className="tw:mb-0 tw:mt-1 tw:text-xs tw:text-[var(--settings-muted)]">{units.formatDimensions(selected.dimensions ?? selectedAsset.dimensions, 1)}</p>}</div>
           <p className="tw:m-0 tw:text-xs tw:text-[var(--settings-muted)]">{selectedMovable ? mobilityCopy.movableHint : mobilityCopy.fixedHint}</p>
-          <label className="tw:grid tw:gap-1 tw:text-xs tw:text-[var(--settings-muted)]">{copy.room}<select className={input} value={selected.roomId} disabled={readOnly || !selectedMovable} onChange={event => { if (!readOnly && selectedMovable) onChange(updateProjectFixture(snapshot, selected.id, { roomId: event.target.value })) }}>{snapshot.apartment.rooms.map(room => <option key={room.id} value={room.id}>{room.name}</option>)}</select></label>
+          <label className="tw:grid tw:gap-1 tw:text-xs tw:text-[var(--settings-muted)]">{copy.room}<select className={input} value={selected.roomId} disabled={readOnly || !selectedMovable} onChange={event => { if (!readOnly && selectedMovable) onChange(updateProjectFixture(snapshot, selected.id, { roomId: event.target.value })) }}>{snapshot.apartment.rooms.map(room => <option key={room.id} value={room.id}>{fittedT3(snapshot.apartment) ? roomLabel(t, room.id) : room.name}</option>)}</select></label>
           <div className="tw:grid tw:grid-cols-2 tw:gap-3">
             {([copy.x, copy.y, copy.z]).map((label, axis) => <NumberField key={`${selected.id}-${axis}`} label={label} length value={selected.position[axis]} minimum={axis === 1 ? snapshot.geometry.floor.elevation : undefined} disabled={readOnly || !selectedMovable} onCommit={value => changePosition(axis, value)} />)}
             <NumberField key={`${selected.id}-rotation`} label={copy.rotation} value={selected.rotation * 180 / Math.PI} disabled={readOnly || !selectedMovable} onCommit={value => { if (!readOnly && selectedMovable) onChange(updateProjectFixture(snapshot, selected.id, { rotation: value * Math.PI / 180 })) }} />

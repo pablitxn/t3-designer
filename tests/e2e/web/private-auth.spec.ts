@@ -76,3 +76,30 @@ test('session expiry clears mounted private data before showing sign-in', async 
   await expect(page.getByRole('button', { name: 'Iniciar sesión' })).toBeVisible()
   await expect(page.getByText('Private project title')).toHaveCount(0)
 })
+
+test('signing in from a private project link returns to that project and rechecks membership', async ({ page }) => {
+  const path = '/app/projects/72d077d5-611a-4c54-8667-d01363548d8c'
+  let signedIn = false, requests = 0
+  await page.route('**/api/**', route => {
+    const url = new URL(route.request().url())
+    if (url.pathname === '/api/account/sign-in') {
+      signedIn = true
+      return route.fulfill({ json: { user } })
+    }
+    if (url.pathname === '/api/me') return route.fulfill(signedIn ? { json: { user } } : { status: 401, json: {} })
+    if (url.pathname === path.replace('/app/', '/api/')) {
+      requests++
+      return route.fulfill({ status: 404, json: {} })
+    }
+    return route.fulfill({ status: 404, json: {} })
+  })
+  await page.goto(path + '?next=https://example.test')
+  await expect(page).toHaveURL(/\/login$/)
+  expect(requests).toBe(0)
+  await page.getByLabel('Correo electrónico', { exact: true }).fill(user.email)
+  await page.getByLabel('Contraseña', { exact: true }).fill('long-test-password')
+  await page.getByRole('button', { name: /^Iniciar sesión/ }).click()
+  await expect(page).toHaveURL(new URL(path, page.url()).href)
+  await expect(page.getByText('Este proyecto no está disponible o ya no tenés acceso.', { exact: true })).toBeVisible()
+  expect(requests).toBeGreaterThan(0)
+})

@@ -5,6 +5,8 @@ import { defaultDesignCustomization, fixtureLightPosition, type DesignCustomizat
 import { Color, DirectionalLight, DoubleSide, Object3D, PMREMGenerator, Vector3 } from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { ArchitecturalDetails } from '../components/ArchitecturalDetails'
+import { worktopInset } from '../lib/worktop'
+import { fittedT3, fixtureScale } from '../lib/fixture-sizing'
 import { FixtureModel } from '../components/FixtureModel'
 import { previewApartment } from '../data/demo-preview'
 import { DemoPendant } from '../components/DemoPendant'
@@ -99,12 +101,12 @@ function ModelPlaceholder({ asset, failed = false }: { asset: SceneAsset; failed
   </group>
 }
 
-function PlacedObject({ fixture, asset, projectId, preview }: { fixture: Fixture; asset: SceneAsset; projectId: string; preview: boolean }) {
+function PlacedObject({ inset, fixture, asset, projectId, preview }: { inset?: [number, number]; fixture: Fixture; asset: SceneAsset; projectId: string; preview: boolean }) {
   const url = projectModelUrl(asset.url, projectId)
   const fallback = <ModelPlaceholder asset={asset} failed />
-  return <group name={fixture.id} position={fixture.position} rotation={[0, fixture.rotation, 0]}>
+  return <group name={fixture.id} scale={fixtureScale(fixture, asset)} position={fixture.position} rotation={[0, fixture.rotation, 0]}>
     {url ? <ModelBoundary key={url} fallback={fallback}>
-      <Suspense fallback={<ModelPlaceholder asset={asset} />}><FixtureModel url={url} fullHeight={preview} /></Suspense>
+      <Suspense fallback={<ModelPlaceholder asset={asset} />}><FixtureModel url={url} inset={inset} fullHeight={preview} /></Suspense>
     </ModelBoundary> : fallback}
   </group>
 }
@@ -253,9 +255,10 @@ function ApartmentInterior({ snapshot, doorStates, levelId, sun }: Pick<Walkthro
         windows={apartment.windows.filter(window => window.wallId === wall.id)} cutaway={false} customization={touringCustomization} />)}
       <ArchitecturalDetails apartment={apartment} cutaway={false} />
     </InteriorLight>
+    {fittedT3(apartment) && <ServiceDetails apartment={apartment} fixtures={snapshot.fixtures} cutaway={false} />}
     {snapshot.fixtures.map(fixture => {
       const asset = assetMap.get(fixture.assetId)
-      return asset ? <PlacedObject key={fixture.id} fixture={fixture} asset={asset} projectId={snapshot.project.id} preview={apartment === previewApartment} /> : null
+      return asset ? <PlacedObject inset={worktopInset(snapshot, fixture)} key={fixture.id} fixture={fixture} asset={asset} projectId={snapshot.project.id} preview={apartment === previewApartment || fittedT3(apartment)} /> : null
     })}
   </>
 }

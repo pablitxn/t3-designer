@@ -3,6 +3,7 @@ import { BoxGeometry, type Texture } from 'three'
 import type { Apartment, Fixture } from '@t3-designer/scene-schema'
 import { assetCatalog, currentFixtures } from '../data/current-state'
 import { floorSurface, loadOak } from '../materials/surfaces'
+import { fittedT3, fixtureBounds as installedBounds, showerLanding } from '../lib/fixture-sizing'
 import { previewApartment } from '../data/demo-preview'
 import { DemoShower } from './DemoShower'
 import { DemoVanity } from './DemoVanity'
@@ -80,16 +81,8 @@ function roomBounds(apartment: Apartment, id: string): Rect | undefined {
 function fixtureBounds(fixtures: Fixture[], id: string): (Rect & { bottom: number; top: number }) | undefined {
   const fixture = fixtures.find(fixture => fixture.id === id)
   const asset = fixture && assetCatalog.find(asset => asset.id === fixture.assetId)
-  if (!fixture || !asset) return undefined
-  const cosine = Math.abs(Math.cos(fixture.rotation))
-  const sine = Math.abs(Math.sin(fixture.rotation))
-  const halfX = (asset.dimensions[0] * cosine + asset.dimensions[2] * sine) / 2
-  const halfZ = (asset.dimensions[0] * sine + asset.dimensions[2] * cosine) / 2
-  return {
-    west: fixture.position[0] - halfX, east: fixture.position[0] + halfX,
-    north: fixture.position[2] - halfZ, south: fixture.position[2] + halfZ,
-    bottom: fixture.position[1], top: fixture.position[1] + asset.dimensions[1],
-  }
+  const dimensions = fixture?.dimensions ?? asset?.dimensions
+  return fixture && dimensions ? installedBounds(fixture, dimensions) : undefined
 }
 
 function CounterFiller({ rect, name, top }: { rect: Rect; name: string; top: number }) {
@@ -113,7 +106,7 @@ function CounterFiller({ rect, name, top }: { rect: Rect; name: string; top: num
 }
 
 export function ServiceDetails({ apartment, cutaway, fixtures = currentFixtures }: { apartment: Apartment; cutaway: boolean; fixtures?: Fixture[] }) {
-  const preview = apartment === previewApartment
+  const preview = apartment === previewApartment || fittedT3(apartment)
   const kitchen = roomBounds(apartment, 'kitchen')
   const bathroom = roomBounds(apartment, 'bathroom')
   const entrance = roomBounds(apartment, 'entrance')
@@ -125,7 +118,8 @@ export function ServiceDetails({ apartment, cutaway, fixtures = currentFixtures 
   const washer = fixtureBounds(fixtures, 'b-washer')
   const shower = fixtureBounds(fixtures, 'b-shower')
   const panel = fixtureBounds(fixtures, 'entry-electrics')
-  const ceiling = Math.min(...apartment.walls.map(wall => wall.height))
+  const ceiling = (fittedT3(apartment) && apartment.floorRegions?.find(region => region.id === 'entrance')?.ceilingElevation)
+    || Math.min(...apartment.walls.map(wall => wall.height))
   const shelfFront = panel ? panel.west - 0.085 : 0
   const shelfBack = entrance ? entrance.east - 0.051 : 0
   // Sink catalog includes the faucet; adjacent cabinet top defines worktop level.
@@ -173,7 +167,7 @@ export function ServiceDetails({ apartment, cutaway, fixtures = currentFixtures 
 
       {shower && bathroom && (
         <DemoShower position={[(shower.west + shower.east) / 2, shower.bottom, shower.south]} cutaway={cutaway}
-          east={preview ? bathroom.east - .05 : undefined} />
+          east={preview ? bathroom.east - .05 : undefined} landing={fittedT3(apartment) ? showerLanding(fixtures) : undefined} />
       )}
 
       {preview ? <DemoVanity fixtures={fixtures} cutaway={cutaway} /> : washer && (

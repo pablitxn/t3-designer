@@ -1,5 +1,19 @@
 import type { Object3D, Mesh } from 'three'
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
+
+async function seedLibraryModel(page: Page, origin: string) {
+  // Seed a synthetic asset through the real queue; its GLB is copied from the existing public catalog.
+  const response = await page.request.post('/api/jobs', { headers: { Origin: origin, 'Idempotency-Key': crypto.randomUUID() },
+    data: { url: 'https://example.test/existing-glb', notes: 'WebGL QA fixture', dimensions: [1.2, .75, .7] } })
+  expect(response.status()).toBe(202)
+  const { job } = await response.json()
+  let assetId = ''
+  await expect.poll(async () => {
+    const current = (await (await page.request.get(`/api/jobs/${job.id}`)).json()).job
+    assetId = current.assetId ?? ''; return current.status
+  }, { timeout: 20_000 }).toBe('completed')
+  return assetId
+}
 
 // Browser rendering of existing assets only; no model, provider or Blender runs.
 test('OWNER-WEBGL existing GLB and accepted fixture geometry render in the private editor', async ({ page }) => {
@@ -30,16 +44,7 @@ test('OWNER-WEBGL existing GLB and accepted fixture geometry render in the priva
     await area.getByRole('button', { name: 'Usar esta versión', exact: true }).click()
     await expect(page.getByText('Cambios guardados.', { exact: true })).toBeVisible()
   }
-  // Seed a synthetic asset through the real queue; its GLB is copied from the existing public catalog.
-  const response = await page.request.post('/api/jobs', { headers: { Origin: new URL(page.url()).origin, 'Idempotency-Key': crypto.randomUUID() },
-    data: { url: 'https://example.test/existing-glb', notes: 'WebGL QA fixture', dimensions: [1.2, .75, .7] } })
-  expect(response.status()).toBe(202)
-  const { job } = await response.json()
-  let assetId = ''
-  await expect.poll(async () => {
-    const current = (await (await page.request.get(`/api/jobs/${job.id}`)).json()).job
-    assetId = current.assetId ?? ''; return current.status
-  }, { timeout: 20_000 }).toBe('completed')
+  const assetId = await seedLibraryModel(page, new URL(page.url()).origin)
   await page.reload()
   await page.getByRole('combobox', { name: 'Mis assets', exact: true }).selectOption(assetId)
   await page.getByRole('button', { name: 'Agregar al proyecto', exact: true }).click()
@@ -76,4 +81,104 @@ test('OWNER-WEBGL existing GLB and accepted fixture geometry render in the priva
   expect(errors).toEqual([])
   await test.info().attach('software-webgl-observation', { body: JSON.stringify({ viewport: test.info().project.use.viewport, rendering: observed, modelURL, quality3DValidated: false }), contentType: 'application/json' })
   await canvas.screenshot({ path: test.info().outputPath('existing-glb-webgl.png') })
+})
+
+for (const source of ['catalog', 'library']) test(`OWNER-WEBGL planning compares a ${source} model at a stable camera and saves only the copy`, async ({ page, baseURL }) => {
+  test.setTimeout(120_000)
+  const errors: string[] = []
+  page.on('pageerror', error => errors.push(error.message))
+  await page.context().route(url => url.hostname !== '127.0.0.1' && !['data:', 'blob:'].includes(url.protocol), route => route.abort())
+  const headers = { Origin: baseURL! }
+  const login = await page.request.post('/api/account/sign-in', {
+    headers, data: { email: 'owner-standard@example.test', password: 'Synthetic-QA-password-2026' },
+  })
+  expect(login.ok()).toBe(true)
+  const created = await page.request.post('/api/projects', { headers, data: { name: 'Cocina', template: 't3' } })
+  expect(created.status()).toBe(201)
+  const { project } = await created.json()
+  let assetId = 'base-cabinet'
+  let width = .6
+  const name = source === 'catalog' ? 'Cajonera' : 'Modelo de mi biblioteca'
+  await page.goto(`/app/projects/${project.id}#planning`)
+  await page.getByRole('button', { name: 'Agregar', exact: true }).click()
+  const modal = page.getByRole('dialog')
+  await modal.getByLabel('Concepto', { exact: true }).fill(name)
+  await modal.getByLabel('Precio unitario (EUR)').fill('129,50')
+  const model = modal.getByRole('combobox', { name: 'Modelo 3D' })
+  if (source === 'library') {
+    const libraryId = await seedLibraryModel(page, baseURL!)
+    await modal.getByRole('button', { name: 'Agregar desde mi biblioteca' }).click()
+    await modal.getByRole('combobox', { name: 'Mis assets', exact: true }).selectOption(libraryId)
+    await expect(modal.getByText(/compartís el modelo con los miembros/)).toBeVisible()
+    const attached = page.waitForResponse(response => response.url().endsWith(`/api/projects/${project.id}/assets`) && response.request().method() === 'POST')
+    await modal.getByRole('button', { name: 'Agregar al proyecto', exact: true }).click()
+    const { asset } = await (await attached).json()
+    expect(asset.id).not.toBe(libraryId)
+    assetId = asset.id
+    width = asset.dimensions[0]
+    await expect(model).toHaveValue('asset:' + assetId)
+    await expect(page.locator('canvas')).toHaveCount(0)
+  } else await model.selectOption('asset:' + assetId)
+  await modal.getByRole('button', { name: 'Probar en 3D' }).click()
+  await modal.getByRole('combobox', { name: 'Reemplazar' }).selectOption('replace:k-sink')
+  const canvas = modal.locator('canvas')
+  await expect(canvas).toBeVisible({ timeout: 30_000 })
+  const inspect = () => canvas.evaluate(async element => {
+    const module = performance.getEntriesByType('resource').find(entry => entry.name.includes('/@react-three_fiber.js'))
+    if (!module) throw new Error('React Three Fiber module missing')
+    const fiber = await import(/* @vite-ignore */ module.name)
+    // The canvas enters the DOM before React Three Fiber creates its root.
+    const root = fiber._roots.get(element)
+    if (!root) return null
+    const { gl, scene, camera } = root.store.getState()
+    const slot = scene.getObjectByName('k-sink')
+    let vertices = 0
+    slot?.traverse((node: Object3D) => {
+      const mesh = node as Mesh
+      if (mesh.isMesh && mesh.visible) vertices += mesh.geometry.attributes.position?.count ?? 0
+    })
+    return {
+      vertices, scale: slot?.scale.toArray(), position: slot?.position.toArray(), rotation: slot?.rotation.y,
+      camera: camera.matrixWorld.toArray(), contextLost: gl.getContext().isContextLost(),
+    }
+  })
+  await expect.poll(async () => (await inspect())?.vertices ?? 0, { timeout: 30_000 }).toBeGreaterThan(100)
+  const proposed = (await inspect())!
+  expect(proposed.contextLost).toBe(false)
+  expect(proposed.scale[0]).toBeCloseTo(.9 / width)
+  await canvas.screenshot({ path: test.info().outputPath('proposal.png') })
+  await modal.getByRole('button', { name: 'Original' }).click()
+  await expect.poll(async () => (await inspect())?.scale).toEqual([1, 1, 1])
+  await expect.poll(async () => (await inspect())?.vertices ?? 0, { timeout: 30_000 }).toBeGreaterThan(100)
+  const original = (await inspect())!
+  expect(original.vertices).not.toBe(proposed.vertices)
+  expect(original.position).toEqual(proposed.position)
+  expect(original.rotation).toBe(proposed.rotation)
+  expect(original.camera).toEqual(proposed.camera)
+  await canvas.screenshot({ path: test.info().outputPath('original.png') })
+  await modal.getByRole('button', { name: 'Propuesta' }).click()
+  await expect.poll(async () => (await inspect())?.vertices).toBe(proposed.vertices)
+  await modal.getByRole('button', { name: 'Conservar copia' }).click()
+  await page.getByRole('button', { name: 'Guardar cambios' }).click()
+  await expect(page.getByText('Cambios guardados.', { exact: true })).toBeVisible()
+  await page.reload()
+  const layouts = page.getByRole('combobox', { name: 'Distribuciones', exact: true })
+  await expect(layouts.locator('option')).toHaveCount(2)
+  const saved = (await (await page.request.get('/api/projects/' + project.id)).json()).project
+  const [base, copy] = saved.scene.editor.architectures[0].layouts
+  expect(base.fixtures.find((entry: { id: string }) => entry.id === 'k-sink').assetId).toBe('sink-cabinet')
+  expect(copy.fixtures.find((entry: { id: string }) => entry.id === 'k-sink')).toMatchObject({
+    assetId, mobility: 'fixed', position: original.position, rotation: original.rotation,
+  })
+  expect(saved.planning.items[0]).toMatchObject({ name, status: 'wish', unitCents: 12950, model: { assetId } })
+  if (source === 'library') {
+    const cloned = await page.request.post(`/api/projects/${project.id}/clone`, { headers, data: {} })
+    expect(cloned.status()).toBe(201)
+    const { project: duplicate } = await cloned.json()
+    const linked = duplicate.planning.items[0].model.assetId
+    expect(linked).not.toBe(assetId)
+    expect(duplicate.scene.fixtures.find((entry: { id: string }) => entry.id === 'k-sink').assetId).toBe(linked)
+    expect((await page.request.get(`/api/projects/${duplicate.id}/assets/${linked}/files/model.glb`)).status()).toBe(200)
+  }
+  expect(errors).toEqual([])
 })

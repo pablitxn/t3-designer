@@ -74,6 +74,8 @@ in draft until review.
 | SPEC-0006 | [Compare architectural variants and furniture layouts](../specs/SPEC-0006-variants-layouts/requirements.md) | draft | [Tasks and tests](../specs/SPEC-0006-variants-layouts/tasks.md) |
 | SPEC-0007 | [Choose and place furniture](../specs/SPEC-0007-furniture-placement/requirements.md) | draft | [Tasks and tests](../specs/SPEC-0007-furniture-placement/tasks.md) |
 | SPEC-0008 | [Walk through a home](../specs/SPEC-0008-walkthrough/requirements.md) | draft | [Tasks and tests](../specs/SPEC-0008-walkthrough/tasks.md) |
+| SPEC-0009 | [Calibrate a private home from a furnished example](../specs/SPEC-0009-measured-home/requirements.md) | draft | [Tasks and tests](../specs/SPEC-0009-measured-home/tasks.md) |
+| SPEC-0010 | [Plan home purchases and renovation work](../specs/SPEC-0010-home-planning/requirements.md) | draft | [Tasks and tests](../specs/SPEC-0010-home-planning/tasks.md) |
 
 ## Pending reconciliation
 

@@ -38,9 +38,10 @@ export function Projects({ c, language }: { c: PrivateCopy; language: string }) 
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); if (busy) return
     if (!name?.trim()) return
+    const example = new FormData(event.currentTarget).has('example')
     setBusy(true); setError('')
     pages.ProjectEditor.preload()
-    try { const { project } = await mutate<{ project: Project }>('/api/projects', { name: name.trim() }); goTo(`/app/projects/${project.id}`) }
+    try { const { project } = await mutate<{ project: Project }>('/api/projects', { name: name.trim(), ...(example ? { template: 't3' } : {}) }); goTo(`/app/projects/${project.id}`) }
     catch { setError(c.genericError) } finally { setBusy(false) }
   }
   const duplicate = useCallback(async (project: ProjectSummary) => {
@@ -64,6 +65,10 @@ export function Projects({ c, language }: { c: PrivateCopy; language: string }) 
       <Field label={c.projectName}><input name="projectName" className={input} value={name}
         onChange={event => setName(event.target.value)} onFocus={event => event.currentTarget.select()}
         maxLength={120} required autoFocus disabled={busy} /></Field>
+      <label className="tw:flex tw:min-h-11 tw:cursor-pointer tw:items-center tw:gap-2 tw:text-sm">
+        <input type="checkbox" name="example" disabled={busy} />
+        {language.startsWith('es') ? 'Usar una copia privada de la demo' : language.startsWith('fr') ? 'Partir d’une copie privée de la démo' : 'Start with a private copy of the demo'}
+      </label>
       <button className={primary} disabled={busy || !name.trim()}>{busy ? c.pending : c.create}</button>
       <button type="button" className={button} disabled={busy} onClick={cancel}>{c.cancel}</button>
     </form>}
@@ -116,6 +121,7 @@ const ProjectRow = memo(function ProjectRow({ project, c, dateFormat, stage, dup
     <div className="project-actions">
       <button type="button" className={button} aria-label={c.duplicate} title={c.duplicate} disabled={busy}
         onClick={() => { void duplicate(project) }}><WorkspaceIcon name="copy" /><span>{c.duplicate}</span></button>
+      <RouteLink href={`/app/projects/${project.id}#planning`} className="project-open project-plan"><StudioIcon name="calendar" size={16} />{c.planning}</RouteLink>
       <RouteLink href={`/app/projects/${project.id}`} className="project-open">{c.open} <WorkspaceIcon name="arrow" /></RouteLink>
     </div>
   </article>

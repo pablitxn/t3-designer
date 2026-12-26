@@ -65,5 +65,8 @@ from a private project.
 | [SPEC-0006](../SPEC-0006-variants-layouts/requirements.md) | R-02 | AC-01, AC-04 | Check which layout receives a placement change and which layouts retain their objects. |
 | [SPEC-0002](../SPEC-0002-private-projects/requirements.md) | R-03 | AC-01, AC-02, AC-03, AC-04 | Check who can change the arrangement and save it. |
 
-**Context** — [SPEC-0008](../SPEC-0008-walkthrough/requirements.md) covers
+**Context** — [SPEC-0010](../SPEC-0010-home-planning/requirements.md) R-06
+covers a model trial in a separate layout. Check AC-02 here if the trial
+changes how a fixed installation stays locked.
+[SPEC-0008](../SPEC-0008-walkthrough/requirements.md) covers
 visits to the current arrangement.

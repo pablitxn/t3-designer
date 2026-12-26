@@ -1,4 +1,5 @@
 const en = {
+  planning: 'Planning',
   showPassword: 'Show password', hidePassword: 'Hide password', searchProjects: 'Search names and notes', noMatches: 'No projects match your search.', clearSearch: 'Clear search',
   buildingContext: 'Building and sunlight',
   recoverTitle: 'Choose a new password', recoverIntro: 'Use the personal recovery link provided by your administrator.', resetPassword: 'Save new password', recoveryFailed: 'This recovery link is invalid or has expired. Ask your administrator for a new one.', recoveryDone: 'Password updated. Sign in with your new password.', recoveryHelp: 'Forgot your password? Contact the person who invited you for a recovery link.',
@@ -11,6 +12,7 @@ const en = {
 } as const
 export type PrivateCopy = { [K in keyof typeof en]: string }
 const es: PrivateCopy = {
+  planning: 'Planificación',
   showPassword: 'Mostrar contraseña', hidePassword: 'Ocultar contraseña', searchProjects: 'Buscar por nombre o notas', noMatches: 'No hay proyectos que coincidan con tu búsqueda.', clearSearch: 'Limpiar búsqueda',
   buildingContext: 'Edificio y luz solar',
   recoverTitle: 'Elegí una nueva contraseña', recoverIntro: 'Usá el enlace personal de recuperación que te dio tu administrador.', resetPassword: 'Guardar nueva contraseña', recoveryFailed: 'El enlace de recuperación no es válido o venció. Pedile uno nuevo a tu administrador.', recoveryDone: 'Contraseña actualizada. Iniciá sesión con tu nueva contraseña.', recoveryHelp: '¿Olvidaste tu contraseña? Pedile un enlace de recuperación a quien te invitó.',
@@ -22,6 +24,7 @@ const es: PrivateCopy = {
   publicAssetsTitle: 'Tu propio taller de assets.', publicAssetsIntro: 'Creá y guardá assets en tu espacio personal. Iniciá sesión con tu invitación para usar el taller.', exploreDemo: 'Explorar la demo pública', privateLabel: 'Espacio privado', projectCount: 'proyectos', noUsers: 'No hay personas para mostrar.', serverUnavailable: 'El servicio de cuentas no está disponible. Volvé a intentar más tarde.', discard: 'Tenés cambios sin guardar. ¿Salir sin guardarlos?',
 }
 const fr: PrivateCopy = {
+  planning: 'Planification',
   showPassword: 'Afficher le mot de passe', hidePassword: 'Masquer le mot de passe', searchProjects: 'Rechercher par nom ou notes', noMatches: 'Aucun projet ne correspond à votre recherche.', clearSearch: 'Effacer la recherche',
   buildingContext: 'Bâtiment et ensoleillement',
   recoverTitle: 'Choisissez un nouveau mot de passe', recoverIntro: 'Utilisez le lien personnel de récupération fourni par votre administrateur.', resetPassword: 'Enregistrer le mot de passe', recoveryFailed: 'Ce lien est invalide ou a expiré. Demandez un nouveau lien à votre administrateur.', recoveryDone: 'Mot de passe modifié. Connectez-vous avec votre nouveau mot de passe.', recoveryHelp: 'Mot de passe oublié ? Demandez un lien de récupération à la personne qui vous a invité.',

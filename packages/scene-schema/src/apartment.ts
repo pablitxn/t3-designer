@@ -75,10 +75,12 @@ export type Door = z.infer<typeof DoorSchema>
 export const WindowSchema = z.object({
   ...openingFields,
   sillHeight: nonnegative,
+  // The framed masonry opening and usable opening are independent readings.
+  clearWidth: positive.optional(), clearHeight: positive.optional(),
   kind: z.enum(['casement', 'balcony-door']).optional(),
   locationConfidence: z.enum(['observed', 'inferred']).optional(),
   evidence: z.string().optional(),
-})
+}).refine(opening => (opening.clearWidth ?? 0) <= opening.width && (opening.clearHeight ?? 0) <= opening.height, 'Clear size must fit the frame')
 export type Window = z.infer<typeof WindowSchema>
 
 export const ApartmentSchema = z.object({
@@ -173,6 +175,9 @@ export const AssetSchema = z.object({
 export type Asset = z.infer<typeof AssetSchema>
 export const FixtureSchema = z.object({
   id, assetId: id, roomId: id, label: z.string().min(1),
+  // Optional fitted size of this instance in local X, Y, Z. The shared GLB
+  // and catalog dimensions stay unchanged for every other installation.
+  dimensions: z.tuple([positive.max(30), positive.max(30), positive.max(30)]).optional(),
   position: z.tuple([z.number().finite(), z.number().finite().min(-1000).max(1000), z.number().finite()]),
   rotation: z.number().finite(),
   evidence: z.string().min(1),

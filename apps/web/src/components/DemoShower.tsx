@@ -91,14 +91,14 @@ function SurfaceFeeds({ width }: { width: number }) {
   </mesh>
 }
 
-export function DemoShower({ position, cutaway, east }: {
-  position: [number, number, number]; cutaway: boolean; east?: number
+export function DemoShower({ position, cutaway, east, landing = showerStep }: {
+  position: [number, number, number]; cutaway: boolean; east?: number; landing?: typeof showerStep
 }) {
   const tile = floorSurface('ivory-tile')
   const alcove = east !== undefined
   const height = cutaway ? .885 : alcove ? 1.94 : 2.2
   const width = alcove ? east - position[0] + .40 : .9
-  const step = showerStep.east - showerStep.west
+  const step = landing.east - landing.west
   const panels = useMemo(() => {
     const back = new BoxGeometry(width, height, .02).translate(alcove ? width / 2 - .40 : -.03, .10 + height / 2, .01)
     const end = new BoxGeometry(.80, height, .02).rotateY(Math.PI / 2).translate(alcove ? -.41 : .41, .10 + height / 2, -.4)
@@ -120,7 +120,7 @@ export function DemoShower({ position, cutaway, east }: {
       </mesh>
       <group position-x={.40 + step}>
         <ShowerScreen cutaway={cutaway} />
-        {!cutaway && <SurfaceFeeds width={east - showerStep.east - .05} />}
+        {!cutaway && <SurfaceFeeds width={east - landing.east - .05} />}
       </group>
     </>}
     {!cutaway && (alcove

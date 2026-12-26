@@ -45,7 +45,8 @@ function Covering({ opening, wall, visibleHeight, customization }: { opening: Wi
 export function Window({ window: opening, wall, visibleWallHeight, customization }: WindowProps) {
   const height = Math.min(opening.height, visibleWallHeight - opening.sillHeight)
   if (height <= 0) return null
-  const frameWidth = 0.045
+  const frameWidth = opening.clearWidth ? (opening.width - opening.clearWidth) / 2 : .045
+  const railHeight = opening.clearHeight ? (opening.height - opening.clearHeight) / 2 : .045
   const isComplete = height >= opening.height
   const panels = customization?.style === 'fixed' ? 1 : customization?.style === 'sliding' ? 2 : opening.width > 1.8 ? 3 : 2
   const panelWidth = (opening.width - frameWidth * 2) / panels
@@ -60,8 +61,8 @@ export function Window({ window: opening, wall, visibleWallHeight, customization
           <meshStandardMaterial color={frameColor} roughness={0.48} />
         </mesh>
       ))}
-      <mesh position={[0, frameWidth / 2, 0]} castShadow receiveShadow>
-        <boxGeometry args={[opening.width, frameWidth, wall.thickness + 0.024]} />
+      <mesh position={[0, railHeight / 2, 0]} castShadow receiveShadow>
+        <boxGeometry args={[opening.width, railHeight, wall.thickness + 0.024]} />
         <meshStandardMaterial color={frameColor} roughness={0.48} />
       </mesh>
       {Array.from({ length: panels }, (_, index) => {
@@ -84,12 +85,12 @@ export function Window({ window: opening, wall, visibleWallHeight, customization
                 <meshStandardMaterial color={frameColor} roughness={0.44} />
               </mesh>
             ))}
-            <mesh position={[0, 0.064, 0.016]} castShadow>
+            <mesh position={[0, railHeight + .019, 0.016]} castShadow>
               <boxGeometry args={[panelWidth, 0.037, 0.045]} />
               <meshStandardMaterial color={frameColor} roughness={0.44} />
             </mesh>
             {isComplete && (
-              <mesh position={[0, height - 0.062, 0.016]} castShadow>
+              <mesh position={[0, height - railHeight - .017, 0.016]} castShadow>
                 <boxGeometry args={[panelWidth, 0.037, 0.045]} />
                 <meshStandardMaterial color={frameColor} roughness={0.44} />
               </mesh>
@@ -118,8 +119,8 @@ export function Window({ window: opening, wall, visibleWallHeight, customization
       })}
       {isComplete && (
         <group>
-          <mesh position={[0, height - frameWidth / 2, 0]} castShadow receiveShadow>
-            <boxGeometry args={[opening.width, frameWidth, wall.thickness + 0.024]} />
+          <mesh position={[0, height - railHeight / 2, 0]} castShadow receiveShadow>
+            <boxGeometry args={[opening.width, railHeight, wall.thickness + 0.024]} />
             <meshStandardMaterial color={frameColor} roughness={0.48} />
           </mesh>
           {/* Keep the observed shutter housing for source geometry only. */}

@@ -32,7 +32,7 @@ to another person's project.
 
 | ID | Condition | Required result | Exception |
 | --- | --- | --- | --- |
-| R-01 | A signed-in person creates a project by name. | The creator owns a private project. It starts with a draft dwelling and building, with no model or data from the public demo. | A copy starts from the selected project. |
+| R-01 | A signed-in person creates a project by name. | The creator owns a private project. It starts with a draft dwelling and building, with no model or data from the public demo. | A copy starts from the selected project. An explicit [example](../SPEC-0009-measured-home/requirements.md) selection starts with a private copy of that template. |
 | R-02 | The owner shares the project by email address. | Give an existing active account the selected role. The default is viewer. Selecting a different role for the same person changes their permission. | An unknown or suspended account cannot join. Sharing cannot create a T3 account. |
 | R-03 | A member works on the project. | Apply the permissions in the table. The owner or an editor must save changes explicitly. | If someone has saved a newer revision, keep that revision and offer to reload it. |
 | R-04 | The owner removes a member. | Deny further access to the original project and its private plans. Keep the member's T3 account. | A copy made earlier belongs to its creator. Removing access to the original leaves the copy available. |

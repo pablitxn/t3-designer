@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises'
 import { createServer, type IncomingMessage } from 'node:http'
 import test from 'node:test'
 import pg from 'pg'
-import { defaultDesignCustomization, ProjectSnapshotSchema, type ProjectSnapshot } from '@t3-designer/scene-schema'
+import { defaultDesignCustomization, ProjectSnapshotSchema, type HomePlan, type ProjectSnapshot } from '@t3-designer/scene-schema'
 import { createAccounts, normalizedIP, rateLimitClientIP } from '../../../apps/api/src/accounts.ts'
 import { openAppDatabase } from '../../../apps/api/src/app-database.ts'
 import { createProjects, type ProjectDocument, type ProjectAssetReference } from '../../../apps/api/src/projects.ts'
@@ -50,9 +50,8 @@ for (const dialect of process.env.TEST_DATABASE_URL ? ['sqlite', 'postgres'] : [
     const attachments = new Map<string, ProjectAssetReference>()
     const projects = await createProjects({ database, accounts,
       validateAssetReference: async (_user, projectId, asset) => JSON.stringify(attachments.get(`${projectId}:${asset.id}`)) === JSON.stringify(asset),
-      cloneAssetReferences: async (_sourceId, targetId, _user, scene) => {
+      cloneAssetReferences: async (_sourceId, targetId, _user, scene, replacements) => {
         const copied = structuredClone(scene)
-        const replacements = new Map<string, string>()
         for (const asset of copied.assets) {
           if (!asset.url.startsWith('/api/')) continue
           const original = asset.id
@@ -203,7 +202,37 @@ for (const dialect of process.env.TEST_DATABASE_URL ? ['sqlite', 'postgres'] : [
       scene.editor.architectures[0].layouts[1].fixtures = [{ ...project.scene.fixtures[0], position: [1, 0, 1], assetId: 'someone-elses-asset' }]
       assert.equal((await request(resource, { method: 'PUT', cookie: alice.cookie, body: { revision: 3, scene } })).status, 400)
     })
-    await t.test('private assets require exact grants and clone rewrites every layout', async () => {
+    const planning: HomePlan = { currency: 'EUR', limitCents: 50000, items: [{
+      id: 'oven', name: 'Oven', category: 'appliances', room: 'Kitchen', status: 'wish', quantityMillis: 1000, unit: 'each',
+      unitCents: 35000, spentCents: null, supplier: 'Local store', link: 'https://example.test/oven', notes: 'Compare', model: null,
+    }] }
+    await t.test('plans work before modeling and share the project revision and permissions', async () => {
+      const path = `/api/projects/${created.body.project.id}`
+      const save = (cookie: string, revision: number, plan: unknown) => request(path, { method: 'PUT', cookie, body: { revision, planning: plan } })
+      assert.equal((await save(bob.cookie, 1, planning)).status, 404)
+      assert.equal((await save(alice.cookie, 1, { ...planning, items: [...planning.items, ...planning.items] })).status, 400)
+      assert.equal((await save(alice.cookie, 1, { ...planning, items: [{ ...planning.items[0], model: { levelId: null, assetId: 'foreign' } }] })).status, 400)
+      assert.equal((await save(alice.cookie, 1, planning)).status, 200)
+      const opened = await request(path, { cookie: alice.cookie })
+      assert.equal(opened.body.project.scene, null)
+      assert.deepEqual(opened.body.project.planning, planning)
+      assert.ok((await request('/api/projects', { cookie: alice.cookie })).body.projects.every(item => !('planning' in item)))
+      const grant = (role: 'viewer' | 'editor') => request(path + '/members', { method: 'POST', cookie: alice.cookie, body: { email: bob.user.email, role } })
+      await grant('viewer')
+      assert.deepEqual((await request(path, { cookie: bob.cookie })).body.project.planning, planning)
+      assert.equal((await save(bob.cookie, 2, planning)).status, 403)
+      await grant('editor')
+      const updated = { ...planning, limitCents: 0 }
+      assert.equal((await save(bob.cookie, 2, updated)).status, 200)
+      assert.equal((await save(alice.cookie, 2, planning)).status, 409)
+      const legacySave = await request(path, { cookie: alice.cookie, method: 'PUT', body: { revision: 3, name: 'Home' } })
+      assert.deepEqual(legacySave.body.project.planning, updated)
+      await request(path + '/members/' + bob.user.id, { method: 'DELETE', cookie: alice.cookie, body: {} })
+      assert.equal((await request(path, { cookie: bob.cookie })).status, 404)
+      await database.migrateApp()
+      assert.deepEqual((await request(path, { cookie: alice.cookie })).body.project.planning, updated)
+    })
+    await t.test('private assets require exact grants and clone rewrites every layout and planning link', async () => {
       const scene = (await request(resource, { cookie: alice.cookie })).body.project.scene
       const asset = { ...scene.assets[0], id: randomUUID() }
       asset.url = `/api/projects/${project.id}/assets/${asset.id}/files/model.glb`
@@ -212,7 +241,8 @@ for (const dialect of process.env.TEST_DATABASE_URL ? ['sqlite', 'postgres'] : [
       scene.editor!.architectures[0].layouts[1].fixtures.push({ ...project.scene.fixtures[0], position: [1, 0, 1], assetId: asset.id })
       assert.equal((await request(resource, { method: 'PUT', cookie: alice.cookie, body: { revision: 3, scene } })).status, 400)
       attachments.set(`${project.id}:${asset.id}`, { id: asset.id, url: asset.url, repoPath: asset.repoPath })
-      const saved = await request(resource, { method: 'PUT', cookie: alice.cookie, body: { revision: 3, scene } })
+      const linked = { ...planning, items: [{ ...planning.items[0], model: { levelId: null, assetId: asset.id } }] }
+      const saved = await request(resource, { method: 'PUT', cookie: alice.cookie, body: { revision: 3, scene, planning: linked } })
       assert.equal(saved.status, 200, JSON.stringify(saved.body))
       assert.equal(saved.body.project.scene.assets.at(-1)!.url, asset.url)
       assert.equal(saved.body.project.scene.assets.at(-1)!.repoPath, asset.repoPath)
@@ -222,6 +252,9 @@ for (const dialect of process.env.TEST_DATABASE_URL ? ['sqlite', 'postgres'] : [
       assert.notEqual(privateAsset.id, asset.id)
       assert.ok(privateAsset.url.includes(cloned.body.project.id))
       assert.equal(cloned.body.project.scene.editor!.architectures[0].layouts[1].fixtures[0].assetId, privateAsset.id)
+      assert.equal(cloned.body.project.planning?.items[0].model?.assetId, privateAsset.id)
+      assert.equal((await request(`/api/projects/${cloned.body.project.id}`, { method: 'PUT', cookie: alice.cookie, body: { revision: 1, planning: { ...planning, items: [] } } })).status, 200)
+      assert.deepEqual((await request(resource, { cookie: alice.cookie })).body.project.planning, linked)
       assert.equal((await request(resource, { cookie: alice.cookie })).body.project.scene.assets.at(-1)!.id, asset.id)
     })
     await t.test('design alternatives and lamp emitters survive authenticated save, reload and clone while viewers cannot modify them', async () => {

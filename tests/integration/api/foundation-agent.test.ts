@@ -102,6 +102,21 @@ function parcelResearch(): FoundationOfficialResearch {
 
 for (const dialect of process.env.TEST_DATABASE_URL ? ['sqlite', 'postgres'] : ['sqlite']) {
   test(`foundation agent persists chat, revisions and permissions (${dialect})`, async t => {
+    await t.test('a project model request never includes the purchasing plan', async t => {
+      let received: string | undefined
+      const f = await fixture(t, dialect, async (value, options) => {
+        received = JSON.stringify(value.project)
+        return defaultGenerator(value, options)
+      })
+      const project = await f.projects.save(f.alice, f.project.id, {
+        revision: f.project.revision, planning: { currency: 'EUR', limitCents: 50000, items: [] },
+      })
+      const run = await f.agent.create(f.alice, project.id, input(project.revision), randomUUID())
+      await until(async () => (await f.agent.get(f.alice, project.id, run.id)).status === 'completed')
+      assert.ok(received)
+      assert.doesNotMatch(received, /"planning"|"limitCents"/)
+      assert.equal((await f.projects.get(f.alice, project.id)).planning?.limitCents, 50000)
+    })
     await t.test('billing guidance reaches failed runs and retained drafts while raw provider errors remain private', async t => {
       for (const retained of [false, true]) {
         let failure: Error = planningError(new OpenAIProviderError('billing'))
