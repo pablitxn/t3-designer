@@ -77,6 +77,10 @@ quality:
     GIT_DEPTH: "1"
     MALLOC_ARENA_MAX: "2"
     RAYON_NUM_THREADS: "1"
+    # Keep software WebGL within the browser pod's one-CPU limit.
+    LIBGL_ALWAYS_SOFTWARE: "true"
+    GALLIUM_DRIVER: "llvmpipe"
+    LP_NUM_THREADS: "1"
   before_script:
     - !reference [.node, before_script]
     - cd apps/web

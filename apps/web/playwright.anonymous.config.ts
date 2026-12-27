@@ -1,4 +1,5 @@
 import { guestServers } from './guest-servers'
+import { softwareWebGLArgs } from './playwright-webgl'
 import { defineConfig } from '@playwright/test'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -47,7 +48,7 @@ export default defineConfig({
     launchOptions: {
       ...(executablePath ? { executablePath } : {}),
       ...(browserName === 'chromium' ? { args: webgl
-        ? ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--enable-webgl', '--ignore-gpu-blocklist']
+        ? softwareWebGLArgs
         : ['--disable-webgl'] } : {}),
     },
   },

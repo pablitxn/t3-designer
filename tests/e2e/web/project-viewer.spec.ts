@@ -156,8 +156,11 @@ test('listing, reviewed bases, plans, histories, floors, variants, context and e
   await inspectItem(page, 'qa-chair')
   await expect(page.getByRole('button', { name: 'Rotar 90°', exact: true })).toBeDisabled()
   await expect(page.getByRole('button', { name: 'Quitar objeto', exact: true })).toBeDisabled()
-  await page.getByRole('button', { name: 'Plano', exact: true }).click()
+  // The mobile inspector hides the camera controls until it closes.
   await dismissTools(page)
+  const plan = action(page, 'Plano')
+  await plan.click()
+  await expect(plan).toHaveAttribute('aria-pressed', 'true')
   await action(page, 'Opciones de vista').click()
   await page.getByRole('switch', { name: 'Mostrar paredes completas' }).click()
   await dismissTools(page)

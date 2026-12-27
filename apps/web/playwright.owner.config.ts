@@ -1,4 +1,5 @@
 import { defineConfig } from '@playwright/test'
+import { softwareWebGLArgs } from './playwright-webgl'
 
 const port = Number(process.env.T3_QA_WEB_PORT ?? 4189)
 const apiPort = Number(process.env.T3_QA_API_PORT ?? 8798)
@@ -26,7 +27,7 @@ export default defineConfig({
   reporter: [['list'], ['json', { outputFile: `../../${directory}/results.json` }], ['html', { outputFolder: `../../${directory}/html`, open: 'never' }]],
   use: { actionTimeout: 20_000, baseURL, locale: 'es-AR', trace,
     screenshot: gitlabPreview ? 'only-on-failure' : 'on',
-    launchOptions: { ...(process.env.T3_QA_CHROMIUM ? { executablePath: process.env.T3_QA_CHROMIUM } : {}), args: webgl ? ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'] : ['--disable-webgl'] } },
+    launchOptions: { ...(process.env.T3_QA_CHROMIUM ? { executablePath: process.env.T3_QA_CHROMIUM } : {}), args: webgl ? softwareWebGLArgs : ['--disable-webgl'] } },
   projects: [
     { name: 'chromium-touch-360', use: { viewport: { width: 360, height: 800 }, hasTouch: true, isMobile: true } },
     { name: 'chromium-touch-430', use: { viewport: { width: 430, height: 932 }, hasTouch: true, isMobile: true } },

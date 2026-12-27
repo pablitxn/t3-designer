@@ -1,4 +1,5 @@
 import { defineConfig } from '@playwright/test'
+import { softwareWebGLArgs } from './playwright-webgl'
 
 const prebuilt = process.env.CI === 'true' && process.env.T3_CI_PREBUILT === 'true'
 
@@ -9,7 +10,7 @@ export default defineConfig({
   reporter: [['list'], ['json', { outputFile: process.env.T3_QA_REPORT ?? '/tmp/t3-shared-editor-report.json' }]],
   use: { locale: 'es-AR', trace: { mode: prebuilt ? 'retain-on-failure' : 'on', screenshots: false, snapshots: true, sources: true },
     screenshot: prebuilt ? 'only-on-failure' : 'on',
-    launchOptions: { args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'], ...(process.env.T3_QA_CHROMIUM ? { executablePath: process.env.T3_QA_CHROMIUM } : {}) } },
+    launchOptions: { args: softwareWebGLArgs, ...(process.env.T3_QA_CHROMIUM ? { executablePath: process.env.T3_QA_CHROMIUM } : {}) } },
   projects: ['chromium', 'webkit'].flatMap(browserName => [
     { name: `${browserName}-mobile-narrow`, use: { browserName: browserName as 'chromium' | 'webkit', viewport: { width: 360, height: 800 }, isMobile: true, hasTouch: true } },
     { name: `${browserName}-mobile-wide`, use: { browserName: browserName as 'chromium' | 'webkit', viewport: { width: 430, height: 932 }, isMobile: true, hasTouch: true } },

@@ -199,6 +199,8 @@ test('a linked furniture preview selects a saved placement without changing the 
   await expect(page.getByRole('button', { name: 'Guardar cambios', exact: true })).toBeDisabled()
   await expect(page.getByRole('button', { name: 'Quitar objeto' })).toHaveCount(0)
   await page.reload()
+  // The project header mounts before the lazy inspection view restores its selection.
+  await expect(exit).toBeVisible()
   await expect(page.locator('.mast .project-id small')).toContainText('Furniture preview')
   await expect(page.getByRole('button', { name: 'Vista general', exact: true })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)

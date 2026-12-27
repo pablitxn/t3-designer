@@ -1,4 +1,5 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
+import { softwareWebGLArgs } from '../../../apps/web/playwright-webgl'
 import { openSolarControls } from './viewer-helpers'
 import { selectArrangementObject } from './arrangement-helpers'
 import { captureWebGL } from './webgl-capture'
@@ -6,7 +7,7 @@ import { captureWebGL } from './webgl-capture'
 test.use({ launchOptions: {
   ...(process.env.T3_ANONYMOUS_EXECUTABLE ? { executablePath: process.env.T3_ANONYMOUS_EXECUTABLE } : {}),
   ...(process.env.T3_PLAYWRIGHT_CHANNEL ? { channel: process.env.T3_PLAYWRIGHT_CHANNEL } : {}),
-  ...(process.env.T3_ANONYMOUS_BROWSER === 'webkit' ? {} : { args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'] }),
+  ...(process.env.T3_ANONYMOUS_BROWSER === 'webkit' ? {} : { args: softwareWebGLArgs }),
 } })
 
 test.beforeEach(async ({ page }) => {

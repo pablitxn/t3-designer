@@ -41,6 +41,9 @@ test('solar panel visibility preserves the orbited camera and energy study', { t
   await page.goto('/#building')
   const canvas = page.locator('.building-scene-surface canvas')
   await expect(canvas).toBeVisible({ timeout: 30_000 })
+  // Projection runs on the first rendered frame, after Fiber registers the canvas.
+  const label = page.locator('.building-labels-overlay .building-model-label').first()
+  await expect(label).toBeVisible({ timeout: 30_000 })
   expect(await canvas.evaluate(element => !!(element as HTMLCanvasElement).getContext('webgl2'))).toBe(true)
   await page.evaluate(async () => {
     // Each isolated Vite server optimizes dependencies in its own directory.
@@ -68,7 +71,6 @@ test('solar panel visibility preserves the orbited camera and energy study', { t
   const panels = page.locator('.building-layers').getByRole('checkbox', { name: 'Paneles solares', exact: true })
   await expect(panels).not.toBeChecked()
   expect(await solarMeshes(page)).toEqual([])
-  const label = page.locator('.building-labels-overlay .building-model-label').first()
   await expect(label).toBeVisible()
   const initial = await settledPosition(label)
   const scene = (await canvas.boundingBox())!
