@@ -73,6 +73,7 @@ export function ProjectWorkspace({ section, go, project, dirty, busy, save, erro
   }, [])
   return <div className={'project-studio at-' + (walking ? 'tour' : view)}>
     {!walking && <header className="mast">
+      {view === 'editor' && <h1 className="tw:sr-only">{project.name}</h1>}
       <div className="brandline">
         <RouteLink className="btn brand" href="/app" aria-label={c.backProjects} title={c.projects}>
           <img src="/t3-mark.svg" alt="" /><b>T3</b>
