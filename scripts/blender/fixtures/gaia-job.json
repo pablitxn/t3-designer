@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "idmarket-gaia-110",
+  "label": "IDMarket GAIA · 110 cm",
+  "kind": "dining-table",
+  "units": "meters",
+  "dimensions": [1.1, 0.75, 1],
+  "parameters": { "sku": "16481" },
+  "material": { "baseColor": "#f4f3f0", "roughness": 0.38 },
+  "source": {
+    "url": "https://www.amazon.fr/dp/B0DSR63V1T",
+    "references": ["https://www.idmarket.com/10711-table-a-manger-ovale-gaia-4-personnes-plateau-blanc-pieds-bois-110-cm-3662897097630.html"],
+    "description": "Mesa de comedor IDMarket GAIA, ref. 16481. Tablero triangular de MDF blanco con esquinas redondeadas, tres patas inclinadas de pino y bastidor de madera.",
+    "dimensionalStatus": "manufacturer-specified",
+    "notes": [
+      "IDMarket indica 110 × 100 × 75 cm. La descripción detallada y las fotos muestran tres patas, aunque una viñeta menciona cuatro.",
+      "El contorno, el espesor de 18 mm, la junta central, los ensambles, el acabado y la inclinación de las patas son estimaciones visuales."
+    ]
+  }
+}

@@ -1,6 +1,7 @@
 import { polygonCentroid } from '@t3-designer/geometry'
 import { getAssetMobility, isFixtureMovable, type Fixture, type ProjectSnapshot } from '@t3-designer/scene-schema'
 import { addFixture, removeFixture, updateFixture } from '../editor/model.ts'
+import { pendantDrop } from '../lib/pendant-light.ts'
 
 export type FixtureEdit = Pick<Fixture, 'position' | 'rotation' | 'roomId'>
 
@@ -27,8 +28,8 @@ export function removeProjectFixture(snapshot: ProjectSnapshot, fixtureId: strin
 }
 
 export function addProjectFixture(snapshot: ProjectSnapshot, assetId: string, fixtureId: string, roomId = snapshot.apartment.rooms[0].id): ProjectSnapshot {
-  if (snapshot.editor || snapshot.apartment.floorRegions?.length) return addFixture(snapshot, assetId, fixtureId, roomId)
   const asset = snapshot.assets.find(item => item.id === assetId)
+  if (snapshot.editor || snapshot.apartment.floorRegions?.length || asset?.defaultOrientation || (asset && pendantDrop(asset))) return addFixture(snapshot, assetId, fixtureId, roomId)
   const room = snapshot.apartment.rooms.find(item => item.id === roomId)
   if (!asset || !room || !fixtureId || snapshot.fixtures.some(item => item.id === fixtureId)) throw new Error('Invalid object instance')
   if (getAssetMobility(asset) !== 'movable') throw new Error('Fixed objects cannot be added as furniture')

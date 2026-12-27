@@ -1,4 +1,7 @@
 import { RoundedBox } from '@react-three/drei'
+import { backendEnabled } from '../lib/build-mode'
+import { WindowJoinery } from './visit/WindowJoinery'
+import { useVisitMode } from './visit/context'
 import type { DesignCustomization, Window as WindowData, Wall as WallData } from '@t3-designer/scene-schema'
 
 type WindowCustomization = DesignCustomization['windows'][string]
@@ -43,14 +46,17 @@ function Covering({ opening, wall, visibleHeight, customization }: { opening: Wi
 }
 
 export function Window({ window: opening, wall, visibleWallHeight, customization }: WindowProps) {
+  const visit = useVisitMode()
   const height = Math.min(opening.height, visibleWallHeight - opening.sillHeight)
   if (height <= 0) return null
-  const frameWidth = opening.clearWidth ? (opening.width - opening.clearWidth) / 2 : .045
-  const railHeight = opening.clearHeight ? (opening.height - opening.clearHeight) / 2 : .045
+  const frameWidth = opening.clearWidth ? Math.max(.005, (opening.width - opening.clearWidth) / 2 - (visit ? .032 : 0)) : .045
+  const railHeight = opening.clearHeight ? Math.max(.005, (opening.height - opening.clearHeight) / 2 - (visit ? .037 : 0)) : .045
   const isComplete = height >= opening.height
-  const panels = customization?.style === 'fixed' ? 1 : customization?.style === 'sliding' ? 2 : opening.width > 1.8 ? 3 : 2
+  const panels = customization?.style === 'fixed' ? 1 : customization?.style === 'sliding' ? 2
+    : visit && opening.id === 'kitchen-window' ? 1 : opening.width > 1.8 ? 3 : 2
   const panelWidth = (opening.width - frameWidth * 2) / panels
   const frameColor = customization?.frameColor ?? '#e6e7df'
+  const panelBase = Math.min(height, visit ? .475 : .66)
 
   return (
     <group position={[opening.offset + opening.width / 2, opening.sillHeight, 0]}>
@@ -74,9 +80,9 @@ export function Window({ window: opening, wall, visibleWallHeight, customization
               <meshPhysicalMaterial color="#c7dde0" transparent opacity={0.19} roughness={0.08} metalness={0.04} depthWrite={false} />
             </mesh>
             {opening.kind === 'balcony-door' && (
-              <mesh position={[0, Math.min(height, 0.66) / 2, 0.01]} castShadow receiveShadow>
-                <boxGeometry args={[panelWidth - 0.035, Math.min(height, 0.66), 0.034]} />
-                <meshStandardMaterial color="#dcdfd5" roughness={0.56} />
+              <mesh position={[0, panelBase / 2, 0.01]} castShadow receiveShadow>
+                <boxGeometry args={[panelWidth - 0.035, panelBase, 0.034]} />
+                <meshStandardMaterial color={visit ? frameColor : '#dcdfd5'} roughness={0.56} />
               </mesh>
             )}
             {[-1, 1].map((side) => (
@@ -108,7 +114,7 @@ export function Window({ window: opening, wall, visibleWallHeight, customization
                   <meshStandardMaterial color="#bdb6a4" metalness={.54} roughness={.36} />
                 </RoundedBox>
               </group>
-            ) : height > 0.65 && customization?.style !== 'fixed' && (
+            ) : !visit && height > 0.65 && customization?.style !== 'fixed' && (
               <mesh position={[panelWidth / 2 - 0.035, Math.min(0.73, height * 0.55), 0.062]} castShadow>
                 <boxGeometry args={[0.019, 0.11, 0.024]} />
                 <meshStandardMaterial color="#cbd1c9" metalness={0.3} roughness={0.32} />
@@ -124,7 +130,7 @@ export function Window({ window: opening, wall, visibleWallHeight, customization
             <meshStandardMaterial color={frameColor} roughness={0.48} />
           </mesh>
           {/* Keep the observed shutter housing for source geometry only. */}
-          {!customization && <mesh position={[0, height + 0.083, 0.062]} castShadow receiveShadow>
+          {!customization && !visit && <mesh position={[0, height + 0.083, 0.062]} castShadow receiveShadow>
             <boxGeometry args={[opening.width + 0.08, 0.16, wall.thickness + 0.08]} />
             <meshStandardMaterial color="#dedfd6" roughness={0.6} />
           </mesh>}
@@ -136,7 +142,9 @@ export function Window({ window: opening, wall, visibleWallHeight, customization
           <meshStandardMaterial color="#deddd2" roughness={0.56} />
         </mesh>
       )}
-      {customization && <Covering opening={opening} wall={wall} visibleHeight={height} customization={customization} />}
+      {backendEnabled && visit && <WindowJoinery opening={opening} design={customization} height={height} headroom={visibleWallHeight - opening.sillHeight - height}
+        thick={wall.thickness} panels={panels} pitch={panelWidth} frame={frameWidth} />}
+      {customization && !(visit && customization.covering === 'shutter') && <Covering opening={opening} wall={wall} visibleHeight={height} customization={customization} />}
     </group>
   )
 }

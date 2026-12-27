@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
+import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { fileURLToPath } from 'node:url'
@@ -57,6 +58,7 @@ export async function createProjects(options: {
   cloneAssetReferences?: (sourceId: string, targetId: string, user: User, scene: ProjectSnapshot, replacements: Map<string, string>) => Promise<ProjectSnapshot>
   validatePlanReference?: (user: User, projectId: string, referenceId: string) => Promise<boolean>
   clonePlanReferences?: (sourceId: string, targetId: string, user: User, foundations: ProjectFoundations) => Promise<void>
+  purgeProjectData?: (projectId: string) => Promise<boolean>
 }) {
   const { database, accounts } = options
   const db = database.db
@@ -77,7 +79,9 @@ export async function createProjects(options: {
   async function catalogAsset(asset: ProjectAssetReference) {
     if (asset.url !== `/demo-assets/${asset.id}/model.glb` || asset.repoPath !== `apps/web/public${asset.url}`) return false
     if (!furniture) {
-      const path = new URL('../../web/public/demo-assets/catalog.json', import.meta.url)
+      // The standalone API image includes only the catalog, without a web workspace.
+      const packaged = new URL('../../../assets/demo-assets/catalog.json', import.meta.url)
+      const path = existsSync(packaged) ? packaged : new URL('../../web/public/demo-assets/catalog.json', import.meta.url)
       const catalog = z.object({ assets: z.array(z.object({ id: z.string().regex(/^[\w-]+-v\d+$/) })) }).parse(JSON.parse(await readFile(path, 'utf8')))
       furniture = new Set(catalog.assets.map(item => item.id))
     }
@@ -89,7 +93,7 @@ export async function createProjects(options: {
     stage: projectFoundationReadiness(foundations, sceneAvailable).ready ? 'ready' : 'setup',
   })
   async function access(user: User, projectId: string): Promise<ProjectRole | null> {
-    const project = await db.selectFrom('t3_project').select('ownerId').where('id', '=', projectId).executeTakeFirst()
+    const project = await db.selectFrom('t3_project').select('ownerId').where('id', '=', projectId).where('archivedAt', 'is', null).executeTakeFirst()
     if (!project) return null
     if (project.ownerId === user.id) return 'owner'
     const member = await db.selectFrom('t3_project_member').select('role').where('projectId', '=', projectId).where('userId', '=', user.id).executeTakeFirst()
@@ -134,20 +138,78 @@ export async function createProjects(options: {
     }
   }
   const decodeModels = (value: string | null): FoundationModels | null => value === null ? null : FoundationModelsSchema.parse(JSON.parse(value))
+  async function activeProject(projectId: string) {
+    const row = await db.selectFrom('t3_project').selectAll().where('id', '=', projectId).where('archivedAt', 'is', null).executeTakeFirst()
+    if (!row) throw new AccountError(404, 'Proyecto no encontrado.')
+    return row
+  }
   async function get(user: User, projectId: string): Promise<ProjectDocument> {
     const role = await requireAccess(user, projectId)
-    const row = await db.selectFrom('t3_project').selectAll().where('id', '=', projectId).executeTakeFirstOrThrow()
+    const row = await activeProject(projectId)
     const scene = JSON.parse(row.scene) as ProjectSnapshot | null, foundations = decodeFoundations(row.foundations)
     return { ...summary(row, role, foundations, scene !== null), scene, foundations, foundationModels: decodeModels(row.foundationModels), planning: decodePlanning(row.planning) }
   }
   async function list(user: User): Promise<ProjectSummary[]> {
     const rows = await db.selectFrom('t3_project').select(['id', 'ownerId', 'name', 'notes', 'revision', 'createdAt', 'updatedAt', 'foundations'])
       .select(eb => eb('scene', '!=', 'null').as('hasScene'))
+      .where('archivedAt', 'is', null)
       .where(eb => eb.or([eb('ownerId', '=', user.id), eb.exists(eb.selectFrom('t3_project_member').select('projectId').whereRef('projectId', '=', 't3_project.id').where('userId', '=', user.id))]))
       .orderBy('updatedAt', 'desc').execute()
     const members = await db.selectFrom('t3_project_member').select(['projectId', 'role']).where('userId', '=', user.id).execute()
     const roles = new Map(members.map(member => [member.projectId, member.role]))
     return rows.map(row => summary(row, row.ownerId === user.id ? 'owner' : roles.get(row.id) === 'editor' ? 'editor' : 'viewer', decodeFoundations(row.foundations), Boolean(row.hasScene)))
+  }
+  async function listArchived(user: User) {
+    return db.selectFrom('t3_project').select(['id', 'name', 'revision', 'archivedAt'])
+      .where('ownerId', '=', user.id).where('archivedAt', 'is not', null).orderBy('archivedAt', 'desc').execute()
+  }
+  async function ownedProject(user: User, id: string, revision: number) {
+    const row = await db.selectFrom('t3_project').select(['name', 'revision'])
+      .where('id', '=', id).where('ownerId', '=', user.id).executeTakeFirst()
+    if (!row) {
+      if (await access(user, id)) throw new AccountError(403, 'Solo el propietario puede administrar este proyecto.')
+      throw new AccountError(404, 'Proyecto no encontrado.')
+    }
+    if (row.revision !== revision) throw new AccountError(409, 'El proyecto cambió. Actualizá la lista.')
+    return row
+  }
+  async function changeArchive(user: User, id: string, revision: number, archive: boolean) {
+    await ownedProject(user, id, revision)
+    const now = new Date().toISOString()
+    // Both transitions invalidate drafts that predate the change of access.
+    const updated = await db.updateTable('t3_project').set({ archivedAt: archive ? now : null, updatedAt: now, revision: revision + 1 })
+      .where('id', '=', id).where('ownerId', '=', user.id).where('revision', '=', revision)
+      .where('archivedAt', archive ? 'is' : 'is not', null).returning('id').executeTakeFirst()
+    if (!updated) throw new AccountError(409, 'El proyecto cambió. Actualizá la lista.')
+  }
+  async function finishProjectCleanup(projectId: string) {
+    try {
+      if (await options.purgeProjectData?.(projectId)) {
+        await db.deleteFrom('t3_project_cleanup').where('projectId', '=', projectId).execute()
+      }
+    } catch {
+      // One unavailable local record must not block other projects or turn
+      // a committed deletion into a failed request.
+      console.error('Project cleanup deferred until reconciliation')
+    }
+  }
+  async function flushProjectCleanup() {
+    if (!options.purgeProjectData) return
+    const pending = await db.selectFrom('t3_project_cleanup').select('projectId').execute()
+    for (const { projectId } of pending) await finishProjectCleanup(projectId)
+  }
+  async function deleteProject(user: User, id: string, revision: number, confirmName: string) {
+    const project = await ownedProject(user, id, revision)
+    if (confirmName !== project.name) throw new AccountError(400, 'El nombre del proyecto no coincide.')
+    await db.transaction().execute(async tx => {
+      // Memberships and checkpoints cascade in the same commit. Check the
+      // name and revision again on the write to protect concurrent edits.
+      const deleted = await tx.deleteFrom('t3_project').where('id', '=', id).where('ownerId', '=', user.id)
+        .where('revision', '=', revision).where('name', '=', confirmName).returning('id').executeTakeFirst()
+      if (!deleted) throw new AccountError(409, 'El proyecto cambió. Actualizá la lista.')
+      if (options.purgeProjectData) await tx.insertInto('t3_project_cleanup').values({ projectId: id }).execute()
+    })
+    await finishProjectCleanup(id)
   }
   async function create(user: User, input: { name: string; notes?: string; template?: 't3' }, sourceId?: string): Promise<ProjectDocument> {
     if ((await db.selectFrom('t3_project').select('id').where('ownerId', '=', user.id).execute()).length >= 100) throw new AccountError(429, 'Llegaste al límite de 100 proyectos.')
@@ -219,7 +281,7 @@ export async function createProjects(options: {
   }
   async function save(user: User, projectId: string, input: { revision: number; name?: string; notes?: string; scene?: unknown; foundations?: unknown; levels?: unknown; activeLevelId?: string; planning?: unknown }): Promise<ProjectDocument> {
     const role = await requireAccess(user, projectId, 'write')
-    const previous = await db.selectFrom('t3_project').selectAll().where('id', '=', projectId).executeTakeFirstOrThrow()
+    const previous = await activeProject(projectId)
     if (previous.revision !== input.revision) throw new AccountError(409, 'El proyecto cambió. Recargalo antes de guardar.')
     const previousFoundations = decodeFoundations(previous.foundations)
     let foundationModels = decodeModels(previous.foundationModels)
@@ -264,7 +326,7 @@ export async function createProjects(options: {
     const priorPlan = decodePlanning(previous.planning)
     const planning = input.planning === undefined ? priorPlan : validatePlanning(input.planning, priorPlan, scene, foundationModels)
     const row = await db.updateTable('t3_project').set({ name, notes: input.notes ?? previous.notes, scene: JSON.stringify(scene), foundations: foundations ? JSON.stringify(foundations) : null, foundationModels: foundationModels ? JSON.stringify(foundationModels) : null, planning: planning ? JSON.stringify(planning) : null, revision: input.revision + 1, updatedAt: new Date().toISOString() })
-      .where('id', '=', projectId).where('revision', '=', input.revision)
+      .where('id', '=', projectId).where('revision', '=', input.revision).where('archivedAt', 'is', null)
       .where(eb => eb.or([eb('ownerId', '=', user.id), eb.exists(eb.selectFrom('t3_project_member').select('projectId').whereRef('projectId', '=', 't3_project.id').where('userId', '=', user.id).where('role', '=', 'editor'))]))
       .returningAll().executeTakeFirst()
     if (!row) throw new AccountError(409, 'El proyecto cambió. Recargalo antes de guardar.')
@@ -303,7 +365,7 @@ export async function createProjects(options: {
     }
     await db.transaction().execute(async tx => {
       const updated = await tx.updateTable('t3_project').set({ scene: JSON.stringify(scene), foundations: JSON.stringify(foundations), foundationModels: JSON.stringify(FoundationModelsSchema.parse(models)), revision: revision + 1, updatedAt: new Date().toISOString() })
-        .where('id', '=', projectId).where('revision', '=', revision)
+        .where('id', '=', projectId).where('revision', '=', revision).where('archivedAt', 'is', null)
         .where(eb => eb.or([eb('ownerId', '=', user.id), eb.exists(eb.selectFrom('t3_project_member').select('projectId').whereRef('projectId', '=', 't3_project.id').where('userId', '=', user.id).where('role', '=', 'editor'))]))
         .returning('id').executeTakeFirst()
       if (!updated) throw new AccountError(409, 'El proyecto cambió o ya no podés editarlo.')
@@ -328,7 +390,7 @@ export async function createProjects(options: {
     const foundations = previous.foundations ? ProjectFoundationsSchema.parse(previous.foundations) : null
     await db.transaction().execute(async tx => {
       const updated = await tx.updateTable('t3_project').set({ name: previous.name, notes: previous.notes, scene: JSON.stringify(scene), foundations: foundations ? JSON.stringify(foundations) : null, foundationModels: foundationModels ? JSON.stringify(foundationModels) : null, revision: revision + 1, updatedAt: new Date().toISOString() })
-        .where('id', '=', projectId).where('revision', '=', revision)
+        .where('id', '=', projectId).where('revision', '=', revision).where('archivedAt', 'is', null)
         .where(eb => eb.or([eb('ownerId', '=', user.id), eb.exists(eb.selectFrom('t3_project_member').select('projectId').whereRef('projectId', '=', 't3_project.id').where('userId', '=', user.id).where('role', '=', 'editor'))]))
         .returning('id').executeTakeFirst()
       if (!updated) throw new AccountError(409, 'El proyecto cambió o ya no podés editarlo.')
@@ -347,7 +409,14 @@ export async function createProjects(options: {
       const user = await accounts.requireUser(request)
       const method = request.method ?? 'GET'
       if (!['GET', 'HEAD'].includes(method)) await accounts.rateLimit(request, 'project-mutation', 60, user.id)
-      if (path === '/api/projects' && method === 'GET') { accountJson(response, 200, { projects: await list(user) }); return true }
+      if (path === '/api/projects' && method === 'GET') {
+        const [projects, archived] = await Promise.all([
+          list(user),
+          db.selectFrom('t3_project').select('id').where('ownerId', '=', user.id).where('archivedAt', 'is not', null).limit(1).executeTakeFirst(),
+        ])
+        accountJson(response, 200, { projects, ...(archived ? { hasArchived: true } : {}) }); return true
+      }
+      if (path === '/api/projects/archived' && method === 'GET') { accountJson(response, 200, { projects: await listArchived(user) }); return true }
       if (path === '/api/projects' && method === 'POST') {
         const input = parseInput(z.object({ name: nameSchema, notes: notesSchema.optional(), template: z.literal('t3').optional() }).strict(), await accountBody(request))
         accountJson(response, 201, { project: await create(user, input) }); return true
@@ -361,10 +430,20 @@ export async function createProjects(options: {
           accountJson(response, 200, { project: await restoreCheckpoint(user, projectId, checkpointId, input.revision) }); return true
         }
       }
-      const match = /^\/api\/projects\/([a-f0-9-]{36})(?:\/(clone|members)(?:\/([a-zA-Z0-9-]+))?)?$/.exec(path)
+      const match = /^\/api\/projects\/([a-f0-9-]{36})(?:\/(clone|members|archive|restore)(?:\/([a-zA-Z0-9-]+))?)?$/.exec(path)
       if (!match) throw new AccountError(404, 'Ruta no encontrada.')
       const [, id, action, memberId] = match
       if (!action && method === 'GET') { accountJson(response, 200, { project: await get(user, id) }); return true }
+      if ((action === 'archive' || action === 'restore') && !memberId && method === 'POST') {
+        const input = parseInput(z.object({ revision: revisionSchema }).strict(), await accountBody(request))
+        await changeArchive(user, id, input.revision, action === 'archive')
+        accountJson(response, 200, { ok: true }); return true
+      }
+      if (!action && method === 'DELETE') {
+        const input = parseInput(z.object({ revision: revisionSchema, confirmName: z.string().min(1).max(120) }).strict(), await accountBody(request))
+        await deleteProject(user, id, input.revision, input.confirmName)
+        accountJson(response, 200, { ok: true }); return true
+      }
       if (!action && method === 'PUT') {
         const input = parseInput(z.object({ revision: revisionSchema, name: nameSchema.optional(), notes: notesSchema.optional(), scene: z.unknown().optional(), foundations: z.unknown().optional(), levels: z.unknown().optional(), activeLevelId: z.string().optional(), planning: z.unknown().optional() }).strict(), await accountBody(request, 4 * 1024 * 1024))
         accountJson(response, 200, { project: await save(user, id, input) }); return true
@@ -386,12 +465,14 @@ export async function createProjects(options: {
           const target = await db.selectFrom('user').selectAll().where('email', '=', input.email).executeTakeFirst()
           if (!target || target.suspended) throw new AccountError(404, 'No hay una cuenta activa con ese email.')
           if (target.id === user.id) throw new AccountError(400, 'Ya sos propietario de este proyecto.')
+          await requireAccess(user, id, 'owner')
           await db.insertInto('t3_project_member').values({ projectId: id, userId: target.id, role: input.role, createdAt: new Date().toISOString() })
             .onConflict(oc => oc.columns(['projectId', 'userId']).doUpdateSet({ role: input.role })).execute()
           accountJson(response, 200, { ok: true }); return true
         }
         if (memberId && method === 'DELETE') {
           await accountBody(request)
+          await requireAccess(user, id, 'owner')
           await db.deleteFrom('t3_project_member').where('projectId', '=', id).where('userId', '=', memberId).execute()
           accountJson(response, 200, { ok: true }); return true
         }
@@ -403,6 +484,6 @@ export async function createProjects(options: {
     }
     return true
   }
-  return { createGenerated, handle, access, requireAccess, get, list, create, save, saveScene, applyFoundationVersion, listCheckpoints, restoreCheckpoint }
+  return { createGenerated, handle, access, requireAccess, get, list, create, save, saveScene, applyFoundationVersion, listCheckpoints, restoreCheckpoint, flushProjectCleanup }
 }
 export type Projects = Awaited<ReturnType<typeof createProjects>>

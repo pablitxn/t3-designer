@@ -1,9 +1,35 @@
 import { polygonCentroid, segmentWall, wallLength, wallRotation } from '@t3-designer/geometry'
 import { splitTargetBuildingFootprint } from '../data/apartment-placement.ts'
-import { DesignCustomizationSchema, LightSourceSchema, ProjectSnapshotSchema, WallSchema, defaultDesignCustomization, getAssetMobility, isFixtureMovable, pointInEditorPolygon, type ArchitectureVariant, type DesignCustomization, type FixedLight, type Fixture, type FurnitureLayout, type LightSource, type Point2D, type ProjectEditor, type ProjectSnapshot, type Wall } from '@t3-designer/scene-schema'
+import { pendantDrop, validDrop } from '../lib/pendant-light.ts'
+import { floorFinishOffset } from '../lib/fixture-sizing.ts'
+import { isMonsteraRug } from '../lib/monstera-rug.ts'
+import { DesignCustomizationSchema, LightSourceSchema, ProjectSnapshotSchema, WallSchema, defaultDesignCustomization, fixtureDimensions, getAssetMobility, isFixtureMovable, pointInEditorPolygon, type ArchitectureVariant, type DesignCustomization, type FixedLight, type Fixture, type FurnitureLayout, type LightSource, type Orientation, type Point2D, type ProjectEditor, type ProjectSnapshot, type Wall } from '@t3-designer/scene-schema'
 
 export type EditorSnapshot = ProjectSnapshot & { editor: ProjectEditor }
 export type TrialSelection = { layoutId: string; fixtureId: string }
+
+/** Resolve a private inspection against the loaded scene only. An asset may
+ * appear more than once, so never guess which instance the link refers to. */
+export function fixtureInspection(snapshot: ProjectSnapshot, hash: string, alternateAssetId?: (fixture: Fixture) => string | undefined) {
+  const prefix = '#inspect?'
+  if (!hash.startsWith(prefix)) return null
+  const params = new URLSearchParams(hash.slice(prefix.length))
+  const architecture = getActiveArchitecture(snapshot)
+  const layout = architecture.layouts.find(item => item.id === params.get('layout'))
+  if (!layout) return null
+  const assetId = params.get('asset')
+  if (!assetId) return null
+  let matches = layout.fixtures.filter(item => item.assetId === assetId)
+  if (!matches.length && alternateAssetId) matches = layout.fixtures.filter(item => alternateAssetId(item) === assetId)
+  // Matching bedside tables share a model. A fixture can disambiguate them
+  // only within the requested layout and only if it uses that asset.
+  const fixtures = params.getAll('fixture')
+  if (fixtures.length > 1) return null
+  if (fixtures.length === 1) matches = matches.filter(item => item.id === fixtures[0])
+  if (matches.length !== 1) return null
+  return { architectureId: architecture.id, layoutId: layout.id, fixtureId: matches[0].id }
+}
+
 export type FixtureEdit = Partial<Pick<Fixture, 'position' | 'rotation' | 'roomId' | 'label'>>
 export type PartitionInput = Pick<Wall, 'id' | 'from' | 'to' | 'height' | 'thickness'>
 const epsilon = 1e-8
@@ -98,7 +124,8 @@ export function syncActiveScene(snapshot: ProjectSnapshot): EditorSnapshot {
     if (isFixtureMovable(original, snapshot.assets.find(asset => asset.id === original.assetId))) continue
     const candidate = snapshot.fixtures.find(fixture => fixture.id === original.id)
     if (!candidate || candidate.assetId !== original.assetId || candidate.roomId !== original.roomId
-      || candidate.rotation !== original.rotation || candidate.position.some((value, axis) => value !== original.position[axis])
+      || candidate.rotation !== original.rotation || candidate.pitch !== original.pitch || candidate.roll !== original.roll
+      || candidate.position.some((value, axis) => value !== original.position[axis])
       || isFixtureMovable(candidate, snapshot.assets.find(asset => asset.id === candidate.assetId))) throw new Error('Fixed objects cannot be rearranged')
   }
   for (const candidate of snapshot.fixtures) {
@@ -187,6 +214,10 @@ export function duplicateLayout(snapshot: ProjectSnapshot, id: string, name: str
   return replaceArchitecture(next, { ...architecture, activeLayoutId: id, layouts: [...architecture.layouts, layout] })
 }
 
+function initialAngles([pitch, rotation, roll]: Orientation = [0, 0, 0]) {
+  return { rotation, ...(pitch ? { pitch } : {}), ...(roll ? { roll } : {}) }
+}
+
 /** A trial always branches from the current layout. A fitted slot retains
  * its physical envelope and lock even when the new model is movable. */
 export function tryModelInCopy(snapshot: ProjectSnapshot, layoutId: string, name: string, assetId: string,
@@ -199,13 +230,21 @@ export function tryModelInCopy(snapshot: ProjectSnapshot, layoutId: string, name
   const previous = copy.assets.find(entry => entry.id === original?.assetId)
   if (!original || !previous || previous.id === asset.id) throw new Error('Select a different model')
   const fixed = !isFixtureMovable(original, previous)
+  const drop = !fixed && pendantDrop(asset)
+  const angles = initialAngles(fixed ? undefined : asset.defaultOrientation)
+  const height = fixtureDimensions(angles, asset.dimensions)[1]
+  const [x, , z] = original.position
+  const rug = !fixed && isMonsteraRug(asset)
   const replacement: Fixture = {
-    id: original.id, roomId: original.roomId, position: original.position, rotation: original.rotation,
+    id: original.id, roomId: original.roomId, ...angles, rotation: original.rotation,
+    position: drop ? [x, fixtureSurfaceAt(copy, [x, z]).ceiling - height, z]
+      : rug ? [x, fixtureSurfaceAt(copy, [x, z]).floor + floorFinishOffset, z] : original.position,
     assetId: asset.id, label: asset.label, evidence: asset.evidence, placementStatus: 'estimated',
     mobility: fixed ? 'fixed' : getAssetMobility(asset),
     ...(fixed ? { dimensions: original.dimensions ?? [...previous.dimensions] as Fixture['dimensions'] } : {}),
     ...(asset.light ? { light: structuredClone(asset.light) } : {}),
   }
+  if (drop || rug) validatePosition(copy, replacement.position, asset.id, height)
   return replaceFixtures(copy, copy.fixtures.map(item => item === original ? replacement : item))
 }
 
@@ -223,7 +262,7 @@ export function fixtureSurfaceAt(snapshot: ProjectSnapshot, point: Point2D) {
   return { floor: region?.floorElevation ?? snapshot.geometry.floor.elevation, ceiling: region?.ceilingElevation ?? snapshot.geometry.ceiling.elevation }
 }
 
-function validatePosition(snapshot: ProjectSnapshot, position: Fixture['position'], assetId: string) {
+function validatePosition(snapshot: ProjectSnapshot, position: Fixture['position'], assetId: string, fittedHeight?: number) {
   if (position.length !== 3 || !position.every(Number.isFinite)) throw new Error('Invalid position')
   const surface = fixtureSurfaceAt(snapshot, [position[0], position[2]])
   if (position[1] < surface.floor - epsilon) throw new Error('Object extends below the floor')
@@ -231,11 +270,36 @@ function validatePosition(snapshot: ProjectSnapshot, position: Fixture['position
   if (snapshot.apartment.floorOpenings?.some(opening => pointInPolygon([position[0], position[2]], opening.polygon))) throw new Error('Object must stay outside the stair opening')
   const asset = snapshot.assets.find(item => item.id === assetId)
   if (!asset) throw new Error('Unknown asset')
-  if (position[1] + asset.dimensions[1] > surface.ceiling + epsilon) throw new Error('Object extends above the ceiling')
+  if (position[1] + (fittedHeight ?? asset.dimensions[1]) > surface.ceiling + epsilon) throw new Error('Object extends above the ceiling')
 }
 
 function requireMovable(snapshot: ProjectSnapshot, fixture: Fixture) {
   if (!isFixtureMovable(fixture, snapshot.assets.find(asset => asset.id === fixture.assetId))) throw new Error('Fixed objects cannot be rearranged')
+}
+
+/** Floor-standing objects stay on the floor, suspended lights at the ceiling,
+ * and raised objects (for example wall art) rotate around their centre. */
+export function orientFixture(snapshot: ProjectSnapshot, id: string, pitch: number, roll: number): EditorSnapshot {
+  const next = ensureEditor(snapshot)
+  const original = next.fixtures.find(item => item.id === id)
+  const asset = next.assets.find(item => item.id === original?.assetId)
+  if (!original || !asset) throw new Error('Unknown object')
+  requireMovable(next, original)
+  if ((original.pitch ?? 0) === pitch && (original.roll ?? 0) === roll) return next
+  const updated = { ...original }
+  if (pitch === 0) delete updated.pitch
+  else updated.pitch = pitch
+  if (roll === 0) delete updated.roll
+  else updated.roll = roll
+  const [x, y, z] = original.position
+  const { floor, ceiling } = fixtureSurfaceAt(next, [x, z])
+  const before = fixtureDimensions(original, asset.dimensions)[1]
+  const height = fixtureDimensions(updated, asset.dimensions)[1]
+  // Legacy placements leave a 15 mm allowance above the slab.
+  const bottom = pendantDrop(asset, original) ? ceiling - height
+    : Math.abs(y - floor) <= .015 + epsilon ? y : y + (before - height) / 2
+  updated.position = [x, Number(bottom.toFixed(9)), z]
+  return replaceFixtures(next, next.fixtures.map(item => item === original ? updated : item))
 }
 
 export function updateFixture(snapshot: ProjectSnapshot, id: string, patch: FixtureEdit): EditorSnapshot {
@@ -244,15 +308,33 @@ export function updateFixture(snapshot: ProjectSnapshot, id: string, patch: Fixt
   if (patch.position !== undefined || patch.rotation !== undefined || patch.roomId !== undefined) requireMovable(next, original)
   if (patch.rotation !== undefined && !Number.isFinite(patch.rotation)) throw new Error('Invalid rotation')
   let roomId = patch.roomId ?? original.roomId
+  const asset = next.assets.find(item => item.id === original.assetId)
+  let drop = asset && pendantDrop(asset, original)
   if (patch.position) {
+    if (drop) {
+      // A horizontal drag follows the local ceiling. Editing Y shortens or
+      // lengthens the cord while the rose stays attached to that ceiling.
+      const [x, y, z] = patch.position
+      if (!Number.isFinite(y)) throw new Error('Invalid position')
+      const { ceiling } = fixtureSurfaceAt(next, [x, z])
+      const tilted = original.pitch || original.roll
+      if (!tilted && Math.abs(y - original.position[1]) > epsilon) drop = Number((ceiling - y).toFixed(9))
+      if (!validDrop(drop)) throw new Error('Pendant drop outside the available cord length')
+      const height = tilted && asset ? fixtureDimensions(original, asset.dimensions)[1] : drop
+      patch = { ...patch, position: [x, Number((ceiling - height).toFixed(9)), z] }
+    }
     // Only an explicit horizontal move of a floor-standing object follows a
     // regional change. Loading variants and intentionally raised objects do not.
-    if (next.apartment.floorRegions?.length && patch.position[1] === original.position[1]
-      && (patch.position[0] !== original.position[0] || patch.position[2] !== original.position[2])
-      && Math.abs(original.position[1] - fixtureSurfaceAt(next, [original.position[0], original.position[2]]).floor) < .01) {
-      patch = { ...patch, position: [patch.position[0], fixtureSurfaceAt(next, [patch.position[0], patch.position[2]]).floor, patch.position[2]] }
+    if (!drop && next.apartment.floorRegions?.length && patch.position && patch.position[1] === original.position[1]
+      && (patch.position[0] !== original.position[0] || patch.position[2] !== original.position[2])) {
+      const [x, y, z] = patch.position
+      const from = fixtureSurfaceAt(next, [original.position[0], original.position[2]]).floor
+      const to = fixtureSurfaceAt(next, [x, z]).floor
+      // Preserve the finish above the structural slab when dragging furniture.
+      if (from !== to && Math.abs(y - from) < .01) {
+        patch = { ...patch, position: [x, to + (y - from), z] }
+      }
     }
-    validatePosition(next, patch.position!, original.assetId)
     if (patch.roomId === undefined) roomId = next.apartment.rooms.find(room => pointInPolygon([patch.position![0], patch.position![2]], room.polygon))?.id ?? roomId
   }
   if (!next.apartment.rooms.some(room => room.id === roomId)) throw new Error('Unknown room')
@@ -261,6 +343,11 @@ export function updateFixture(snapshot: ProjectSnapshot, id: string, patch: Fixt
     ...(patch.position ? { position: [...patch.position] as Fixture['position'] } : {}),
     ...(patch.rotation !== undefined ? { rotation: ((patch.rotation % fullTurn) + fullTurn) % fullTurn } : {}),
   }
+  if (drop && asset && patch.position) {
+    if (drop === asset.dimensions[1]) delete updated.dimensions
+    else updated.dimensions = [asset.dimensions[0], drop, asset.dimensions[2]]
+  }
+  if (patch.position && asset) validatePosition(next, updated.position, asset.id, fixtureDimensions(updated, asset.dimensions)[1])
   return replaceFixtures(next, next.fixtures.map(item => item.id === id ? updated : item))
 }
 export function addFixture(snapshot: ProjectSnapshot, assetId: string, id: string, roomId = snapshot.apartment.rooms[0].id, position?: Fixture['position']): EditorSnapshot {
@@ -268,10 +355,18 @@ export function addFixture(snapshot: ProjectSnapshot, assetId: string, id: strin
   requireId(id)
   if (!asset || !room || next.fixtures.some(item => item.id === id)) throw new Error('Invalid object instance')
   if (getAssetMobility(asset) !== 'movable') throw new Error('Fixed objects cannot be added as furniture')
-  const [x, z] = polygonCentroid(room.polygon)
-  const placement: Fixture['position'] = position ? [...position] : [x, fixtureSurfaceAt(next, [x, z]).floor, z]
-  validatePosition(next, placement, assetId)
-  const fixture: Fixture = { id, assetId, roomId, label: asset.label, position: placement, rotation: 0, evidence: asset.evidence, placementStatus: 'estimated', mobility: getAssetMobility(asset), ...(asset.light ? { light: structuredClone(asset.light) } : {}) }
+  const [x, z] = position ? [position[0], position[2]] : polygonCentroid(room.polygon)
+  const { floor, ceiling } = fixtureSurfaceAt(next, [x, z])
+  const drop = pendantDrop(asset)
+  const angles = initialAngles(asset.defaultOrientation)
+  const height = fixtureDimensions(angles, asset.dimensions)[1]
+  const base = isMonsteraRug(asset) ? floor + floorFinishOffset : floor
+  const placement: Fixture['position'] = position ? [...position] : [x, drop ? ceiling - height : base, z]
+  const length = drop && (angles.pitch || angles.roll ? drop : Number((ceiling - placement[1]).toFixed(9)))
+  if (length !== undefined && !validDrop(length)) throw new Error('Pendant drop outside the available cord length')
+  const fixture: Fixture = { id, assetId, roomId, label: asset.label, position: placement, ...angles, evidence: asset.evidence, placementStatus: 'estimated', mobility: getAssetMobility(asset), ...(asset.light ? { light: structuredClone(asset.light) } : {}) }
+  if (length && length !== drop) fixture.dimensions = [asset.dimensions[0], length, asset.dimensions[2]]
+  validatePosition(next, placement, assetId, fixtureDimensions(fixture, asset.dimensions)[1])
   return replaceFixtures(next, [...next.fixtures, fixture])
 }
 export function removeFixture(snapshot: ProjectSnapshot, id: string): EditorSnapshot {

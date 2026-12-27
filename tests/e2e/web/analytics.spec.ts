@@ -18,6 +18,7 @@ test.skip(process.env.T3_ANALYTICS_E2E !== '1', 'Run with playwright.analytics.c
 const websiteId = '00000000-0000-4000-8000-000000000001'
 const policyVersion = `${POLICY_VERSION}:${siteConfigFixture.privacyRevision}`
 test.beforeEach(async ({ context }) => {
+  await context.route('**/api/me', route => route.fulfill({ status: 401, json: {} }))
   await context.route('**/site-config.json', route => {
     const disabledPort = String(process.env.T3_ANALYTICS_DISABLED_E2E_PORT ?? 4176)
     return new URL(route.request().url()).port === disabledPort
@@ -207,7 +208,17 @@ test('the object workshop sends no analytics events or product data after consen
   const capture = await interceptAnalytics(page)
   const productUrl = 'https://store.example.com/products/private-sofa?owner=person@example.invalid#private-choice'
   const notes = 'Private household preferences and person@example.invalid'
+  const object = {
+    id: 'existing', jobId: 'earlier', label: 'Household model', kind: 'wingback-chair', dimensions: [.8, 1, .9],
+    createdAt: '2026-10-01T12:00:00Z', source: { url: productUrl, description: 'Chair', dimensionalStatus: 'user-supplied' },
+    fidelityStatus: 'draft', warnings: [], files: { preview: '/demo-assets/dyvlinge-v1/preview.png', model: '#model', blend: '#blend', manifest: '#manifest', request: '#request' },
+  }
   const jobs: Job[] = []
+  await page.goto('/#building')
+  await page.getByTestId('analytics-accept').click()
+  await expect.poll(() => capture.payloads.filter(item => !item.payload.name).length).toBe(1)
+  await idle(page)
+  const postsBeforeWorkshop = capture.posts.length
   await page.route(url => url.pathname.startsWith('/api/'), async route => {
     const request = route.request()
     const path = new URL(request.url()).pathname
@@ -217,7 +228,11 @@ test('the object workshop sends no analytics events or product data after consen
       status: 'ok', codex: { available: true, authenticated: true, authMode: 'chatgpt' },
       blender: { available: true }, activeJobId: null,
     } })
-    if (path === '/api/assets') return route.fulfill({ json: { assets: [] } })
+    if (path === '/api/assets') return route.fulfill({ json: { assets: [object] } })
+    if (path === '/api/assets/existing' && request.method() === 'PATCH') {
+      expect(request.postDataJSON()).toEqual({ version: 0, comments: notes })
+      return route.fulfill({ json: { asset: { ...object, library: { version: 1, comments: notes } } } })
+    }
     if (path === '/api/jobs' && request.method() === 'POST') {
       const input = request.postDataJSON() as Job['input']
       expect(input).toEqual({ url: productUrl, notes })
@@ -239,14 +254,16 @@ test('the object workshop sends no analytics events or product data after consen
     })
     return route.fulfill({ status: 404, json: { error: 'Unexpected test route' } })
   })
-  await page.goto('/#building')
-  await page.getByTestId('analytics-accept').click()
-  await expect.poll(() => capture.payloads.filter(item => !item.payload.name).length).toBe(1)
-  await idle(page)
-  const postsBeforeWorkshop = capture.posts.length
   await page.goto('/app/assets')
   await expect(page.locator('.asset-workshop')).toBeVisible()
+  await page.getByRole('button', { name: 'Review Household model' }).click()
+  await page.getByRole('button', { name: 'Add comment' }).click()
+  await page.getByRole('textbox', { name: 'Comments' }).fill(notes)
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(page.getByText(notes, { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Back to library' }).click()
   await page.getByLabel('Product link', { exact: true }).fill(productUrl)
+  await page.getByRole('button', { name: 'Details', exact: true }).click()
   await page.getByLabel('Details and preferences', { exact: true }).fill(notes)
   await page.getByRole('button', { name: 'Create 3D object' }).click()
   await expect(page.locator('.workshop-notice')).toContainText('Request received')
@@ -292,6 +309,11 @@ test('prior public consent never loads or resumes analytics on account and priva
     id: projectId, name: projectName, notes: 'Private household notes', ownerId: 'private-user',
     role: 'viewer', revision: 1, createdAt: '2026-10-04T10:00:00Z', updatedAt: '2026-10-04T10:00:00Z', scene,
   }
+  await page.goto('/#building')
+  await page.getByTestId('analytics-accept').click()
+  await expect.poll(() => capture.payloads.filter(item => !item.payload.name).length).toBe(1)
+  await idle(page)
+  const allowedPosts = capture.posts.length
   await page.route(url => url.pathname.startsWith('/api/'), route => {
     const path = new URL(route.request().url()).pathname
     if (path === '/api/me') return route.fulfill({ json: { user: { id: 'private-user', name: 'Private person', email: privateEmail, role: 'user' } } })
@@ -299,16 +321,22 @@ test('prior public consent never loads or resumes analytics on account and priva
     if (path === `/api/projects/${projectId}`) return route.fulfill({ json: { project } })
     return route.fulfill({ status: 404, json: { error: 'Unexpected test route' } })
   })
-  await page.goto('/#building')
-  await page.getByTestId('analytics-accept').click()
-  await expect.poll(() => capture.payloads.filter(item => !item.payload.name).length).toBe(1)
-  await idle(page)
-  const allowedPosts = capture.posts.length
+  // A signed-in session can replace a guest while a history entry is frozen.
+  await page.evaluate(() => {
+    window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }))
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
+  })
+  await expect(page).toHaveURL(/\/app$/)
+  await expect(page.getByRole('heading', { name: 'My projects', exact: true })).toBeVisible()
+  expect(capture.scripts).toHaveLength(1)
+  expect(capture.posts).toHaveLength(allowedPosts)
   const privateRoutes = [
-    { path: `/login?email=${privateEmail}`, heading: 'A space for your ideas.' },
+    { path: '/', heading: 'My projects' },
+    { path: '/#apartment', heading: 'My projects' },
+    { path: `/login?email=${privateEmail}`, heading: 'My projects' },
     { path: '/invite#token=private-invitation-token', heading: 'Welcome to T3 Designer' },
     { path: '/recover#token=private-recovery-token', heading: 'Choose a new password' },
-    { path: '/app', heading: 'Make room for your next idea.' },
+    { path: '/app', heading: 'My projects' },
     { path: `/app/projects/${projectId}`, heading: projectName },
   ]
   for (const route of privateRoutes) {

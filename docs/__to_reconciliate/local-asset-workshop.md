@@ -1,6 +1,6 @@
 # Object workshop: hosted API and local development
 
-The Objects workspace creates furniture drafts from a product URL. The API, job
+The Objects workspace creates furniture drafts from a product URL or photos. The API, job
 queue, Blender modelling/rendering and private asset storage run on the backend.
 Production uses the OpenAI Responses API with a server-side API key. Each attempt
 reserves application credits; model inference and web research use the Internet.
@@ -15,8 +15,8 @@ to activate the first administrator, assign an existing library and enable
 generation with credits and request limits. The same pipeline runs locally and
 in the single-worker production container.
 
-The private navigation also exposes [Consumo](credits-billing.md#consumo-privado-de-generaciones)
-at `/app/usage`: application credits and provider-reported model usage, with one
+Select the avatar and open [Usage](credits-billing.md#consumo-privado-de-generaciones)
+in **Settings** or follow `/app/usage` to see credits and model usage, with one
 row per attempt and its individual calls. It only covers generations invoked by
 T3, not the total usage of the operator's Codex account. Keep `usage.sqlite` with
 the account/job databases and library files when backing up or restoring.
@@ -72,22 +72,23 @@ in production. See the private-projects deployment boundary before exposure.
 
 ## Create and review
 
-1. Paste a public HTTP(S) product URL. Add color, variant and visual details in
-   the description if useful. Optionally attach up to four PNG/JPEG/WebP photos
-   (5 MB each). Without attachments, the backend attempts to retrieve product
-   photos from Product JSON-LD or Open Graph metadata. Missing usable photos
-   pause the job for attachments; text alone no longer produces a blind draft.
+1. Paste a public HTTP(S) product link or a photo into the first field.
+   You can also drop photos there or use **Photos** to attach up to four
+   PNG, JPEG or WebP images (5 MB each). A photo alone is enough to start.
+   Without a link, the planner works from your photos, notes and measurements.
+   With a link alone, the backend looks for product photos in JSON-LD or
+   Open Graph metadata. The job pauses if it needs clearer photos.
 2. Optionally enter **width, height, depth in centimetres**. The backend stores
    metres in that order. Explicit dimensions take precedence over website data
    and are labelled as user supplied.
-3. Create the object. Once the server accepts it, the form clears and the
-   **Live generation** panel selects that creation. A failed submission keeps
+3. Select the cube button and confirm the credit cost. Once the server accepts
+   the request, the form clears and **Activity** selects it. A failed submission keeps
    your draft, and edits made while submitting are preserved. A single worker
    researches one job at a time; other jobs remain queued. A maximum of 20
    active/queued jobs prevents accidental floods.
 4. If reliable outer dimensions or visual references are missing, answer the
    questions shown in the job card. Attach photos or add dimensions as needed.
-   A photo-only clarification is sufficient when photographs were requested.
+   You can reply with just measurements or photos.
 5. The worker renders perspective, front and side views and sends those images
    together with the product photos to a separate model call for visual review. The
    review can accept, return a corrected recipe, or ask for missing evidence.
@@ -99,6 +100,14 @@ in production. See the private-projects deployment boundary before exposure.
    The original files remain immutable. Download GLB, editable Blender
    source and manifest. Source URLs, measurement status and limitations remain
    attached to the asset.
+
+Use the magnifying glass in **Library** to search. Press Escape or select
+the magnifying glass again to close the search and restore the full list.
+Open an object and choose **Edit details** to set its **Default orientation**.
+Choose a preset or enter X, Y and Z angles in degrees. The 3D preview and
+measurements update as you edit. Saving changes the default for new
+[project placements](apartment-editor.md#try-an-arrangement) and leaves the
+original model files intact.
 
 Cancellation aborts the active inference request or Blender process and prevents publication.
 Failed or cancelled jobs can be retried. Every attempt gets a fresh workspace

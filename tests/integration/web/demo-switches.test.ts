@@ -30,6 +30,13 @@ test('each wall switch is usable from the living room and cannot be reached thro
   }
 })
 
+test('looking up at the visible pendant operates the same light as the wall switches', () => {
+  const pose = { ...stand, x: pendant.x, z: pendant.z + 1, yaw: 0, pitch: Math.atan2(pendant.ceiling - pendant.drop - stand.eyeHeight, 1) }
+  assert.ok(aimsAtDemoSwitch(world, pose))
+  const wall = { center: [pendant.x, pendant.z + .55] as [number, number], halfWidth: .8, halfDepth: .05, bottom: 0, top: 3, cos: 1, sin: 0 }
+  assert.ok(!aimsAtDemoSwitch({ ...world, blockers: [...world.blockers, wall] }, pose))
+})
+
 test('the pendant clears walking height and blocks jumping into the shade even after opening doors', () => {
   assert.equal(world.staticBlockers.length, baseline.staticBlockers.length + 1)
   const updated = withWalkDoorStates(world, {})

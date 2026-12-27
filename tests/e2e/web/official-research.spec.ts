@@ -1,3 +1,4 @@
+import { projectTools } from './studio-helpers'
 import { expect, test } from '@playwright/test'
 import type { FoundationOfficialResearch } from '@t3-designer/scene-schema'
 import { foundationAgentFixture, projectPath } from './foundation-agent-fixture'
@@ -63,6 +64,7 @@ test('research is visible during acquisition and accepted research survives a pr
   // A copied project can retain accepted research without the original run history.
   await page.route('**/foundation-agent', route => route.fulfill({ json: { runs: [], versions: [] } }))
   await page.reload()
+  await projectTools(page)
   await page.locator('summary').filter({ hasText: /^Agentes de vivienda y edificio$/ }).click()
   const card = page.getByTestId('foundation-agent-building').getByTestId('official-research')
   await expect(card.getByText('Referencia de parcela registrada: 123', { exact: true })).toBeVisible()

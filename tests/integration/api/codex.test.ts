@@ -25,6 +25,57 @@ const reviewResponse = (verdict: 'accept' | 'revise' | 'needs_input', value: unk
   questions: verdict === 'needs_input' ? ['¿Tenés una foto de perfil?'] : [], recipeJson: value ? JSON.stringify(value) : '',
 })
 
+test('only the green Monstera product uses the thin rug recipe and overhead review', async () => {
+  const job = AssetRequestSchema.parse(JSON.parse(await readFile(new URL('../../../scripts/blender/fixtures/monstera-job.json', import.meta.url), 'utf8')))
+  const reference = { url: job.source.url + '&cmpid=test', notes: '' }
+  assert.match(productPrompt(reference), /kind rug with parameters \{"sku":"C-MONSTERA"\}/)
+  assert.match(reviewPrompt(job, 1), /front render is overhead/)
+  assert.equal(parsePlanResponse(response(job), reference).status, 'ready')
+  assert.doesNotMatch(productPrompt(input), /C-MONSTERA/)
+  assert.throws(() => parsePlanResponse(response(job), input))
+})
+
+test('Orane uses the chosen ceiling drop and keeps the model specific to the product URL', async () => {
+  const job = AssetRequestSchema.parse(JSON.parse(await readFile(new URL('../../../scripts/blender/fixtures/orane-job.json', import.meta.url), 'utf8')))
+  const reference = { url: job.source.url + '?utm_source=shopping', notes: '' }
+  assert.match(productPrompt(reference), /pendant-light with parameters \{"sku":"202688"\}/)
+  assert.equal(parsePlanResponse(response(job), reference).status, 'needs_input')
+  const request = { ...reference, dimensions: job.dimensions }
+  assert.deepEqual(parsePlanResponse(response(job), request).recipe?.dimensions, job.dimensions)
+  const other = { ...request, url: request.url.replace('92365', '92366') }
+  assert.doesNotMatch(productPrompt(other), /pendant-light/)
+  assert.throws(() => parsePlanResponse(response(job), other), /no cumple/)
+  assert.throws(() => parsePlanResponse(response(job), { ...request, dimensions: [.78, .12, .78] }), /no cumple/)
+})
+
+test('SELJE uses the localized Etsy listing and preserves the splayed footprint', async () => {
+  const job = JSON.parse(await readFile(new URL('../../../scripts/blender/fixtures/selje-job.json', import.meta.url), 'utf8'))
+  const url = job.source.url.replace('www.', '') + '?ref=elp_anchor_listing'
+  assert.equal(parsePlanResponse(response(job), { url, notes: '' }).status, 'needs_input')
+  const product = { url, notes: '', dimensions: job.dimensions }
+  for (const link of [url, 'https://www.etsy.com/uk/listing/4512025014/discontinued-ikea-selje-retro-metal', 'https://etsy.com/listing/4512025014/']) {
+    const request = { ...product, url: link }
+    assert.match(productPrompt(request), /"model":"selje-white"/)
+    assert.equal(parsePlanResponse(response(job), request).recipe?.source.url, link)
+  }
+  for (const link of [input.url, url.replace('etsy.com', 'etsy.com.example.org'), url.replace('5014', '50140'), job.source.url + '/x']) {
+    const request = { ...product, url: link }
+    assert.doesNotMatch(productPrompt(request), /selje-white/)
+    assert.throws(() => parsePlanResponse(response(job), request), /no cumple/)
+  }
+  assert.throws(() => parsePlanResponse(response(job), { ...product, dimensions: [.34, .555, .37] }), /no cumple/)
+  assert.equal(AssetRequestSchema.safeParse({ ...job, parameters: { model: 'selje-blue' } }).success, false)
+})
+
+test('only the referenced H&M HOME article offers the rice paper lamp recipe', () => {
+  const url = 'https://www2.hm.com/fr_fr/productpage.1277534002.html'
+  const prompt = productPrompt({ url, notes: '' })
+  assert.match(prompt, /"floor-lamp"/)
+  assert.match(prompt, /"sku":"1277534002"/)
+  assert.ok(prompt.includes('[0.369,1.214,0.369]'))
+  assert.doesNotMatch(productPrompt({ url: url.replace('4002', '4001'), notes: '' }), /floor-lamp/)
+})
+
 test('live activity exposes web actions while excluding reasoning and raw model output', () => {
   assert.deepEqual(webActivity({ type: 'item.completed', item: { type: 'web_search', id: 's1', query: 'IKEA product dimensions' } }),
     { kind: 'search', message: 'Consulta web completada', detail: 'IKEA product dimensions' })
@@ -45,6 +96,19 @@ test('Codex environment keeps the local auth location and excludes credentials f
   assert.equal(env.GITHUB_TOKEN, undefined)
   assert.equal(env.NODE_OPTIONS, undefined)
   assert.equal(codexConfig.forced_login_method, 'chatgpt')
+})
+
+test('photo-only planning does not invent a product page, a manufacturer or a product-specific recipe', () => {
+  const photo = { notes: '', referenceImageIds: [crypto.randomUUID()] }
+  const prompt = productPrompt(photo)
+  assert.match(prompt, /Use only the uploaded photos/)
+  assert.doesNotMatch(prompt, /OPEN the exact product URL|STRANDMON|the supplied URL/)
+  const invented = response({ ...recipe, source: { ...recipe.source, url: input.url, references: [input.url] } })
+  assert.equal(parsePlanResponse(invented, photo).status, 'needs_input')
+  const measured = parsePlanResponse(invented, { ...photo, dimensions: [1, .7, .8] })
+  assert.deepEqual(measured.recipe?.source, { description: recipe.source.description, dimensionalStatus: 'user-supplied' })
+  assert.throws(() => parsePlanResponse(response({ ...recipe, kind: 'wingback-chair', parameters: { seatDimensions: [.4, .4, .4] } }),
+    { ...photo, dimensions: [1, .7, .8] }), /no cumple/)
 })
 
 test('plans preserve trusted source URLs and enforce dimensions supplied by the user', () => {
@@ -79,6 +143,138 @@ test('the authored STRANDMON recipe cannot be silently used for another chair', 
   const chair = { ...recipe, kind: 'wingback-chair', dimensions: [.82, 1.01, .96], parameters: { seatDimensions: [.49, .45, .54] } }
   assert.throws(() => parsePlanResponse(response(chair), input), /no cumple/)
   assert.equal(parsePlanResponse(response(chair), { ...input, url: 'https://www.ikea.com/es/es/p/strandmon-20343224/' }).recipe?.kind, 'wingback-chair')
+})
+
+test('Kana selects one chair from the four-pack and retains the supplied variant through review', async () => {
+  const kana = JSON.parse(await readFile(new URL('../../../scripts/blender/fixtures/kana-job.json', import.meta.url), 'utf8'))
+  const product = { url: kana.source.url + '&gad_source=1', notes: '' }
+  const prompt = productPrompt(product)
+  assert.match(prompt, /"dining-chair"/)
+  assert.match(prompt, /"sku":"219117-616528"/)
+  assert.doesNotMatch(prompt, /516394-005/)
+  const plan = parsePlanResponse(response(kana), product)
+  assert.equal(plan.recipe?.source.url, product.url)
+  for (const url of [input.url, product.url.replace('616528', '616529'), product.url + '&id_c=']) {
+    assert.doesNotMatch(productPrompt({ ...product, url }), /219117-616528/)
+    assert.throws(() => parsePlanResponse(response(kana), { ...product, url }), /no cumple/)
+  }
+  assert.throws(() => parsePlanResponse(response(kana), { ...product, dimensions: [1.96, .79, .51] }), /no cumple/)
+  const other = AssetRequestSchema.parse({ ...recipe, dimensions: kana.dimensions, source: { ...recipe.source, url: input.url } })
+  assert.throws(() => parseReviewResponse(reviewResponse('revise', kana), other), /corrección válida/)
+})
+
+test('ANNA binds the Pine Green variant to one chair with the full shell depth', async () => {
+  const anna = JSON.parse(await readFile(new URL('../../../scripts/blender/fixtures/anna-job.json', import.meta.url), 'utf8'))
+  const product = { url: anna.source.url + '&gad_source=1', notes: '' }
+  const prompt = productPrompt(product)
+  assert.match(prompt, /"dining-chair"/)
+  assert.match(prompt, /"sku":"516394-005"/)
+  assert.doesNotMatch(prompt, /219117-616528/)
+  const plan = parsePlanResponse(response(anna), product)
+  assert.equal(plan.recipe?.source.url, product.url)
+  assert.deepEqual(plan.recipe?.dimensions, [.54, .81, .565])
+  for (const url of [product.url.split('?')[0], product.url.replace('516394-005', '516394-006'),
+    product.url.replace('.com/', '.com.example.org/'), product.url.replace('621382e', '621382ee'),
+    product.url + '&variant=', product.url + '&variant=516394-005']) {
+    assert.doesNotMatch(productPrompt({ ...product, url }), /"sku":"516394-005"/)
+    assert.throws(() => parsePlanResponse(response(anna), { ...product, url }), /no cumple/)
+  }
+  assert.throws(() => parsePlanResponse(response(anna), { ...product, dimensions: [.54, .81, .47] }), /no cumple/)
+  assert.throws(() => parsePlanResponse(response({ ...anna, parameters: { sku: '516394-006' } }), product), /no cumple/)
+  const other = AssetRequestSchema.parse({ ...recipe, dimensions: anna.dimensions, source: { ...recipe.source, url: input.url } })
+  assert.throws(() => parseReviewResponse(reviewResponse('revise', anna), other), /corrección válida/)
+})
+
+test('GAIA uses the triangular recipe only for the matching Amazon France product and size', async () => {
+  const gaia = JSON.parse(await readFile(new URL('../../../scripts/blender/fixtures/gaia-job.json', import.meta.url), 'utf8'))
+  const product = { url: 'https://www.amazon.fr/IDMarket-Table-Manger-Personnes-Plateau/dp/B0DSR63V1T/ref=asc_df_B0DSR63V1T?psc=1', notes: '' }
+  assert.match(productPrompt(product), /dining-table/)
+  assert.doesNotMatch(productPrompt(input), /dining-table/)
+  assert.equal(AssetRequestSchema.parse(gaia).kind, 'dining-table')
+  assert.equal(parsePlanResponse(response(gaia), product).recipe?.source.url, product.url)
+  for (const url of [input.url, product.url.replace('V1T/', 'V1TX/'), product.url.replace('amazon.fr', 'example.com')]) {
+    assert.throws(() => parsePlanResponse(response(gaia), { ...product, url }), /no cumple/)
+  }
+  assert.throws(() => parsePlanResponse(response(gaia), { ...product, dimensions: [1, .75, 1.1] }), /no cumple/)
+  assert.throws(() => parsePlanResponse(response({ ...gaia, parameters: { sku: '16482' } }), product), /no cumple/)
+  const other = AssetRequestSchema.parse({ ...recipe, dimensions: gaia.dimensions, source: { ...recipe.source, url: input.url } })
+  assert.throws(() => parseReviewResponse(reviewResponse('revise', gaia), other), /corrección válida/)
+})
+
+test('the Laia storefront link selects only the matching mirror and mounting dimensions', async () => {
+  const job = JSON.parse(await readFile(new URL('../../../scripts/blender/fixtures/laia-job.json', import.meta.url), 'utf8'))
+  const product = { url: job.source.url + '&queryID=' + 'a'.repeat(32), notes: '' }
+  assert.match(productPrompt(product), /wall-mirror/)
+  assert.doesNotMatch(productPrompt(input), /wall-mirror/)
+  assert.equal(parsePlanResponse(response(job), product).recipe?.source.url, product.url)
+  assert.throws(() => parsePlanResponse(response(job), { ...product, url: product.url + '/other' }), /no cumple/)
+  assert.throws(() => parsePlanResponse(response(job), { ...product, dimensions: [1.14, .58, .05] }), /no cumple/)
+})
+
+test('BRIMNES accepts the IKEA share link and keeps the closed frame distinct from the mattress and drawer span', async () => {
+  const bed = JSON.parse(await readFile(new URL('../../../scripts/blender/fixtures/brimnes-job.json', import.meta.url), 'utf8'))
+  const product = { url: bed.source.url + '?utm_source=share&utm_medium=share_PIP', notes: '' }
+  assert.match(productPrompt(product), /199\.282\.88/)
+  assert.doesNotMatch(productPrompt(product), /IBEDCAM140BCND/)
+  assert.doesNotMatch(productPrompt(input), /199\.282\.88/)
+  assert.deepEqual(parsePlanResponse(response(bed), product).recipe, { ...bed, source: { ...bed.source, url: product.url } })
+  for (const url of [input.url, product.url.replace('19928288', '19928289'), product.url.replace('www.ikea.com', 'example.org')]) {
+    assert.throws(() => parsePlanResponse(response(bed), { ...product, url }), /no cumple/)
+  }
+  for (const dimensions of [[1.8, .47, 2], [2.68, .47, 2.06], [1.535, 1.02, 2.06]]) {
+    assert.equal(AssetRequestSchema.safeParse({ ...bed, dimensions }).success, false)
+  }
+  const lift = { ...bed, parameters: { sku: 'IBEDCAM140BCND' }, dimensions: [1.535, 1.02, 2.06] }
+  assert.equal(AssetRequestSchema.safeParse(lift).success, false)
+  const other = AssetRequestSchema.parse({ ...recipe, dimensions: bed.dimensions, source: { ...recipe.source, url: input.url } })
+  assert.throws(() => parseReviewResponse(reviewResponse('revise', bed), other), /corrección válida/)
+})
+
+test('the Cameron lift belongs to the exact nude frame in both planning and review', async () => {
+  const bed = JSON.parse(await readFile(new URL('../../../scripts/blender/fixtures/cameron-job.json', import.meta.url), 'utf8'))
+  const product = { url: bed.source.url, notes: '' }
+  assert.match(productPrompt(product), /IBEDCAM140BCND/)
+  assert.doesNotMatch(productPrompt(input), /IBEDCAM140BCND/)
+  assert.deepEqual(parsePlanResponse(response(bed), product).recipe, bed)
+  assert.throws(() => parsePlanResponse(response(bed), input), /no cumple/)
+  assert.throws(() => parsePlanResponse(response(bed), { ...product, dimensions: [1.40, 1.02, 1.90] }), /no cumple/)
+  const other = AssetRequestSchema.parse({ ...recipe, dimensions: bed.dimensions, source: { ...recipe.source, url: input.url } })
+  assert.throws(() => parseReviewResponse(reviewResponse('revise', bed), other), /corrección válida/)
+})
+
+test('the Wine recipe recognizes a storefront link and keeps a separate envelope for each mode', async () => {
+  const sofa = JSON.parse(await readFile(new URL('../../../scripts/blender/fixtures/couchie-sofa-job.json', import.meta.url), 'utf8'))
+  const lounge = JSON.parse(await readFile(new URL('../../../scripts/blender/fixtures/couchie-lounge-job.json', import.meta.url), 'utf8'))
+  const product = { url: sofa.source.url + '&country=AT&currency=EUR', notes: '' }
+  assert.match(productPrompt(product), /modular-sofa/)
+  assert.doesNotMatch(productPrompt(input), /modular-sofa/)
+  const plan = parsePlanResponse(response(sofa), product)
+  assert.equal(plan.recipe?.source.url, product.url)
+  assert.equal(plan.recipe?.kind, 'modular-sofa')
+  assert.equal(parsePlanResponse(response(lounge), product).status, 'needs_input')
+  assert.equal(parsePlanResponse(response(lounge), { ...product, dimensions: [2, .54, 2] }).status, 'ready')
+  assert.throws(() => parsePlanResponse(response(sofa), { ...product, url: product.url + '&variant=other' }), /no cumple/)
+  assert.throws(() => parsePlanResponse(response(sofa), input), /no cumple/)
+  const other = AssetRequestSchema.parse({ ...recipe, dimensions: sofa.dimensions, source: { ...recipe.source, url: input.url } })
+  assert.throws(() => parseReviewResponse(reviewResponse('revise', sofa), other), /corrección válida/)
+})
+
+test('Twins uses one size per job and keeps the original product and diameter during review', async () => {
+  const [large, small] = await Promise.all(['large', 'small'].map(async size =>
+    JSON.parse(await readFile(new URL(`../../../scripts/blender/fixtures/twins-${size}-job.json`, import.meta.url), 'utf8'))))
+  const product = { url: large.source.url + '?ref=test#details', notes: '' }
+  assert.match(productPrompt(product), /nesting-table/)
+  assert.doesNotMatch(productPrompt(input), /nesting-table/)
+  for (const job of [large, small]) {
+    const plan = parsePlanResponse(response(job), product)
+    assert.equal(plan.recipe?.source.url, product.url)
+    assert.equal(plan.recipe?.kind, 'nesting-table')
+    assert.throws(() => parsePlanResponse(response(job), input), /no cumple/)
+  }
+  assert.throws(() => parsePlanResponse(response(large), { ...product, dimensions: small.dimensions }), /no cumple/)
+  assert.throws(() => parseReviewResponse(reviewResponse('revise', small), large), /corrección válida/)
+  const other = AssetRequestSchema.parse({ ...recipe, dimensions: large.dimensions, source: { ...recipe.source, url: input.url } })
+  assert.throws(() => parseReviewResponse(reviewResponse('revise', large), other), /corrección válida/)
 })
 
 test('errors expose actionable categories without forwarding raw CLI output', () => {

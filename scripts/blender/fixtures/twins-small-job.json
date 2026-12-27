@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "twins-small",
+  "label": "Twins · Ø40 × 40 cm",
+  "kind": "nesting-table",
+  "units": "meters",
+  "dimensions": [0.4, 0.4, 0.4],
+  "parameters": { "sku": "166089", "size": "small" },
+  "material": { "baseColor": "#eeedea", "roughness": 0.39 },
+  "source": {
+    "url": "https://www.maisonsdumonde.com/FR/fr/p/tables-gigognes-en-marbre-et-chene-twins-166089.htm",
+    "description": "Mesa chica del juego Twins de Maisons du Monde, ref. 166089. Tapa circular de mármol blanco mate y tres patas inclinadas de roble con barniz incoloro.",
+    "dimensionalStatus": "manufacturer-specified",
+    "references": ["https://assets.maisonsdumonde.com/technical-docs/166089_fiche-de-montage.pdf"],
+    "notes": [
+      "Diámetro de 40 cm, altura de 40 cm y mármol de 14 mm. El manual muestra el bastidor triangular, los tornillos M6 y tres protectores de 16 × 2 mm por mesa.",
+      "La inclinación y el perfil de las patas, el bastidor, las fijaciones y los cantos se estimaron a partir de las fotos y el manual. Las vetas son una recreación y varían entre las dos mesas."
+    ]
+  }
+}

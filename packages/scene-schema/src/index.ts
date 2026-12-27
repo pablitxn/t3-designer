@@ -1,4 +1,5 @@
 export * from './apartment.ts'
+export * from './orientation.ts'
 export * from './circulation.ts'
 export * from './project.ts'
 export * from './home-plan.ts'

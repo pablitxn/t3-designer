@@ -2,8 +2,8 @@ import {
   buildPayload, CONSENT_KEY, consentExpiry, POLICY_VERSION, readConsent, resolveAnalyticsConfig,
   type AnalyticsEvent, type AnalyticsView, type ConsentRecord,
 } from './analytics-policy.ts'
-import { workspaceFromHash } from './workspace-view.ts'
 import { isPrivacyPath } from './privacy-route.ts'
+import { backendEnabled } from './build-mode.ts'
 import { analyticsEnvironment, getSiteConfig } from './site-config.ts'
 
 type Snapshot = {
@@ -37,9 +37,10 @@ let sending = false
 let queue: object[] = []
 const pending = new Set<AbortController>()
 let permittedPayloads = new WeakSet<object>()
-const initialWorkspace = workspaceFromHash(window.location.hash)
-let currentView: AnalyticsView | null = window.location.pathname !== '/' || isPrivacyPath(window.location.pathname) || initialWorkspace === 'assets' || initialWorkspace === 'walkthrough' ? null : initialWorkspace
-let solarVisible = currentView === 'building' || currentView === 'apartment'
+// Only a mounted public workspace can opt into a view. A root URL can
+// also be an authenticated visit while the session is being resolved.
+let currentView: AnalyticsView | null = null
+let solarVisible = false
 let lastView: AnalyticsView | undefined
 let lastSolar: AnalyticsView | undefined
 
@@ -276,7 +277,12 @@ function storageChanged(event: StorageEvent) {
   if (event.key === null || event.key === CONSENT_KEY) reconcile()
 }
 function resume() { if (!suspended) reconcile() }
-function restore() { suspended = false; reconcile() }
+function restore(event: PageTransitionEvent) {
+  // A cached public page must pass the session check again before tracking.
+  if (event.persisted && backendEnabled) currentView = null
+  suspended = false
+  reconcile()
+}
 function visibilityChanged() { if (document.visibilityState === 'visible') resume() }
 function suspend() { suspended = true; stop(); publish() }
 window.addEventListener('storage', storageChanged)

@@ -49,12 +49,18 @@ function Picture({ index, background }: Avatar) {
   </span>
 }
 
-export function ProfileAvatar() {
-  const avatar = useAvatar()
-  return avatar ? <Picture {...avatar} /> : <StudioIcon name="user" size={22} />
+function DefaultAvatar({ name, size }: { name?: string; size: number }) {
+  const initial = name && Array.from(name.trim())[0]
+  return initial ? <span className="profile-avatar profile-initial" aria-hidden="true">{initial.toLocaleUpperCase()}</span>
+    : <StudioIcon name="user" size={size} />
 }
 
-function AvatarDialog({ onCancel, onSave }: { onCancel: () => void; onSave: (draft: Avatar | null) => void }) {
+export function ProfileAvatar({ name }: { name?: string }) {
+  const avatar = useAvatar()
+  return avatar ? <Picture {...avatar} /> : <DefaultAvatar name={name} size={22} />
+}
+
+function AvatarDialog({ name, onCancel, onSave }: { name?: string; onCancel: () => void; onSave: (draft: Avatar | null) => void }) {
   const { locale } = useLocale()
   const c = copy[locale]
   const saved = useAvatar()
@@ -75,7 +81,7 @@ function AvatarDialog({ onCancel, onSave }: { onCancel: () => void; onSave: (dra
   }, [])
 
   return createPortal(<dialog className="avatar-dialog" ref={ref} aria-labelledby={id} aria-describedby={`${id}-local`}
-    onCancel={event => { event.preventDefault(); onCancel() }}
+    onCancel={event => { event.preventDefault(); event.stopPropagation(); onCancel() }}
     onClick={event => {
       if (event.target !== event.currentTarget) return
       const rect = event.currentTarget.getBoundingClientRect()
@@ -88,7 +94,7 @@ function AvatarDialog({ onCancel, onSave }: { onCancel: () => void; onSave: (dra
       </header>
       <div className="avatar-content">
         <div className="avatar-preview">
-          {draft ? <Picture {...draft} /> : <StudioIcon name="user" size={80} />}
+          {draft ? <Picture {...draft} /> : <DefaultAvatar name={name} size={80} />}
           <button type="button" onClick={() => setDraft(null)}>{c.reset}</button>
         </div>
         <fieldset className="avatar-choices">
@@ -124,24 +130,25 @@ function AvatarDialog({ onCancel, onSave }: { onCancel: () => void; onSave: (dra
   </dialog>, document.body)
 }
 
-export function AvatarSettings({ onBeforeOpen }: { onBeforeOpen: () => void }) {
+export function AvatarSettings({ name, onBeforeOpen }: { name?: string; onBeforeOpen?: () => void }) {
   const { locale } = useLocale()
   const { t } = useTranslation('common')
   const [open, setOpen] = useState(false)
   const [sessionOnly, setSessionOnly] = useState(false)
   return <>
-    <button type="button" className="avatar-settings-trigger" aria-haspopup="dialog"
-      onClick={() => { onBeforeOpen(); setOpen(true) }}>
+    <button type="button" className={name ? 'account-edit-avatar' : 'avatar-settings-trigger'} aria-haspopup="dialog"
+      aria-label={copy[locale].title} title={copy[locale].title} onClick={() => { onBeforeOpen?.(); setOpen(true) }}>
+      {name && <ProfileAvatar name={name} />}
       <FamilyIcon name="edit" size={18}>
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
           strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M4 16 16.5 3.5a2.8 2.8 0 0 1 4 4L8 20l-5 1 1-5ZM14 6l4 4M14 21h7" />
         </svg>
       </FamilyIcon>
-      {copy[locale].title}
+      {!name && copy[locale].title}
     </button>
     {sessionOnly && <p role="status">{t('settings.sessionOnly')}</p>}
-    {open && <AvatarDialog onCancel={() => setOpen(false)} onSave={draft => {
+    {open && <AvatarDialog name={name} onCancel={() => setOpen(false)} onSave={draft => {
       setSessionOnly(!saveAvatar(draft))
       setOpen(false)
     }} />}

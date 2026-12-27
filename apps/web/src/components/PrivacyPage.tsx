@@ -8,8 +8,8 @@ import type { WorkspaceView } from '../lib/workspace-view'
 import './privacy.css'
 
 export function PrivacyPage({ workspace, onReturn }: {
-  workspace: WorkspaceView
-  onReturn: (event: MouseEvent<HTMLAnchorElement>) => void
+  workspace?: WorkspaceView
+  onReturn?: (event: MouseEvent<HTMLAnchorElement>) => void
 }) {
   const { i18n } = useTranslation('common')
   const locale = i18n.resolvedLanguage === 'es' || i18n.resolvedLanguage === 'fr' ? i18n.resolvedLanguage : 'en'
@@ -26,7 +26,7 @@ export function PrivacyPage({ workspace, onReturn }: {
   const reviewedDate = privacyDetails && new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${privacyDetails.reviewedOn}T12:00:00Z`))
   return <article className="privacy-page" data-testid="privacy-page" aria-labelledby="privacy-page-title">
     <header className="privacy-page-header">
-      <a className="privacy-text-button" href={`/#${workspace}`} data-testid="privacy-back" onClick={onReturn}>← {copy.backToApp}</a>
+      <a className="privacy-text-button" href={workspace ? `/#${workspace}` : '/app'} data-testid="privacy-back" onClick={onReturn}>← {copy.backToApp}</a>
       <h1 id="privacy-page-title" ref={heading} tabIndex={-1}>{copy.policy}</h1>
       <p>{copy.pageIntro}</p>
       <p>{copy.pageAnalyticsOff}</p>

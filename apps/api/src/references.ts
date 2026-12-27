@@ -229,7 +229,7 @@ export class ReferenceLibrary {
       if (!reference || !await this.file(id)) throw new Error('No se encontró una imagen de referencia. Volvé a adjuntarla.')
       references.push(reference)
     }
-    if (!references.length) {
+    if (!references.length && input.url) {
       const signal = AbortSignal.any([options.signal, AbortSignal.timeout(40_000)])
       options.onEvent?.({ kind: 'reference', message: 'Buscando fotografías del producto', url: input.url })
       try {

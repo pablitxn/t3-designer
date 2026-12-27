@@ -1,11 +1,13 @@
 import { apartmentBounds, wallLength } from '@t3-designer/geometry'
 import { pointInEditorPolygon, type ProjectSnapshot } from '@t3-designer/scene-schema'
-import { buildWalkWorld, type WalkDoorStates } from './navigation.ts'
+import { isRiceLamp } from '../lib/rice-paper-lamp.ts'
+import { buildWalkWorld, type WalkBlocker, type WalkDoorStates } from './navigation.ts'
 
 // The field is local to one level, so vertically overlapping rooms cannot
 // illuminate or occlude each other. Only projected indirect light uses it.
 // Direct sun and point lights still trace the actual geometry via shadow maps.
-export function bakeInteriorLight(snapshot: ProjectSnapshot, doors: WalkDoorStates) {
+export type FixtureContacts = (base: WalkBlocker) => WalkBlocker
+export function bakeInteriorLight(snapshot: ProjectSnapshot, doors: WalkDoorStates, contacts?: FixtureContacts) {
   const { apartment, customization, geometry } = snapshot
   const bounds = apartmentBounds(apartment)
   const scale = Math.min(26, 320 / (Math.max(bounds.width, bounds.depth) + 1))
@@ -17,14 +19,19 @@ export function bakeInteriorLight(snapshot: ProjectSnapshot, doors: WalkDoorStat
   const gridX = (x: number) => Math.floor((x - left) * scale)
   const gridZ = (z: number) => Math.floor((z - top) * scale)
 
-  for (const box of buildWalkWorld(snapshot, doors).blockers) {
+  // The translucent shade crosses the 1.2 m sky cut. Keep its floor contact
+  // and walking obstacle without projecting a solid column up the wall.
+  const shades = new Set(snapshot.assets.filter(isRiceLamp).map(asset => asset.id))
+  const diffusers = new Set(snapshot.fixtures.filter(item => shades.has(item.assetId)).map(item => item.id))
+  for (const base of buildWalkWorld(snapshot, doors).blockers) {
+    const box = contacts ? contacts(base) : base
     const { center: [x, z], cos, sin, halfWidth, halfDepth, bottom } = box
     const region = apartment.floorRegions?.find(region => pointInEditorPolygon(box.center, region.polygon))
     const floor = region?.floorElevation ?? geometry.floor.elevation
     const ceiling = region?.ceilingElevation ?? geometry.ceiling.elevation
     const floorWeight = Math.exp(-Math.max(0, bottom - floor) * 5)
     const ceilingWeight = Math.exp(-Math.max(0, ceiling - box.top) * 5)
-    const blocksSky = bottom < floor + 1.4 && box.top > floor + 1.2
+    const blocksSky = bottom < floor + 1.4 && box.top > floor + 1.2 && !(box.fixtureId && diffusers.has(box.fixtureId))
     const rx = Math.abs(cos) * halfWidth + Math.abs(sin) * halfDepth + .5
     const rz = Math.abs(sin) * halfWidth + Math.abs(cos) * halfDepth + .5
     const endZ = Math.min(depth - 1, gridZ(z + rz)), endX = Math.min(width - 1, gridX(x + rx))

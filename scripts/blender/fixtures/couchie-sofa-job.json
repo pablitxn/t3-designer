@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "couchie-wine-sofa",
+  "label": "Couchie Wine · Sofá",
+  "kind": "modular-sofa",
+  "units": "meters",
+  "dimensions": [2, 0.72, 1],
+  "parameters": { "variant": "52495204876626", "mode": "sofa" },
+  "material": { "baseColor": "#8b625c", "roughness": 0.86 },
+  "source": {
+    "url": "https://couchies.eu/products/couchie?variant=52495204876626",
+    "description": "Dos colchones apilados, dos respaldos en L y dos soportes de acero inoxidable. Pana en tono Wine.",
+    "dimensionalStatus": "manufacturer-specified",
+    "notes": [
+      "Couchies · Single Wine · 26/12/2026. El sofá mide 200 × 100 × 72 cm, con 36 cm de asiento y 36 cm de respaldo.",
+      "Se estimaron dos capas iguales de 18 cm, el perfil de los respaldos, el tono de la pana y las curvas de los soportes."
+    ]
+  }
+}

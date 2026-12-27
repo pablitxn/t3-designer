@@ -1,3 +1,4 @@
+import { closeSettings, openSettings } from './settings-helpers'
 import { test as base, expect, type Browser, type Page, type TestInfo } from '@playwright/test'
 import { globalAdminFixture, login, seedUsage, type AdminFixture } from './global-admin-fixture.ts'
 
@@ -16,7 +17,9 @@ async function accountContext(browser: Browser, info: TestInfo) {
 }
 const person = (page: Page, name: string) => page.locator('article').filter({ has: page.getByRole('heading', { name, exact: true }) })
 async function evidence(page: Page, info: TestInfo, name: string) {
-  await expect(page.locator('h1').first()).toBeVisible()
+  await expect(page.locator('h1, .settings-section-heading h3').first()).toBeVisible()
+  const content = page.locator('.settings-content')
+  if (await content.isVisible()) expect(await content.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
   await expect(page.getByRole('status').filter({ hasText: /^Cargando/ })).toHaveCount(0)
   await page.evaluate(() => document.fonts.ready)
   await page.screenshot({ path: info.outputPath(`${name}.png`), fullPage: true })
@@ -152,6 +155,7 @@ test('Usage: empty, fixtures, filters, details, refresh failure/recovery, pagina
   await expect(page.getByRole('region', { name: 'Créditos T3', exact: true })).toContainText('Devueltos efectivamente: 260')
   await page.getByRole('button', { name: /^Ver llamadas/ }).first().click()
   await expect(page.getByText('fixture-model', { exact: true })).toBeVisible()
+  await page.locator('.settings-content summary').click()
   await page.getByRole('combobox', { name: 'Proveedor', exact: true }).selectOption('codex-local')
   await expect(page.getByTestId('usage-credits-consumed')).toHaveText('260')
   await expect(page.getByRole('region', { name: 'Créditos T3', exact: true })).toContainText('Devueltos efectivamente: 0')
@@ -191,7 +195,7 @@ test('Isolation: global admin cannot open or mutate foreign projects, usage or b
     expect((await page.request.post(`${f.origin}/api/projects/${project.id}/clone`, { headers, data: {} })).status()).toBe(404)
     expect((await page.request.post(`${f.origin}/api/billing/mock/${orderId}/approve`, { headers, data: {} })).status()).toBe(404)
     await page.goto(`${f.origin}/app`); await expect(page.getByText('Foreign private fixture', { exact: true })).toHaveCount(0)
-    await people(page, f); await page.getByRole('link', { name: 'Consumo', exact: true }).click()
+    await people(page, f); await page.getByRole('button', { name: 'Consumo', exact: true }).click()
     await page.goBack(); await expect(page.getByRole('heading', { name: 'Standard QA', exact: true })).toBeVisible()
     await page.goForward(); await expect(page.getByRole('heading', { name: 'Consumo', exact: true })).toBeVisible()
     await evidence(page, info, 'isolation-navigation')
@@ -204,7 +208,8 @@ test('Isolation: global admin cannot open or mutate foreign projects, usage or b
 
 test('Invitations: standard/premium/admin limits and expired/exhausted links', async ({ page, scenario: f }, info) => {
   await login(page, f, f.standard)
-  await expect(page.getByRole('link', { name: 'Invitaciones', exact: true })).toHaveCount(0)
+  await openSettings(page)
+  await expect(page.getByRole('button', { name: 'Invitaciones', exact: true })).toHaveCount(0)
   expect((await page.request.post(`${f.origin}/api/account/invitation-links`, { headers: { Origin: f.origin }, data: { maxUses: 1 } })).status()).toBe(403)
   await page.getByRole('button', { name: 'Cerrar sesión', exact: true }).click()
   await login(page, f, f.premium); await page.goto(`${f.origin}/app/users`)
@@ -260,7 +265,7 @@ test('Empty/loading errors: People retry and disabled billing stay usable', asyn
     await page.reload()
     await expect(page.getByText('Todavía no hay invitaciones.', { exact: true })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Standard QA', exact: true })).toBeVisible()
-    await page.getByRole('link', { name: 'Créditos y plan', exact: true }).click()
+    await page.getByRole('button', { name: 'Créditos y plan', exact: true }).click()
     await expect(page.getByRole('button', { name: 'Elegir suscripción' })).toBeDisabled()
     for (const button of await page.getByRole('button', { name: 'Comprar paquete' }).all()) await expect(button).toBeDisabled()
     await page.getByRole('button', { name: 'Actualizar saldo' }).click()
@@ -276,7 +281,7 @@ test('Billing: packs and paid subscription never grant invitation rights; expire
   await page.getByRole('button', { name: 'Elegir suscripción', exact: true }).click()
   await page.getByRole('button', { name: 'Simular pago de prueba', exact: true }).click()
   await expect(page.getByTestId('credit-balance')).toHaveText('600')
-  await expect(page.getByRole('link', { name: 'Invitaciones', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Invitaciones', exact: true })).toHaveCount(0)
   for (const [credits, balance] of [[100, '700'], [500, '1200']] as const) {
     const product = page.locator('article').filter({ has: page.getByRole('heading', { name: `${credits} créditos`, exact: true }) })
     await product.getByRole('button', { name: 'Comprar paquete', exact: true }).click({ clickCount: 2 })
@@ -323,7 +328,7 @@ test('Long account names and grant reasons fit mobile panels', async ({ page, sc
   await f.accounts.credits.grant(f.admin.id, { amount: 10, reason: 'R'.repeat(240), sourceKey: 'qa-long-grant' })
   await login(page, f); await people(page, f)
   await evidence(page, info, 'people-long-fields')
-  await page.getByRole('link', { name: 'Créditos y plan', exact: true }).click()
+  await page.getByRole('button', { name: 'Créditos y plan', exact: true }).click()
   await expect(page.getByTestId('credit-balance')).toHaveText('1010')
   await evidence(page, info, 'wallet-long-fields')
 })
@@ -333,6 +338,7 @@ test('Usage: local date periods, type/status filters and navigating away during 
   await login(page, f); await page.goto(`${f.origin}/app/usage`)
   await expect(page.getByTestId('usage-credits-consumed')).toHaveText('60')
   const select = (name: string) => page.getByRole('combobox', { name, exact: true })
+  await page.locator('.settings-content summary').click()
   await select('Período').selectOption('today')
   await expect(page.getByTestId('usage-credits-consumed')).toHaveText('60')
   await select('Período').selectOption('last30')
@@ -356,13 +362,13 @@ test('Usage: local date periods, type/status filters and navigating away during 
   try {
     await page.getByRole('button', { name: 'Actualizar', exact: true }).click()
     await pending
-    const navigation = page.getByRole('link', { name: 'Personas e invitaciones', exact: true })
+    const navigation = page.getByRole('button', { name: 'Personas e invitaciones', exact: true })
     if (info.project.use.hasTouch) await navigation.tap()
     else await navigation.click()
     await expect(page).toHaveURL(`${f.origin}/app/users`)
   } finally { release() }
   await expect(page.getByRole('heading', { name: 'Standard QA', exact: true })).toBeVisible()
-  await expect(page.getByTestId('usage-credits-consumed')).toHaveCount(0)
+  await expect(page.getByTestId('usage-credits-consumed')).not.toBeVisible()
   await page.goBack()
   await expect(page.getByTestId('usage-credits-consumed')).toHaveText('60')
   await evidence(page, info, 'usage-filters-navigation')
@@ -406,11 +412,10 @@ test('Share links: two activations exhaust a standard link and preserve independ
   await evidence(page, info, 'share-link-redemption')
 })
 
-test('Settings Usage: close/return preserves the invitation draft and contains the wide table', async ({ page, scenario: f }, info) => {
+test('Switching settings sections preserves the invitation draft and contains the wide usage table', async ({ page, scenario: f }, info) => {
   await seedUsage(f, f.admin, 2)
   await login(page, f); await people(page, f)
   await page.getByLabel('Correo para invitar', { exact: true }).fill('unsent-draft@example.test')
-  await page.getByRole('button', { name: 'Ajustes', exact: true }).click()
   const dialog = page.locator('.settings-dialog')
   await dialog.getByRole('button', { name: 'Consumo', exact: true }).click()
   await expect(dialog.getByTestId('usage-credits-consumed')).toHaveText('20')
@@ -418,9 +423,10 @@ test('Settings Usage: close/return preserves the invitation draft and contains t
   await expect(dialog.getByText('fixture-model', { exact: true })).toBeVisible()
   expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
   await evidence(page, info, 'settings-usage')
-  await page.keyboard.press('Escape')
-  await expect(dialog).not.toBeVisible()
+  await dialog.getByRole('button', { name: 'Personas e invitaciones', exact: true }).click()
   await expect(page).toHaveURL(`${f.origin}/app/users`)
   await expect(page.getByLabel('Correo para invitar', { exact: true })).toHaveValue('unsent-draft@example.test')
+  await closeSettings(page)
+  await expect(page).toHaveURL(`${f.origin}/app`)
   expect((await f.database.db.selectFrom('t3_invitation').select('id').where('email', '=', 'unsent-draft@example.test').execute()).length).toBe(0)
 })

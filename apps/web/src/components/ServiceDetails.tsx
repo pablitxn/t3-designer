@@ -3,10 +3,12 @@ import { BoxGeometry, type Texture } from 'three'
 import type { Apartment, Fixture } from '@t3-designer/scene-schema'
 import { assetCatalog, currentFixtures } from '../data/current-state'
 import { floorSurface, loadOak } from '../materials/surfaces'
+import { backendEnabled } from '../lib/build-mode'
 import { fittedT3, fixtureBounds as installedBounds, showerLanding } from '../lib/fixture-sizing'
 import { previewApartment } from '../data/demo-preview'
 import { DemoShower } from './DemoShower'
 import { DemoVanity } from './DemoVanity'
+import { VisitDetails } from './visit/VisitDetails'
 
 type Vec3 = [number, number, number]
 type Rect = { west: number; east: number; north: number; south: number }
@@ -106,6 +108,7 @@ function CounterFiller({ rect, name, top }: { rect: Rect; name: string; top: num
 }
 
 export function ServiceDetails({ apartment, cutaway, fixtures = currentFixtures }: { apartment: Apartment; cutaway: boolean; fixtures?: Fixture[] }) {
+  if (backendEnabled && apartment.id === 't3-visit') return <VisitDetails apartment={apartment} fixtures={fixtures} cutaway={cutaway} />
   const preview = apartment === previewApartment || fittedT3(apartment)
   const kitchen = roomBounds(apartment, 'kitchen')
   const bathroom = roomBounds(apartment, 'bathroom')

@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "monstera-leaf",
+  "label": "Monstera Leaf · Lorena Canals · 120 × 160 cm",
+  "kind": "rug",
+  "units": "meters",
+  "dimensions": [1.2, 0.015, 1.6],
+  "parameters": { "sku": "C-MONSTERA" },
+  "material": { "baseColor": "#196b44", "roughness": 0.92 },
+  "source": {
+    "url": "https://www.vertbaudet.fr/tapis-xl-coton-lavable-feuille-monstera-vert.htm?ProductId=341003745&FiltreCouleur=1321&FiltreTaille=TU",
+    "description": "Alfombra lavable de algodón verde en forma de hoja de monstera. Las nervaduras son de color menta. En los seis huecos del pelo se ve la base de tejido crudo.",
+    "dimensionalStatus": "manufacturer-specified",
+    "references": ["https://lorenacanals.com/fr-fr/products/washable-rug-monstera-leaf"],
+    "notes": [
+      "Lorena Canals · C-MONSTERA · Vertbaudet 341003745 · EAN 8435392611534. La medida de 120 × 160 cm incluye el tallo. Se interpretó el espesor de 1,5 indicado por la marca en centímetros.",
+      "El contorno, el tono, el bordado, la altura del pelo y el tejido del reverso son aproximaciones a partir de las fotos. La punta de la hoja marca el frente."
+    ]
+  }
+}

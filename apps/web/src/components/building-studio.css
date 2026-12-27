@@ -244,6 +244,9 @@
     .app-header { padding-inline: 10px 6px; }
     .project-heading h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     .workspace-switcher { margin-inline: 46px 102px; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+    .demo-label { display: none; }
+    &:has(.account-login) .workspace-switcher { margin-right: 172px; }
+    .account-login { padding-inline: 10px; font-size: 13px; }
     .workspace-switcher button { flex-direction: column; padding: 0; gap: 3px; font-size: 11px; }
     .workspace-switcher button > span:not(.compact-label) { display: none; }
     .workspace-switcher .compact-label { display: block; }

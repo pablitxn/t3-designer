@@ -217,6 +217,26 @@ export class FoundationAgent {
     if (row.status === 'completed' || (row.status === 'needs_input' && row.inferenceStarted)) await this.credits.commit(reservation.id)
     else if (!active(row)) await this.credits.refund(reservation.id)
   }
+  async purgeProject(projectId: string): Promise<boolean> {
+    return this.exclusive(async () => {
+      const runs = this.db.prepare('SELECT document FROM foundation_agent_run WHERE project_id=?').all(projectId)
+        .map(record => JSON.parse(String(record.document)) as Row)
+      for (const row of runs) {
+        if (!active(row)) continue
+        row.status = 'cancelled'
+        row.updatedAt = new Date().toISOString()
+        this.write(row)
+        if (row.id === this.current?.id) this.current.controller.abort()
+      }
+      // The worker still needs its row to settle a cancellation. A later
+      // reconciliation will remove the history after the worker releases it.
+      if (runs.some(row => row.id === this.current?.id)) return false
+      for (const row of runs) await this.settle(row)
+      this.db.prepare('DELETE FROM foundation_agent_version WHERE project_id=?').run(projectId)
+      this.db.prepare('DELETE FROM foundation_agent_run WHERE project_id=?').run(projectId)
+      return true
+    })
+  }
   async recover(): Promise<void> {
     await this.exclusive(async () => {
       for (const row of this.rows()) {

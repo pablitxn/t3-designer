@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { appRoute } from './app-routes'
+import { entry } from './app-routes'
 
 export default function App() {
   const [path, setPath] = useState(window.location.pathname)
@@ -22,6 +22,6 @@ export default function App() {
     window.addEventListener('popstate', onNavigation, true)
     return () => window.removeEventListener('popstate', onNavigation, true)
   }, [])
-  const Page = appRoute(path).usePage()
-  return Page ? <Page /> : <div className="workspace-loading" role="status">T3 Designer…</div>
+  const Page = entry.usePage()
+  return Page ? <Page path={path.replace(/\/$/, '') || '/'} /> : <div className="workspace-loading" role="status">T3 Designer…</div>
 }

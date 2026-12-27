@@ -1,5 +1,9 @@
 import { useMemo } from 'react'
 import { Path, Shape } from 'three'
+import { backendEnabled } from '../lib/build-mode'
+import { casing } from './visit/finishes'
+import { DoorLeaf } from './visit/DoorLeaf'
+import { useVisitMode } from './visit/context'
 import type { DesignCustomization, Door as DoorData, Wall as WallData } from '@t3-designer/scene-schema'
 
 type DoorProps = {
@@ -111,6 +115,7 @@ function PaneledLeaf({ width, fullHeight, visibleHeight, color, damaged, glazed 
 
 // All positions are in the wall's local frame: X follows wall.from → wall.to.
 export function Door({ door, wall, visibleWallHeight, customization }: DoorProps) {
+  const visit = useVisitMode()
   visibleWallHeight -= door.thresholdHeight ?? 0
   const height = Math.max(0, Math.min(door.height, visibleWallHeight))
   const hingeAtStart = door.hinge === 'start'
@@ -118,7 +123,7 @@ export function Door({ door, wall, visibleWallHeight, customization }: DoorProps
   const leafWidth = door.width - 0.045
   const hingeX = door.offset + (hingeAtStart ? 0.024 : door.width - 0.024)
   const swing = (customization ? customization.openness * Math.PI / 2 : (Math.PI * 76) / 180) * door.opensToward * -leafDirection
-  const frameColor = customization?.color ?? (door.finish === 'blue-gray' ? '#526f80' : door.finish === 'white' ? '#e3e6dc' : '#a2afa9')
+  const frameColor = visit ? casing(door.id, 1) : customization?.color ?? (door.finish === 'blue-gray' ? '#526f80' : door.finish === 'white' ? '#e3e6dc' : '#a2afa9')
   const leafColor = customization?.color ?? (door.finish === 'blue-gray' ? '#d0d5ca' : '#b7c0b6')
   const passage = customization ? customization.style === 'passage' : door.appearance === 'passage'
   if (height === 0) return null
@@ -137,11 +142,11 @@ export function Door({ door, wall, visibleWallHeight, customization }: DoorProps
             <group key={x}>
               <mesh position={[x, height / 2, side * (wall.thickness / 2 + 0.014)]} castShadow receiveShadow>
                 <boxGeometry args={[0.066, height, 0.027]} />
-                <meshStandardMaterial color={frameColor} roughness={0.62} />
+                <meshStandardMaterial color={visit ? casing(door.id, side) : frameColor} roughness={0.62} />
               </mesh>
               <mesh position={[x, height / 2, side * (wall.thickness / 2 + 0.031)]} receiveShadow>
                 <boxGeometry args={[0.025, height, 0.013]} />
-                <meshStandardMaterial color={frameColor} roughness={0.58} />
+                <meshStandardMaterial color={visit ? casing(door.id, side) : frameColor} roughness={0.58} />
               </mesh>
             </group>
           ))}
@@ -149,11 +154,11 @@ export function Door({ door, wall, visibleWallHeight, customization }: DoorProps
             <group position={[door.offset + door.width / 2, door.height + 0.02, side * (wall.thickness / 2 + 0.014)]}>
               <mesh castShadow receiveShadow>
                 <boxGeometry args={[door.width + 0.105, 0.075, 0.027]} />
-                <meshStandardMaterial color={frameColor} roughness={0.62} />
+                <meshStandardMaterial color={visit ? casing(door.id, side) : frameColor} roughness={0.62} />
               </mesh>
               <mesh position={[0, 0.016, side * 0.017]} receiveShadow>
                 <boxGeometry args={[door.width + 0.105, 0.025, 0.013]} />
-                <meshStandardMaterial color={frameColor} roughness={0.58} />
+                <meshStandardMaterial color={visit ? casing(door.id, side) : frameColor} roughness={0.58} />
               </mesh>
             </group>
           )}
@@ -172,7 +177,9 @@ export function Door({ door, wall, visibleWallHeight, customization }: DoorProps
       {!passage && (
         <group position={[hingeX, 0.025, 0]} rotation={[0, swing, 0]}>
           <group scale={[leafDirection, 1, 1]}>
-            <PaneledLeaf width={leafWidth} fullHeight={door.height - 0.05} visibleHeight={Math.max(0, height - 0.025)} color={leafColor} damaged={!customization && door.condition === 'damaged-panel'} glazed={customization?.style === 'glazed'} />
+            {backendEnabled && visit && customization?.style !== 'glazed'
+              ? <DoorLeaf width={leafWidth} height={door.height - .05} visible={height - .025} color={leafColor} entrance={door.id === 'main-entry'} />
+              : <PaneledLeaf width={leafWidth} fullHeight={door.height - 0.05} visibleHeight={Math.max(0, height - 0.025)} color={leafColor} damaged={!customization && door.condition === 'damaged-panel'} glazed={customization?.style === 'glazed'} />}
           </group>
         </group>
       )}

@@ -5,7 +5,7 @@ import { realpath, stat } from 'node:fs/promises'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
-import { AnswersInputSchema, CreateJobInputSchema, RevisionInputSchema, type Health, type JobEvent } from '@t3-designer/asset-schema'
+import { AnswersInputSchema, CreateJobInputSchema, LibraryEditSchema, RevisionInputSchema, type Health, type JobEvent } from '@t3-designer/asset-schema'
 import { FoundationAgentInputSchema } from '@t3-designer/scene-schema'
 import { z } from 'zod'
 import type { ReferenceLibrary } from './references.ts'
@@ -239,7 +239,7 @@ export function createApi(options: {
     const user = await options.access?.authorize(request)
     if (!user) throw new HttpError(401, 'Iniciá sesión para acceder a tu espacio privado.')
     if (url.pathname.startsWith('/api/project-generations') && options.projectGenerations) {
-      if (url.pathname === '/api/project-generations' && method === 'GET') { sendJson(response, 200, { jobs: options.projectGenerations.list(user.id) }); return }
+      if (url.pathname === '/api/project-generations' && method === 'GET') { sendJson(response, 200, { jobs: await options.projectGenerations.list(user.id) }); return }
       if (url.pathname === '/api/project-generations' && method === 'POST') {
         const input = ProjectGenerationInputSchema.safeParse(await readJson(request))
         if (!input.success) throw new HttpError(400, 'Revisá las dimensiones, ubicación y descripción del proyecto.')
@@ -338,9 +338,11 @@ export function createApi(options: {
         const body = await readJson(request)
         if (!body || typeof body !== 'object' || !('assetId' in body) || typeof body.assetId !== 'string') throw new HttpError(400, 'Elegí un objeto de tu biblioteca.')
         requireOwner('asset', body.assetId, user.id)
-        const stored = store.getAsset(body.assetId)
-        if (!stored) throw new HttpError(404, 'Modelo no encontrado.')
-        const { id, label, dimensions, url } = store.attachAsset(projectId, stored.asset)
+        const source = store.libraryAsset(user.id, body.assetId)
+        if (!source) throw new HttpError(404, 'Modelo no encontrado.')
+        const currentRole = await options.projects.access(user, projectId)
+        if (!currentRole || !['owner', 'editor'].includes(currentRole)) throw new HttpError(403, 'Ya no tenés permiso para agregar modelos.')
+        const { id, label, dimensions, url } = store.attachAsset(projectId, { ...source, label: source.library?.name ?? source.label })
         const asset = { id, projectId, label, dimensions, url }
         sendJson(response, 201, { asset }); return
       }
@@ -522,11 +524,27 @@ export function createApi(options: {
       return
     }
     const assetMatch = /^\/api\/assets\/([^/]+)(?:\/files\/([^/]+))?$/.exec(url.pathname)
+    if (assetMatch && idPattern.test(assetMatch[1]) && !assetMatch[2] && method === 'PATCH') {
+      requireOwner('asset', assetMatch[1], user.id)
+      const edit = LibraryEditSchema.safeParse(await readJson(request))
+      if (!edit.success) throw new HttpError(400, 'Revisá los datos del objeto.')
+      const asset = store.editLibraryAsset(user.id, assetMatch[1], edit.data)
+      if (asset === 'missing') throw new HttpError(404, 'Objeto no encontrado.')
+      if (asset === 'conflict') throw new HttpError(409, 'El objeto cambió en otra ventana.')
+      if (asset === 'invalid') throw new HttpError(400, 'Este objeto no tiene configuraciones.')
+      sendJson(response, 200, { asset })
+      return
+    }
     if (assetMatch && idPattern.test(assetMatch[1]) && ['GET', 'HEAD'].includes(method)) {
       requireOwner('asset', assetMatch[1], user.id)
+      if (!assetMatch[2]) {
+        const asset = store.libraryAsset(user.id, assetMatch[1])
+        if (!asset) throw new HttpError(404, 'Objeto no encontrado.')
+        sendJson(response, 200, { asset })
+        return
+      }
       const stored = store.getAsset(assetMatch[1])
       if (!stored) throw new HttpError(404, 'Modelo no encontrado.')
-      if (!assetMatch[2]) { sendJson(response, 200, { asset: stored.asset }); return }
       const filename = assetMatch[2]
       if (!(artifactFiles as readonly string[]).includes(filename)) throw new HttpError(404, 'Archivo no encontrado.')
       await serveAssetFile(stored.directory, filename, request, response)

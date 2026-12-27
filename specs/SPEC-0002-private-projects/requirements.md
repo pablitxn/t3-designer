@@ -13,8 +13,9 @@ to the original project.
 ## Scope
 
 This spec covers manual project creation, saving, sharing, changes of
-permission and removal of access. It covers copies only where they affect
-access to the original. Model generation and design tools have separate rules.
+permission, archiving, restoration and permanent deletion. It covers copies
+only where they affect access to the original. Model generation and design
+tools have separate rules.
 
 ## Project permissions
 
@@ -24,9 +25,12 @@ access to the original. Model generation and design tools have separate rules.
 | Save changes | Yes | Yes | No | No |
 | Make a separate copy | Yes | Yes | Yes | No |
 | List, add, change or remove members | Yes | No | No | No |
+| Archive, restore or permanently delete the project | Yes | No | No | No |
 
 These roles apply to one project. An administrator has no automatic access
-to another person's project.
+to another person's project. While a project is archived, only the owner
+can see its archive entry. The owner must restore it before anyone can open
+the project, use its plans, make a copy or change its content or membership.
 
 ## Business rules
 
@@ -36,6 +40,8 @@ to another person's project.
 | R-02 | The owner shares the project by email address. | Give an existing active account the selected role. The default is viewer. Selecting a different role for the same person changes their permission. | An unknown or suspended account cannot join. Sharing cannot create a T3 account. |
 | R-03 | A member works on the project. | Apply the permissions in the table. The owner or an editor must save changes explicitly. | If someone has saved a newer revision, keep that revision and offer to reload it. |
 | R-04 | The owner removes a member. | Deny further access to the original project and its private plans. Keep the member's T3 account. | A copy made earlier belongs to its creator. Removing access to the original leaves the copy available. |
+| R-05 | The owner archives a project. | Hide it from everyone's active list and suspend access. Keep the saved work and member roles so the owner can restore them together. | Archived projects still count toward the owner's project limit. |
+| R-06 | The owner chooses permanent deletion from the active list or the archive. | Warn that everyone will lose the design, plan and saved versions. Require the exact current name and a separate confirmation action. Delete only the selected project. | A changed project requires a fresh decision. Independent copies and original library files remain available. |
 
 ## Functional acceptance criteria
 
@@ -79,6 +85,24 @@ to another person's project.
 - **When** the owner removes that viewer
 - **Then** the viewer cannot reopen the original or retrieve its plan.
   The viewer can still open the copy and its plan.
+
+### AC-07 · Archive and restore a shared project (R-03, R-05)
+
+- **Given** an editor can open a shared project with a saved plan
+- **When** the owner chooses **Archive project** from the project's options
+- **Then** the original disappears from both active lists and its links stop working.
+  The owner can open **Archived projects** in **Settings** from the account avatar.
+  Restoring it brings back the plan and the editor's access. An older draft
+  cannot overwrite the restored project.
+
+### AC-08 · Confirm permanent deletion (R-06)
+
+- **Given** the owner selects **Delete project** for an active or archived project
+- **When** the name is missing or differs in case, accents or spacing
+- **Then** the confirmation stays disabled. Cancelling leaves the project intact.
+  After entering the exact name, the owner must select **Delete permanently**.
+  If the project has changed, the owner must review it again. Successful deletion
+  leaves other projects with the same name intact.
 
 ## Related features
 

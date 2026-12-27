@@ -78,9 +78,9 @@ survey nor a construction-ready plan.
 
 ## Private generation usage
 
-The authenticated account offers **Settings → Usage** (Spanish UI:
-**Ajustes → Consumo**) without leaving the project or losing the open form. It is
-also available in private navigation at `/app/usage`. **Today** (Spanish: **Hoy**)
+Select the account avatar and open **Settings → Usage** (**Ajustes → Consumo**)
+without leaving the project or losing the open form. The direct link
+`/app/usage` opens the same dialog. **Today** (**Hoy**)
 uses the browser's local day; **Refresh** (Spanish: **Actualizar**) queries results
 again after each test. The view shows only the authenticated account's operations:
 sharing a project does not share billing or other users' activity. It covers model

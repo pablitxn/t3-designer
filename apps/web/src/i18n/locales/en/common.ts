@@ -2,6 +2,7 @@ export default {
   app: {
     userOptions: 'User options',
     signIn: 'Sign in',
+    demo: 'Demo',
     eyebrow: 'T3 Demo / Architecture studio',
     areaLabel: 'Illustrative interior area',
     navigation: 'Choose project view',

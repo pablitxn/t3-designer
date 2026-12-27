@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "laia-beige",
+  "label": "Laia · Atmosphera · 58 × 114",
+  "kind": "wall-mirror",
+  "units": "meters",
+  "dimensions": [0.58, 1.14, 0.05],
+  "parameters": { "model": "laia", "orientation": "vertical" },
+  "material": { "baseColor": "#c8ae8a", "roughness": 0.84 },
+  "source": {
+    "url": "https://www.atmosphera.com/fr/p/miroir-corde-organique--laia--87883.html",
+    "description": "Espejo de pared de contorno orgánico con marco revestido de cuerda beige. Se puede colgar en vertical o en horizontal.",
+    "dimensionalStatus": "manufacturer-specified",
+    "notes": [
+      "Atmosphera · Laia. Medidas en vertical de 58 × 114 × 5 cm, vidrio de 3,3 mm y panel trasero de MDF de 3 mm. Estructura de papel, MDF y acero. Peso de 8 kg.",
+      "El contorno, el tono y la disposición de la cuerda, la forma de los herrajes y su ubicación se estimaron a partir de las fotos."
+    ]
+  }
+}

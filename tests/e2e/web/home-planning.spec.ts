@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
+import { couchieDimensions, couchieModes, laiaDimensions, laiaModes, laiaUrl } from '@t3-designer/asset-schema'
 import { HomePlanSchema, ProjectSnapshotSchema, type HomePlan, type PlanItem } from '@t3-designer/scene-schema'
+import { currentLayout, inspectItem, openLayouts, selectLayout } from './studio-helpers'
 import type { Project } from '../../../apps/web/src/private/api'
 
 test.use({ locale: 'es-AR' })
@@ -117,17 +119,20 @@ test('AC-01 · plan a renovation without a scene and filter, edit, save and remo
 
 test('AC-02 · include a single wish and return it without duplicating it or losing the quote', async ({ page }) => {
   const server = await open(page, { role: 'editor', planning: plan(example, { ...example, id: 'cabinet-b', name: 'Alacena blanca', unitCents: 35000 }) })
-  const amounts = page.locator('.planning-budget dd')
+  const amounts = page.locator('.balance strong')
   await expect(amounts.first()).toHaveText('0 €')
-  await page.getByRole('button', { name: /^Wishlist 2/ }).click()
-  await expect(page.getByText(/Valor de la wishlist/)).toContainText('670 €')
-  await action(page, 'Presupuestar · Alacena blanca').click()
+  const status = page.getByRole('combobox', { name: 'Filtrar por estado' })
+  await status.selectOption('idea')
+  await expect(page.locator('.budgetRow')).toHaveCount(2)
+  await expect(page.locator('.budgetfoot')).toContainText('670 €')
+  await page.getByRole('combobox', { name: 'Estado · 2' }).selectOption('quote')
   await expect(amounts.first()).toHaveText('350 €')
-  await expect(page.getByText(/Valor de la wishlist/)).toContainText('320 €')
+  await expect(page.locator('.budgetfoot')).toContainText('320 €')
   await action(page, 'Deshacer').click()
   await expect(amounts.first()).toHaveText('0 €')
+  await status.selectOption('all')
   for (const status of ['planned', 'wish']) {
-    await action(page, example.name).click()
+    await action(page, 'Detalles de ' + example.name).click()
     await select(page, 'Estado').selectOption(status)
     await apply(page)
     await expect(amounts.first()).toHaveText(status === 'planned' ? '320 €' : '0 €')
@@ -139,6 +144,32 @@ test('AC-02 · include a single wish and return it without duplicating it or los
   expect(server.errors).toEqual([])
 })
 
+test('browser history keeps a budget draft open until its fields have been committed', async ({ page }) => {
+  const server = await open(page, { planning: plan(example) })
+  const backFromDraft = async () => {
+    await page.goBack()
+    await expect(page).toHaveURL(projectUrl + '#planning')
+    expect(server.writes).toEqual([])
+  }
+  await action(page, 'Remodelar').click()
+  await action(page, 'Planificación').click()
+  await action(page, 'Detalles de ' + example.name).click()
+  const supplier = dialog(page).getByLabel('Proveedor')
+  await supplier.fill('Taller de cocina')
+  await backFromDraft()
+  await expect(supplier).toHaveValue('Taller de cocina')
+  await apply(page)
+  const field = page.locator('[data-row="cabinet-a"][data-col="name"]')
+  await field.fill('Alacena de cocina')
+  await backFromDraft()
+  await expect(field).toHaveValue('Alacena de cocina')
+  await field.press('Enter')
+  await save(page)
+  expect(server.writes).toEqual([1])
+  expect(server.saved().planning!.items).toEqual([{ ...example, name: 'Alacena de cocina', supplier: 'Taller de cocina' }])
+  expect(server.errors).toEqual([])
+})
+
 test('AC-03 · forecast partial and final costs, flag unpriced work and keep totals when filtering', async ({ page }) => {
   const server = await open(page, { planning: plan(
     { ...example, id: 'paint', name: 'Pintura', category: 'paint', unitCents: 1250, unit: 'L', quantityMillis: 10000, status: 'planned' },
@@ -147,35 +178,40 @@ test('AC-03 · forecast partial and final costs, flag unpriced work and keep tot
   await action(page, 'Definir límite').click()
   await dialog(page).getByLabel('Límite', { exact: true }).fill('500')
   await apply(page)
-  await action(page, 'Instalación').click()
+  await action(page, 'Detalles de Instalación').click()
   await dialog(page).getByLabel('Gasto real (EUR)').fill('100')
   await expect(select(page, 'Estado').locator('[value=wish]')).toHaveAttribute('disabled')
   await apply(page)
-  const amounts = page.locator('.planning-budget dd')
-  await expect(amounts).toHaveText(['425 €', '100 €', '425 €', '75 €'])
-  await action(page, 'Cómo se calcula la proyección').click()
+  const amounts = page.locator('.balance strong')
+  await expect(amounts).toHaveText(['425 €', '100 €', '325 €', '75 €'])
+  await expect(page.locator('.budgetfoot')).toContainText('425 €')
+  await action(page, 'Cómo usar la planilla').click()
   await expect(page.getByText(/Al completarlo, usamos el costo final/)).toBeVisible()
-  await action(page, 'Instalación').click()
+  await page.keyboard.press('Escape')
+  await action(page, 'Detalles de Instalación').click()
   await select(page, 'Estado').selectOption('done')
   await dialog(page).getByLabel('Costo final (EUR)').fill('400')
   await apply(page)
   await expect(page.getByText('Exceso', { exact: true })).toBeVisible()
   await page.getByRole('searchbox').fill('pintura')
-  await expect(page.getByText(/Subtotal de la selección/)).toContainText('125 €')
-  await expect(amounts).toHaveText(['425 €', '400 €', '525 €', '25 €'])
-  await action(page, 'Agregar').click()
-  await dialog(page).getByLabel('Concepto').fill('Flete')
-  await select(page, 'Estado').selectOption('planned')
-  await apply(page, 'Agregar')
-  await expect(page.getByText(/La proyección es parcial/)).toBeVisible()
+  await expect(page.locator('.budgetfoot')).toContainText('125 €')
+  await expect(amounts).toHaveText(['525 €', '400 €', '125 €', '25 €'])
+  await page.getByRole('searchbox').clear()
+  await expect(page.locator('.budgetfoot')).toContainText('425 €')
+  await page.locator('.titleline').getByRole('button', { name: 'Añadir fila' }).click()
+  const name = page.getByRole('textbox', { name: 'Concepto · 3' })
+  await name.fill('Flete')
+  await name.press('Enter')
+  await expect(page.getByLabel('La proyección es parcial.')).toBeVisible()
+  await expect(page.locator('.budgetfoot')).toContainText('1 sin precio')
   await save(page)
   expect(server.saved().planning?.limitCents).toBe(50000)
   expect(server.errors).toEqual([])
 })
 
-test('AC-04 · link a model to a wish, compare it and reopen the saved copy and its source', async ({ page }) => {
+test('AC-04 · link a model to a wish, try it and reopen the saved copy and its source', async ({ page }) => {
   const server = await open(page, { planning: plan(example) })
-  await action(page, example.name).click()
+  await action(page, 'Detalles de ' + example.name).click()
   await select(page, 'Modelo 3D').selectOption('asset:low-table')
   await apply(page)
   await save(page)
@@ -186,18 +222,20 @@ test('AC-04 · link a model to a wish, compare it and reopen the saved copy and 
   await select(page, 'Reemplazar').selectOption('replace:k-fridge')
   await expect(dialog(page).getByRole('img', { name: 'Plano esquemático' })).toBeVisible()
   await expect(dialog(page).locator('[data-selected=true]')).toHaveCount(1)
-  await apply(page, 'Original')
-  await expect(dialog(page).getByRole('button', { name: 'Original' })).toHaveAttribute('aria-pressed', 'true')
-  await apply(page, 'Propuesta')
+  await apply(page, 'Quitar prueba')
+  await expect(action(page, 'Conservar copia')).toBeDisabled()
+  await expect(select(page, 'Reemplazar')).toHaveValue('')
+  await select(page, 'Reemplazar').selectOption('replace:k-fridge')
   await dialog(page).getByLabel('Nombre de la copia').fill('Prueba de cocina')
   await apply(page, 'Conservar copia')
-  const layouts = page.getByRole('combobox', { name: 'Distribuciones', exact: true })
-  await expect(layouts.locator('option')).toHaveCount(2)
-  const copy = await layouts.inputValue()
+  await openLayouts(page)
+  await expect(page.locator('.layoutPick')).toHaveCount(2)
+  const copy = await currentLayout(page)
+  await page.locator('.editing .objectButton').click()
   await expect(page.getByRole('combobox', { name: /^Objetos colocados/ })).toHaveValue('k-fridge')
   await save(page)
   await page.reload()
-  await expect(layouts).toHaveValue(copy)
+  expect(await currentLayout(page)).toBe(copy)
   const saved = server.saved()
   const [base, proposal] = saved.scene!.editor!.architectures[0].layouts
   expect(base.fixtures).toEqual(original.fixtures)
@@ -205,7 +243,8 @@ test('AC-04 · link a model to a wish, compare it and reopen the saved copy and 
     assetId: 'low-table', position: fridge.position, rotation: fridge.rotation,
   })
   expect(saved.planning?.items[0]).toMatchObject({ status: 'wish', model: { assetId: 'low-table' } })
-  await layouts.selectOption(base.id)
+  await selectLayout(page, base.id)
+  await inspectItem(page, 'k-fridge')
   await expect(page.getByRole('combobox', { name: /^Objetos colocados/ }).locator('[value=k-fridge]')).toContainText(fridge.label)
   expect(server.errors).toEqual([])
 })
@@ -227,7 +266,7 @@ test('AC-04 · an account model can be linked in the item form without duplicati
     if (grants === 1) return route.fulfill({ status: 503, json: {} })
     return route.fulfill({ status: 201, json: { asset } })
   })
-  await action(page, example.name).click()
+  await action(page, 'Detalles de ' + example.name).click()
   await dialog(page).getByLabel('Proveedor').fill('Carpintería Central')
   const expand = action(page, 'Agregar desde mi biblioteca')
   const attach = action(page, 'Agregar al proyecto')
@@ -259,7 +298,50 @@ test('AC-04 · an account model can be linked in the item form without duplicati
   expect(server.errors).toEqual([])
 })
 
-test('AC-04 · a new object goes to the chosen room and an abandoned comparison makes no edit', async ({ page }) => {
+test('the project picker groups modes, starts with library preferences, and only attaches the chosen model', async ({ page }) => {
+  const server = await open(page, { planning: plan(example) })
+  const sofaUrl = 'https://couchies.eu/products/couchie?variant=52495204876626'
+  const assetId = '61fc2880-1588-4af0-9da2-e40485674a26'
+  const privateComment = 'Keep this out of shared projects'
+  const assets = [
+    ...laiaModes.map(mode => ({ id: mode, kind: 'wall-mirror', label: 'Laia ' + mode, dimensions: laiaDimensions[mode],
+      source: { url: laiaUrl }, library: { version: 1, preferredMode: 'horizontal' } })),
+    ...couchieModes.map(mode => ({ id: mode, kind: 'modular-sofa', label: 'Couchie Wine ' + mode, dimensions: couchieDimensions[mode],
+      source: { url: sofaUrl }, library: { version: 2, preferredMode: 'double', name: 'Sofá del estudio', comments: privateComment, orientation: [.2, Math.PI, -.1] } })),
+  ]
+  const grants: string[] = []
+  await page.route('**/api/assets', route => route.fulfill({ json: { assets } }))
+  await page.route('**' + api + '/assets', route => {
+    grants.push(route.request().postDataJSON().assetId)
+    return route.fulfill({ status: 201, json: { asset: { id: assetId, dimensions: couchieDimensions.lounge,
+      label: 'Sofá del estudio', url: api + '/assets/' + assetId + '/files/model.glb' } } })
+  })
+  await action(page, 'Detalles de ' + example.name).click()
+  await action(page, 'Agregar desde mi biblioteca').click()
+  const picker = select(page, 'Mis assets')
+  await expect(picker.locator('option')).toHaveText(['Laia · Atmosphera', 'Sofá del estudio'])
+  await expect(select(page, 'Orientación')).toHaveCount(0)
+  await expect(picker).toHaveValue('horizontal')
+  await picker.selectOption({ label: 'Sofá del estudio' })
+  await expect(select(page, 'Modo')).toHaveValue('double')
+  await expect(select(page, 'Modo').locator('option')).toHaveText(['Sofá', 'Frente a frente', 'Cama doble', 'Cama individual'])
+  await select(page, 'Modo').selectOption('lounge')
+  expect(grants).toEqual([])
+  await action(page, 'Agregar al proyecto').click()
+  await expect(select(page, 'Modelo 3D')).toHaveValue('asset:' + assetId)
+  await apply(page)
+  await save(page)
+  expect(grants).toEqual(['lounge'])
+  const saved = server.saved()
+  const attached = saved.scene!.assets.find(asset => asset.id === assetId)!
+  expect(attached).toMatchObject({ label: 'Sofá del estudio', dimensions: couchieDimensions.lounge, defaultOrientation: [.2, Math.PI, -.1] })
+  expect(attached.evidence).toContain(sofaUrl)
+  expect(JSON.stringify(saved)).not.toContain(privateComment)
+  expect(saved.scene?.fixtures).toEqual(template.fixtures)
+  expect(server.errors).toEqual([])
+})
+
+test('AC-04 · a new object goes to the chosen room and an abandoned trial makes no edit', async ({ page }) => {
   const server = await open(page, { planning: plan({ ...example, name: 'Mesa de luz', room: 'General', model: { levelId: null, assetId: 'low-table' } }) })
   const trial = action(page, 'Probar en 3D · Mesa de luz')
   await trial.click()
@@ -283,8 +365,7 @@ test('AC-04 · a new object goes to the chosen room and an abandoned comparison 
 
 test('AC-05 · start at a locked cabinet, cancel and retry, then keep the fitted copy locked', async ({ page }) => {
   const server = await open(page, {}, true)
-  const objects = page.getByRole('combobox', { name: /^Objetos colocados/ })
-  await objects.selectOption('k-upper')
+  await inspectItem(page, 'k-upper')
   await expect(action(page, 'Quitar objeto')).toBeDisabled()
   await action(page, 'Planificar cambio').click()
   await dialog(page).getByLabel('Concepto', { exact: true }).fill('Probar otro frente')
@@ -296,13 +377,14 @@ test('AC-05 · start at a locked cabinet, cancel and retry, then keep the fitted
   await expect(dialog(page)).toContainText('La posición y el bloqueo se mantienen')
   await apply(page, 'Cancelar')
   await action(page, 'Diseño').click()
-  const layouts = page.getByRole('combobox', { name: 'Distribuciones', exact: true })
-  await expect(layouts.locator('option')).toHaveCount(1)
+  await openLayouts(page)
+  await expect(page.locator('.layoutPick')).toHaveCount(1)
+  await page.keyboard.press('Escape')
   await action(page, 'Planificación').click()
   await action(page, 'Probar en 3D · Probar otro frente').click()
   await select(page, 'Reemplazar').selectOption('replace:k-upper')
   await apply(page, 'Conservar copia')
-  await objects.selectOption('k-upper')
+  await inspectItem(page, 'k-upper')
   await expect(action(page, 'Quitar objeto')).toBeDisabled()
   await expect(page.getByLabel('X (m)', { exact: true })).toBeDisabled()
   await save(page)
@@ -319,7 +401,7 @@ test('AC-05 · start at a locked cabinet, cancel and retry, then keep the fitted
 
 test('AC-06 · a focus refresh cannot rebase an open form onto another member’s save', async ({ page }) => {
   const server = await open(page, { role: 'editor', planning: plan(example) })
-  await action(page, example.name).click()
+  await action(page, 'Detalles de ' + example.name).click()
   await dialog(page).getByLabel('Proveedor').fill('Proveedor local')
   server.remoteChange({ planning: plan({ ...example, name: 'Precio actualizado' }) })
   const refresh = page.waitForResponse(response => response.url().endsWith(api))
@@ -331,16 +413,16 @@ test('AC-06 · a focus refresh cannot rebase an open form onto another member’
   await expect(page.getByRole('alert')).toContainText('Este proyecto cambió en otra sesión')
   expect(server.writes).toEqual([1])
   expect(server.saved().planning!.items[0].name).toBe('Precio actualizado')
-  await expect(action(page, example.name)).toBeVisible()
+  await expect(action(page, 'Detalles de ' + example.name)).toBeVisible()
   await action(page, 'Cargar última versión').click()
-  await expect(action(page, 'Precio actualizado')).toBeVisible()
-  await action(page, 'Precio actualizado').click()
+  await expect(action(page, 'Detalles de Precio actualizado')).toBeVisible()
+  await action(page, 'Detalles de Precio actualizado').click()
   server.remoteChange({ role: 'viewer' })
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await expect(dialog(page)).toHaveCount(0)
-  await expect(action(page, 'Agregar')).toHaveCount(0)
+  await expect(action(page, 'Añadir fila')).toHaveCount(0)
   await expect(action(page, 'Guardar cambios')).toHaveCount(0)
-  await action(page, 'Precio actualizado').click()
+  await action(page, 'Detalles de Precio actualizado').click()
   await expect(dialog(page).getByLabel('Proveedor')).toBeDisabled()
   expect(server.errors).toEqual([])
 })
@@ -350,7 +432,7 @@ test('AC-03 · large peso totals keep their decimals and currency together on na
     { ...example, status: 'planned', unitCents: 1_208_667_269, spentCents: 391_039_141 },
   ] }
   await open(page, { planning })
-  const amounts = page.locator('.planning-budget dd')
+  const amounts = page.locator('.balance strong')
   await expect(amounts.first()).toHaveText('12.086.672,69 ARS')
   for (const width of [320, 390, 430, 768, 1024]) {
     await page.setViewportSize({ width, height: 840 })
@@ -359,6 +441,7 @@ test('AC-03 · large peso totals keep their decimals and currency together on na
       return Math.round(row.clientHeight / parseFloat(style.lineHeight))
     }))
     expect(lines, 'budget totals at ' + width).toEqual([1, 1, 1, 1])
+    expect(await amounts.evaluateAll(rows => rows.every(el => el.scrollWidth <= el.clientWidth))).toBe(true)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   }
 })
@@ -376,5 +459,140 @@ test('AC-03 · changing the whole plan currency requires confirmation and leaves
   await expect(page.getByText('Exceso', { exact: true })).toBeVisible()
   await save(page)
   expect(server.saved().planning).toMatchObject({ currency: 'ARS', limitCents: 0, items: [{ unitCents: 32000 }] })
+  expect(server.errors).toEqual([])
+})
+
+test('The save shortcut commits the focused cell once, previews totals and ignores invalid or cancelled values', async ({ page }) => {
+  const server = await open(page, { role: 'editor', planning: plan({ ...example, status: 'planned' }) })
+  const price = page.getByRole('textbox', { name: 'P. unitario · 1', exact: true })
+  const total = page.locator('.balance strong').first()
+  await expect(action(page, 'Guardar cambios')).toBeDisabled()
+  await price.fill('598,27')
+  await expect(total).toContainText('598,27')
+  await expect(price).toBeFocused()
+  await price.press('Escape')
+  await expect(total).toContainText('320')
+  await expect(action(page, 'Guardar cambios')).toBeDisabled()
+  await price.fill('16,aaa')
+  await expect(price).toHaveAttribute('aria-invalid', 'true')
+  await price.press('Control+s')
+  await expect(page.getByRole('alert')).toBeVisible()
+  expect(server.writes).toEqual([])
+  await price.fill('456,78')
+  await price.press('Meta+s')
+  await expect(page.getByText('Cambios guardados.', { exact: true })).toBeVisible()
+  await expect(action(page, 'Guardar cambios')).toBeDisabled()
+  expect(server.saved().planning!.items[0].unitCents).toBe(45_678)
+  await action(page, 'Deshacer').click()
+  await expect(total).toContainText('320')
+  await price.fill('122,41')
+  await price.press('Control+s')
+  await expect(action(page, 'Guardar cambios')).toBeDisabled()
+  await expect.poll(() => server.saved().planning!.items[0].unitCents).toBe(12_241)
+  expect(server.writes).toEqual([1, 2])
+  expect(server.errors).toEqual([])
+})
+
+test('A remote refresh during inline editing preserves the local revision and reports conflicts on save', async ({ page }) => {
+  const server = await open(page, { role: 'editor', planning: plan({ ...example, status: 'planned' }) })
+  const price = page.getByRole('textbox', { name: 'P. unitario · 1', exact: true })
+  await price.fill('479,55')
+  server.remoteChange({ planning: plan({ ...example, unitCents: 44_444 }) })
+  const refresh = page.waitForResponse(response => response.url().endsWith(api))
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await refresh
+  await expect(price).toHaveValue('479,55')
+  await price.press('Control+s')
+  await expect(page.getByRole('alert')).toContainText('Este proyecto cambió en otra sesión')
+  expect(server.writes).toEqual([1])
+  expect(server.saved().planning!.items[0].unitCents).toBe(44_444)
+  await expect(price).toHaveValue('479,55')
+  await action(page, 'Cargar última versión').click()
+  await expect(price).toHaveValue('444,44')
+  expect(server.errors).toEqual([])
+})
+
+test('multirow paste, keyboard navigation, undo and filtered Excel export preserve the rows outside the selection', async ({ page }) => {
+  const server = await open(page, { planning: plan({ ...example, status: 'planned' }) })
+  const field = (column: string, index = 0) => page.locator('input[data-col="' + column + '"]').nth(index)
+  const paste = async (value: string) => {
+    await field('name').focus()
+    await field('name').evaluate((element, payload) => {
+      const clipboardData = new DataTransfer()
+      clipboardData.setData('text/plain', payload)
+      element.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }))
+    }, value)
+  }
+  await paste('Mesa\tCocina\t1\t200\t200\t\tPrevisto\nSillas\tLiving\t4\t58,25\t233\t100\tEn curso')
+  await expect(field('name', 1)).toHaveValue('Sillas')
+  await expect(page.locator('.balance strong').first()).toContainText('433')
+  await field('price').press('Enter')
+  await expect(field('price', 1)).toBeFocused()
+  await field('price', 1).press('Tab')
+  await expect(field('paid', 1)).toBeFocused()
+  await paste('No debe guardarse\tSala\t2\t10\nError\tCocina\t-2\t58')
+  await expect(page.getByRole('alert')).toBeVisible()
+  await expect(field('name')).toHaveValue('Mesa')
+  await action(page, 'Deshacer').click()
+  await expect(field('name')).toHaveValue(example.name)
+  await expect(page.locator('tr.budgetRow')).toHaveCount(1)
+  await action(page, 'Rehacer').click()
+  await page.getByRole('combobox', { name: 'Filtrar por ambiente' }).selectOption('Living')
+  await expect(page.locator('tr.budgetRow')).toHaveCount(1)
+  const downloaded = page.waitForEvent('download')
+  await action(page, 'Descargar filas visibles en CSV para Excel').click()
+  const file = await downloaded
+  expect(file.suggestedFilename()).toMatch(/-EUR\.csv$/)
+  const csv = readFileSync(await file.path(), 'utf8')
+  expect(csv).toContain('Sillas')
+  expect(csv).toContain('58,25')
+  expect(csv).not.toContain('Mesa')
+  await save(page)
+  expect(server.saved().planning!.items.map(item => [item.name, item.unitCents])).toEqual([['Mesa', 20000], ['Sillas', 5825]])
+  expect(server.errors).toEqual([])
+})
+
+test('the studio gallery shares one selected revision and budgets its project copy without placing it', async ({ page }) => {
+  const server = await open(page, { planning: plan() }, true)
+  const projectAsset = '61fc2880-1588-4af0-9da2-e40485674a26'
+  const personal = '5f1c855f-5baa-4e49-ad99-f842e735b334'
+  const revised = 'c3b30172-3ec2-4c44-82b5-027cba5af775'
+  const base = { label: 'Silla', dimensions: [.5, .82, .5], library: { name: 'Silla de nogal', comments: 'Only in my account' } }
+  const grants: unknown[] = []
+  await page.route('**/api/assets', route => route.fulfill({ json: { assets: [
+    { ...base, id: personal, revision: 1, createdAt: '2025-01-01' },
+    { ...base, id: revised, parentAssetId: personal, revision: 2, createdAt: '2025-02-01' },
+  ] } }))
+  await page.route('**' + api + '/assets', route => {
+    grants.push(route.request().postDataJSON())
+    return route.fulfill({ status: 201, json: { asset: { id: projectAsset, dimensions: base.dimensions,
+      label: 'Silla de nogal', url: api + '/assets/' + projectAsset + '/files/model.glb' } } })
+  })
+  await action(page, 'Más herramientas').click()
+  await action(page, 'Mis proyectos').click()
+  await expect(action(page, 'Continuar diseño')).toBeVisible()
+  await expect(page.locator('.projectCard')).toContainText('Proyecto de prueba')
+  await action(page, 'Mis assets').click()
+  await expect(page.locator('.librarygrid .piece')).toHaveCount(1)
+  await page.getByRole('searchbox').fill('NOGAL')
+  await page.locator('.librarygrid .piece').click()
+  const history = select(page, 'Historial de versiones')
+  await expect(history).toHaveValue(revised)
+  await history.selectOption(personal)
+  await select(page, 'Colocar en ambiente').selectOption('kitchen')
+  expect(grants).toEqual([])
+  await apply(page, 'Agregar al proyecto')
+  await expect(action(page, 'Añadir a Planificación')).toBeVisible()
+  await expect(select(page, 'Colocar en ambiente')).toHaveValue('kitchen')
+  expect(grants).toEqual([{ assetId: personal }])
+  await apply(page, 'Añadir a Planificación')
+  await expect(page).toHaveURL(/#planning$/)
+  await save(page)
+  const saved = server.saved()
+  expect(saved.planning?.items).toHaveLength(1)
+  expect(saved.planning?.items[0]).toMatchObject({ name: 'Silla de nogal', status: 'wish', unitCents: null,
+    room: template.apartment.rooms.find(room => room.id === 'kitchen')!.name, model: { levelId: null, assetId: projectAsset } })
+  expect(saved.scene!.fixtures).toEqual(template.fixtures)
+  for (const value of [base.library.comments, personal, revised]) expect(JSON.stringify(saved)).not.toContain(value)
   expect(server.errors).toEqual([])
 })

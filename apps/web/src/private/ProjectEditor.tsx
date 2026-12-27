@@ -2,20 +2,22 @@ import { lazy, memo, Suspense, useCallback, useEffect, useEffectEvent, useMemo, 
 import { furnishedTemplate } from './survey/model'
 import { surveyCopy } from './survey/copy'
 import { ProjectAssetPicker } from './ProjectAssetPicker'
-import { ProjectFoundationsSchema, projectFoundationReadiness } from '@t3-designer/scene-schema'
+import { HomePlanSchema, ProjectFoundationsSchema, projectFoundationReadiness } from '@t3-designer/scene-schema'
 import { ProjectFoundations } from './ProjectFoundations'
 import { updateFoundationFloor } from '@t3-designer/scene-model/foundation-scenes'
 import { getFoundationsCopy } from './foundations-copy'
 import type { PrivateCopy } from './copy'
-import { goTo, mutate, PrivateApiError, request, type Project, type ProjectMember } from './api'
+import { mutate, PrivateApiError, request, type Project, type ProjectMember } from './api'
 import { button, Field, Feedback, input, muted, panel, primary } from './ui'
-import { energyIntegrationCopy } from '../energy/integration-copy'
 import { useLocale } from '../i18n/useLocale'
 import { RouteLink } from './WorkspaceNavigation'
 import { WorkspaceIcon } from './WorkspaceIcon'
 import { StudioIcon } from '../components/StudioIcon'
 import type { TrialSelection } from '../editor/model'
 import { workspacePage } from './workspace-pages'
+import { emptyPlan } from './planning/model'
+import { useProjectNavigation } from './studio/navigation'
+import { ProjectWorkspace } from './studio/ProjectWorkspace'
 
 const FoundationAgentWorkshop = lazy(() => import('./FoundationAgentWorkshop').then(module => ({ default: module.FoundationAgentWorkshop })))
 const FoundationPreview = memo(workspacePage(() => import('./FoundationPreview').then(module => module.FoundationPreview)))
@@ -60,7 +62,6 @@ function Sharing({ project, c }: { project: Project; c: PrivateCopy }) {
 
 export default function ProjectEditor({ id, c }: { id: string; c: PrivateCopy }) {
   const { locale } = useLocale()
-  const energyCopy = energyIntegrationCopy[locale]
   const f = getFoundationsCopy(locale)
   const copy = useRef(c)
   useEffect(() => { copy.current = c }, [c])
@@ -73,48 +74,15 @@ export default function ProjectEditor({ id, c }: { id: string; c: PrivateCopy })
   const [notice, setNotice] = useState('')
   const [conflict, setConflict] = useState(false)
   const [uploading, setUploading] = useState(false)
-  const [showContext, setShowContext] = useState(false)
-  const [showEnergy, setShowEnergy] = useState(false)
-  const [walking, setWalking] = useState(false)
-  const [planning, setPlanning] = useState(() => window.location.hash === '#planning')
-  // A direct link to the plan should not boot a hidden 3D canvas. After
-  // visiting Design, keep its undo history and any ongoing workshop alive.
-  const [designVisited, setDesignVisited] = useState(!planning)
-  const sectionNav = useRef<HTMLDivElement>(null)
   const [planningDraft, setPlanningDraft] = useState(false)
+  const [editingCell, setEditingCell] = useState(false)
   const [surveyDraft, setSurveyDraft] = useState(false)
-  const hasDraft = planningDraft || surveyDraft
-  const [targetId, setTargetId] = useState<string>()
+  const [proposalDraft, setProposalDraft] = useState(false)
+  const hasDraft = planningDraft || editingCell || surveyDraft || proposalDraft
   const [trialSelection, setTrialSelection] = useState<TrialSelection>()
-  const revealSection = useCallback(() => {
-    const nav = sectionNav.current
-    if (nav && (nav.getBoundingClientRect().top < 80 || window.innerWidth < 860)) {
-      nav.scrollIntoView({ block: 'start' })
-    }
-  }, [])
-  const showPlanning = useCallback((target?: string) => {
-    setTargetId(target)
-    setPlanning(true)
-    window.history.replaceState(window.history.state, '', '#planning')
-    revealSection()
-  }, [revealSection])
-  function showDesign() {
-    setPlanning(false)
-    setDesignVisited(true)
-    setTargetId(undefined)
-    window.history.replaceState(window.history.state, '', '#editor')
-    revealSection()
-  }
-  useEffect(() => {
-    const navigate = () => {
-      const next = window.location.hash === '#planning'
-      setPlanning(next)
-      setTargetId(undefined)
-      if (!next) setDesignVisited(true)
-    }
-    window.addEventListener('hashchange', navigate)
-    return () => window.removeEventListener('hashchange', navigate)
-  }, [])
+  const { section, go, designVisited, targetId, sectionNav, showPlanning, showDesign } = useProjectNavigation(surveyDraft, planningDraft || editingCell)
+  const walking = section === 'walkthrough'
+  const planning = section === 'planning'
   const generation = useRef(0)
   const denyAccess = useCallback(() => {
     generation.current++
@@ -137,8 +105,8 @@ export default function ProjectEditor({ id, c }: { id: string; c: PrivateCopy })
       (dirty || hasDraft || previous.revision >= current.revision) ? previous : current)
   })
   useEffect(() => {
-    const role = project?.role
-    if (role !== 'viewer' && role !== 'editor') return
+    // An owner can archive or delete the open project in a different tab.
+    if (!project?.role) return
     const abort = new AbortController()
     let latest = 0
     const recheck = () => {
@@ -209,7 +177,6 @@ export default function ProjectEditor({ id, c }: { id: string; c: PrivateCopy })
       }
     } finally { setBusy(false) }
   }
-  async function duplicate() { if (busy) return; setBusy(true); setError(''); try { const data = await mutate<{ project: Project }>(`/api/projects/${id}/clone`, {}); goTo(`/app/projects/${data.project.id}`) } catch { setError(c.genericError) } finally { setBusy(false) } }
   if (!project) return <><Feedback message={error} error />{error ? <button className={button} onClick={() => { void load() }}>{c.retry}</button> : <p role="status" className={muted}>{c.loading}</p>}</>
   const editable = project.role !== 'viewer'
   const scene = project.scene
@@ -218,56 +185,88 @@ export default function ProjectEditor({ id, c }: { id: string; c: PrivateCopy })
   const staleRegistration = !!registration && registration.dwellingVersionId !== project.foundationModels?.dwelling?.versionId
   const ready = !staleRegistration && projectFoundationReadiness(project.foundations ?? null, scene !== null).ready
   const agentTitle = locale === 'es' ? 'Agentes de vivienda y edificio' : locale === 'fr' ? 'Agents du logement et du bâtiment' : 'Home and building agents'
-  const agents = project.foundations && <Suspense fallback={<p className={muted} role="status">{c.loading}</p>}><div className="tw:grid tw:min-w-0 tw:gap-5">{(['dwelling', 'building'] as const).map(target => <FoundationAgentWorkshop key={target} projectId={project.id} target={target} revision={project.revision} language={locale} readOnly={!editable || busy || conflict} dirty={dirty || uploading} acceptedVersionId={project.foundationModels?.[target]?.versionId} acceptedOfficialResearch={target === 'building' && project.foundationModels?.building?.candidate.target === 'building' ? project.foundationModels.building.candidate.officialResearch : undefined} onProjectUpdated={applied} onBusyChange={setBusy} renderPreview={candidate => <FoundationPreview candidate={candidate} language={locale} />} />)}</div></Suspense>
-  return <>
-    <RouteLink href="/app" className="project-back">← {c.backProjects}</RouteLink>
-    <div className={`project-savebar${walking ? ' is-walking' : ''}`}>
-      <div className="project-savebar-main">
-        <div className="tw:min-w-0">
-          <h1 title={project.name}>{project.name}</h1>
-          <p>{c[project.role]} · {c.revision} {project.revision}{dirty && <strong> · {c.unsaved}</strong>}
-            {surveyDraft && <strong role="status"> · {surveyCopy(locale).draft}</strong>}</p>
-        </div>
-        <div className="tw:flex tw:items-center tw:gap-2">
-          <button className={`${button} project-duplicate`} disabled={busy || uploading || dirty || surveyDraft}
-            aria-label={c.duplicate} title={dirty ? c.unsaved : c.duplicate} onClick={() => { void duplicate() }}>
-            <WorkspaceIcon name="copy" /><span>{c.duplicate}</span>
-          </button>
-          {editable && <button className={primary} disabled={busy || uploading || surveyDraft || !dirty || conflict || !project.name.trim()} onClick={() => { void save() }}>
-            <WorkspaceIcon name="save" />{busy ? c.pending : c.save}
-          </button>}
-        </div>
-      </div>
-      <Feedback message={error} error />
-      <Feedback message={notice} />
-      {conflict && <button className={`${button} tw:mb-3`} onClick={() => { void load() }}>{c.reload}</button>}
-    </div>
-    {!editable && <Feedback message={c.readonly} />}
-    {!walking && <div className="project-sections" ref={sectionNav}>
-      <button aria-pressed={!planning} onClick={showDesign}>
-        <StudioIcon name="plan" size={18} />{c.scene}
-      </button>
-      <button disabled={surveyDraft} aria-pressed={planning} onPointerEnter={HomePlanning.preload} onFocus={HomePlanning.preload} onClick={() => showPlanning()}>
-        <StudioIcon name="calendar" size={18} />{c.planning}
-      </button>
-    </div>}
-    {planning && <HomePlanning key={project.role} project={project} ready={ready} readOnly={!editable || busy || conflict || uploading}
-      onDraftChange={setPlanningDraft}
+  const agents = project.foundations && <Suspense fallback={<p className={muted} role="status">{c.loading}</p>}><div className="tw:grid tw:min-w-0 tw:gap-5">{(['dwelling', 'building'] as const).map(target => <FoundationAgentWorkshop key={target} projectId={project.id} target={target} revision={project.revision} language={locale} readOnly={!editable || busy || conflict} dirty={dirty || uploading || hasDraft} acceptedVersionId={project.foundationModels?.[target]?.versionId} acceptedOfficialResearch={target === 'building' && project.foundationModels?.building?.candidate.target === 'building' ? project.foundationModels.building.candidate.officialResearch : undefined} onProjectUpdated={applied} onBusyChange={setBusy} renderPreview={candidate => <FoundationPreview candidate={candidate} language={locale} />} />)}</div></Suspense>
+  const disabled = !editable || busy || conflict || uploading
+  const plan = planning && <HomePlanning key={project.role} project={project} ready={ready} readOnly={!editable || busy || conflict || uploading}
+      onDraftChange={setPlanningDraft} onCellDraft={setEditingCell}
       initialTargetId={targetId} onCatalogChange={changeScene} onChange={next => change({ ...project, planning: next })}
-      onKeep={(next, selection) => { setTrialSelection(selection); changeScene(next); showDesign() }} />}
-    {designVisited && <div className="tw:flex tw:flex-col tw:gap-5" style={planning ? { display: 'none' } : undefined}>
-      {staleRegistration && <Feedback message={f.staleRegistration} />}
-      {!ready && project.foundations && <ProjectFoundations projectId={project.id} value={project.foundations} language={locale} readOnly={!editable || busy || conflict} onChange={foundations => change({ ...project, foundations })} onBusyChange={setUploading} />}
+      onKeep={(next, selection) => { setTrialSelection(selection); changeScene(next); showDesign() }} />
+  const level = ready && (project.foundationModels?.levels.length ?? 0) > 1 && <Field label={f.level}><select className={input} value={project.foundationModels!.activeLevelId ?? ''} disabled={busy || conflict || walking || surveyDraft || proposalDraft || planningDraft} onChange={event => selectFloor(event.target.value)}>{project.foundationModels!.levels.map(level => <option key={level.id} value={level.id}>{level.name}</option>)}</select></Field>
+  const share = project.role === 'owner' && <Sharing project={project} c={c} />
+  const metadata = <aside className="tw:grid tw:min-w-0 tw:items-start tw:gap-5 tw:md:grid-cols-2"><section className={`${panel} tw:p-5`}><h2 className="tw:mt-0 tw:text-lg tw:font-medium">{c.details}</h2><div className="tw:flex tw:flex-col tw:gap-5"><Field label={c.projectName}><input className={input} value={project.name} maxLength={120} required readOnly={!editable} disabled={busy || uploading || conflict} onChange={event => change({ ...project, name: event.target.value })} /></Field><Field label={c.notes} help={c.notesHelp}><textarea className={`${input} tw:min-h-36 tw:resize-y tw:font-[inherit]`} value={project.notes} maxLength={12000} placeholder={c.notesPlaceholder} readOnly={!editable} disabled={busy || uploading || conflict} onChange={event => change({ ...project, notes: event.target.value })} /></Field></div></section>{ready && scene && editable && <ProjectAssetPicker projectId={project.id} scene={scene} onChange={changeScene} disabled={busy || conflict} onBusyChange={setBusy} />}</aside>
+  const workshops = (project.foundations || project.foundationModels) && <>
       {ready && project.foundations && <DeferredDetails title={f.reviewTitle}>
         <ProjectFoundations projectId={project.id} value={project.foundations} language={locale} readOnly showProgress={false} onChange={readOnlyChange} onBusyChange={readOnlyChange} />
       </DeferredDetails>}
       {project.foundations && (ready ? <DeferredDetails id="foundation-agents" title={agentTitle} initiallyOpen={!!new URLSearchParams(window.location.search).get('runId')}>
         {agents}
       </DeferredDetails> : agents)}
-      {ready && project.foundationModels && <Suspense fallback={null}><ProjectCheckpoints projectId={project.id} revision={project.revision} language={locale} readOnly={!editable || busy || conflict} dirty={dirty || uploading} onProjectUpdated={applied} onBusyChange={setBusy} /></Suspense>}
-      {ready && (project.foundationModels?.levels.length ?? 0) > 1 && <Field label={f.level}><select className={input} value={project.foundationModels!.activeLevelId ?? ''} disabled={busy || conflict || walking} onChange={event => selectFloor(event.target.value)}>{project.foundationModels!.levels.map(level => <option key={level.id} value={level.id}>{level.name}</option>)}</select></Field>}
-      {ready && scene && <><section className="tw:min-w-0" aria-label={c.scene}><ApartmentEditor key={project.foundationModels?.activeLevelId ?? project.id} snapshot={scene} foundationModels={project.foundationModels} onWalkingChange={setWalking} surveyDraft={surveyDraft} onSurveyDraft={setSurveyDraft} onPlan={showPlanning} trialSelection={trialSelection} readOnly={!editable || busy || conflict} onChange={changeScene} /></section><details className={`${panel} tw:p-5`} onToggle={event => setShowContext(event.currentTarget.open)}><summary className="tw:cursor-pointer tw:text-sm tw:font-medium">{c.buildingContext}</summary>{showContext && <div className="tw:mt-5"><ProjectScene snapshot={scene} foundationModels={project.foundationModels} readOnly onChange={readOnlyChange} /></div>}</details><details className={`${panel} tw:p-5`} onToggle={event => setShowEnergy(event.currentTarget.open)}><summary className="tw:cursor-pointer tw:text-sm tw:font-medium">{energyCopy.privateTitle}</summary>{showEnergy && <div className="tw:mt-5"><ProjectEnergy snapshot={scene} readOnly={!editable || busy || conflict} onChange={changeScene} /></div>}</details></>}
-      <aside className="tw:grid tw:min-w-0 tw:items-start tw:gap-5 tw:md:grid-cols-2 tw:xl:grid-cols-3"><section className={`${panel} tw:p-5`}><h2 className="tw:mt-0 tw:text-lg tw:font-medium">{c.details}</h2><div className="tw:flex tw:flex-col tw:gap-5"><Field label={c.projectName}><input className={input} value={project.name} maxLength={120} required readOnly={!editable} disabled={busy || uploading || conflict} onChange={event => change({ ...project, name: event.target.value })} /></Field><Field label={c.notes} help={c.notesHelp}><textarea className={`${input} tw:min-h-36 tw:resize-y tw:font-[inherit]`} value={project.notes} maxLength={12000} placeholder={c.notesPlaceholder} readOnly={!editable} disabled={busy || uploading || conflict} onChange={event => change({ ...project, notes: event.target.value })} /></Field></div></section>{ready && scene && editable && <ProjectAssetPicker projectId={project.id} scene={scene} onChange={changeScene} disabled={busy || conflict} onBusyChange={setBusy} />}{project.role === 'owner' && <Sharing project={project} c={c} />}</aside>
+      {ready && project.foundationModels && <Suspense fallback={null}><ProjectCheckpoints projectId={project.id} revision={project.revision} language={locale} readOnly={!editable || busy || conflict} dirty={dirty || uploading || hasDraft} onProjectUpdated={applied} onBusyChange={setBusy} /></Suspense>}
+    </>
+  if (ready && scene) {
+    return <ProjectWorkspace key={project.role} project={project} section={section} go={go} dirty={dirty || editingCell} busy={busy} error={error}
+      notice={notice} reload={conflict ? () => { void load() } : undefined}
+      surveyDraft={surveyDraft} planningDraft={planningDraft} proposalDraft={proposalDraft} onProposalChange={setProposalDraft}
+      save={disabled || surveyDraft || planningDraft || (!dirty && !editingCell) || !project.name.trim() ? undefined : () => { void save() }}
+      details={metadata} tools={workshops} level={level} sharing={share} preloadPlan={HomePlanning.preload}
+      addToBudget={disabled ? undefined : additions => {
+        const previous = project.planning ?? emptyPlan
+        const fresh = additions.filter(row => !previous.items.some(item => item.id === row.id))
+        const next = HomePlanSchema.safeParse({ ...previous, items: [...previous.items, ...fresh] })
+        if (!next.success) return false
+        if (fresh.length) change({ ...project, planning: next.data })
+        showPlanning()
+        return true
+      }}>
+      {workspace => <>
+        {plan}
+        {designVisited && <ApartmentEditor key={project.foundationModels?.activeLevelId ?? project.id}
+          snapshot={scene} foundationModels={project.foundationModels} workspace={workspace} projectId={project.id}
+          planning={project.planning ?? emptyPlan} onBusyChange={setBusy} onCatalogChange={changeScene}
+          surveyDraft={surveyDraft} onSurveyDraft={setSurveyDraft} onPlan={showPlanning} trialSelection={trialSelection}
+          readOnly={disabled} onChange={changeScene}
+          building={<ProjectScene snapshot={scene} foundationModels={project.foundationModels} readOnly onChange={readOnlyChange} />}
+          energy={<ProjectEnergy snapshot={scene} readOnly={disabled} onChange={changeScene} />}
+        />}
+      </>}
+    </ProjectWorkspace>
+  }
+  return <>
+    <div className={`project-savebar${walking ? ' is-walking' : ''}`}>
+      <div className="project-savebar-main">
+        <RouteLink href="/app" className="project-back" aria-label={c.backProjects} title={c.backProjects}>
+          <WorkspaceIcon name="back" size={18} /><span>{c.backProjects}</span>
+        </RouteLink>
+        <h1 title={project.name}>{project.name}</h1>
+        {dirty && <strong className="project-dirty" role="status" title={c.unsaved}><span>{c.unsaved}</span></strong>}
+        {editable && <button className={primary} aria-label={busy ? c.pending : c.save} title={busy ? c.pending : c.save}
+          disabled={busy || uploading || surveyDraft || !dirty || conflict || !project.name.trim()} onClick={() => { void save() }}>
+          <WorkspaceIcon name="save" /><span>{busy ? c.pending : c.save}</span>
+        </button>}
+      </div>
+      {surveyDraft && <strong role="status">{surveyCopy(locale).draft}</strong>}
+      <Feedback message={error} error />
+      <Feedback message={notice} />
+      {conflict && <button className={`${button} tw:mb-3`} onClick={() => { void load() }}>{c.reload}</button>}
+    </div>
+    {!editable && <Feedback message={c.readonly} />}
+    {!walking && <div className="project-sections" ref={sectionNav}>
+      <button type="button" aria-pressed={!planning} onClick={showDesign}>
+        <StudioIcon name="plan" size={18} />{c.scene}
+      </button>
+      <button type="button" disabled={surveyDraft} aria-pressed={planning} onPointerEnter={HomePlanning.preload} onFocus={HomePlanning.preload} onClick={() => showPlanning()}>
+        <StudioIcon name="calendar" size={18} />{c.planning}
+      </button>
+    </div>}
+    {plan}
+    {designVisited && <div className="tw:flex tw:flex-col tw:gap-5" style={planning ? { display: 'none' } : undefined}>
+      {staleRegistration && <Feedback message={f.staleRegistration} />}
+      {!ready && project.foundations && <ProjectFoundations projectId={project.id} value={project.foundations} language={locale} readOnly={!editable || busy || conflict} onChange={foundations => change({ ...project, foundations })} onBusyChange={setUploading} />}
+      {workshops}
+      {level}
+
+      {metadata}
+      {share}
     </div>}
   </>
 }

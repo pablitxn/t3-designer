@@ -24,6 +24,7 @@ test('a replaced dwelling explains the stale building alignment without showing 
   project.stage = 'ready'
   await page.reload()
   await expect(page.getByText(/^La vivienda cambió\./)).toHaveCount(0)
+  await page.getByRole('button', { name: 'Más herramientas' }).click()
   await expect(page.getByRole('combobox', { name: 'Planta', exact: true })).toBeVisible()
   expect(server.starts).toHaveLength(0)
   expect(server.writes).toHaveLength(0)

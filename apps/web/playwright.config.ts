@@ -1,3 +1,7 @@
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { guestServers } from './guest-servers'
 import { defineConfig } from '@playwright/test'
 
 const port = Number(process.env.T3_E2E_PORT ?? 4173)
@@ -31,9 +35,5 @@ export default defineConfig({
     // Exercise the documented fallback without depending on a host GPU.
     launchOptions: { args: ['--disable-webgl'], ...(process.env.T3_PLAYWRIGHT_CHANNEL ? { channel: process.env.T3_PLAYWRIGHT_CHANNEL } : {}), ...(process.env.T3_PLAYWRIGHT_EXECUTABLE_PATH ? { executablePath: process.env.T3_PLAYWRIGHT_EXECUTABLE_PATH } : {}) },
   },
-  webServer: {
-    command: `${server} --host 127.0.0.1 --port ${port} --strictPort`,
-    url: baseURL,
-    reuseExistingServer: false,
-  },
+  webServer: guestServers(server, port, Number(process.env.T3_E2E_API_PORT ?? 8773), mkdtempSync(join(tmpdir(), 't3-web-data-'))),
 })

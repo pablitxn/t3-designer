@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { hmRiceLampUrl } from '@t3-designer/asset-schema'
 import { defaultDesignCustomization, type Point2D, type Wall } from '@t3-designer/scene-schema'
 import { buildProjectSnapshot } from '../../../scripts/scene/project-snapshot.ts'
 import { bakeInteriorLight } from '../../../apps/web/src/walkthrough/interior-light.ts'
@@ -52,4 +53,22 @@ test('contact shading moves and rotates with the authored furniture, independent
   assert.equal(sample(moved, 3.7, 3).floor, 0)
   assert.ok(sample(moved, 6, 3.7).floor > 200)
   assert.equal(sample(moved, 6.7, 3).floor, 0)
+})
+
+test('rice paper keeps floor contact without shading the entire wall above it', () => {
+  const snapshot = scene()
+  const asset = snapshot.assets[0]
+  asset.url = '/api/projects/28c4abf5-561b-4899-b811-820b81efbd40/assets/bbc4615a-f97c-45fb-9a7c-59d9f57b97c5/files/model.glb'
+  asset.dimensions = [.369, 1.214, .369]
+  const empty = bakeInteriorLight(snapshot, {})
+  snapshot.fixtures = [{ ...buildProjectSnapshot().fixtures[0], assetId: asset.id, position: [2, .006, 1.2], rotation: 0 }]
+  const opaque = bakeInteriorLight(snapshot, {})
+  asset.evidence = hmRiceLampUrl
+  const paper = bakeInteriorLight(snapshot, {})
+  const centre = 4 * (Math.floor((2 - paper.left) * paper.scale) + Math.floor((1.2 - paper.top) * paper.scale) * paper.width)
+  assert.ok(paper.pixels[centre] > 200)
+  assert.equal(paper.pixels[centre], opaque.pixels[centre])
+  assert.ok(opaque.pixels[centre + 3] > 200)
+  assert.equal(paper.pixels[centre + 3], 0)
+  assert.equal(paper.pixels[centre + 2], empty.pixels[centre + 2])
 })

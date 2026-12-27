@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "sklum-kana-616528",
+  "label": "SKLUM Kana · Verde abeto",
+  "kind": "dining-chair",
+  "units": "meters",
+  "dimensions": [0.49, 0.79, 0.51],
+  "parameters": { "sku": "219117-616528" },
+  "material": { "baseColor": "#72978b", "roughness": 0.78 },
+  "source": {
+    "url": "https://www.sklum.com/fr/acheter-lot-de-4-chaises/219117-pack-de-4-chaises-de-salle-a-manger-rembourrees-et-en-acier-kana.html?id_c=616528",
+    "description": "Una silla del juego SKLUM Kana 219117-616528. Terciopelo verde abeto, respaldo envolvente, patas de acero con acabado madera natural y protectores negros.",
+    "dimensionalStatus": "manufacturer-specified",
+    "notes": [
+      "SKLUM indica 49 cm de ancho, 51 cm de fondo, 79 cm de alto, asiento a 46 cm y patas de 42 cm. Tolerancia publicada de ±3 cm.",
+      "El tono del terciopelo, la curva y la costura del respaldo, la conicidad de las patas y las fijaciones inferiores se estimaron a partir de las fotos."
+    ]
+  }
+}

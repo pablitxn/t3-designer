@@ -1,9 +1,18 @@
+import { action, currentLayout, duplicateLayout, inspectItem, selectLayout as chooseLayout } from './studio-helpers'
 import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { BoxGeometry } from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { couchieDimensions, couchieModes, type CouchieMode } from '@t3-designer/asset-schema'
 import { expect, test, type Page } from '@playwright/test'
-import { defaultDesignCustomization, ProjectSnapshotSchema, type Point2D, type ProjectSnapshot, type Wall } from '@t3-designer/scene-schema'
+import { defaultDesignCustomization, HomePlanSchema, ProjectSnapshotSchema, type Point2D, type ProjectSnapshot, type Wall } from '@t3-designer/scene-schema'
 import type { Project } from '../../../apps/web/src/private/api'
-import { rebuildApartmentGeometry } from '../../../apps/web/src/editor/model'
-import { buildWalkWorld, initialWalkDoorStates, isWalkPositionFree } from '../../../apps/web/src/walkthrough/navigation'
+import { previewScene } from '../../../apps/web/src/lib/preview-scene'
+import { referencePosition } from '../../../apps/web/src/data/demo-preview'
+import { rebuildApartmentGeometry, selectLayout } from '../../../apps/web/src/editor/model'
+import { applySurvey, furnishedTemplate } from '../../../apps/web/src/private/survey/model'
+import { starterSurvey } from '../../../apps/web/src/private/survey/starter'
+import { buildWalkWorld, findWalkSpawn, initialWalkDoorStates, isWalkPositionFree } from '../../../apps/web/src/walkthrough/navigation'
 
 test.use({
   locale: 'es-AR', viewport: { width: 1720, height: 1100 },
@@ -16,6 +25,22 @@ test.use({
 const projectId = 'ec426d26-dc06-49e5-bb2c-d6e8cb51d043'
 const projectPath = `/app/projects/${projectId}`
 const bundled = ProjectSnapshotSchema.parse(JSON.parse(readFileSync(new URL('../../../assets/scenes/t3-project.json', import.meta.url), 'utf8')))
+
+// Minimal disconnected pads for CI. A local export directory exercises the
+// same interaction with all four original GLBs without publishing private files.
+function stackedPads() {
+  const mesh = mergeGeometries([.09, .27].map(y => new BoxGeometry(2, .178, 1).translate(0, y, 0))).toNonIndexed()
+  const { array, count } = mesh.getAttribute('position')
+  const bytes = Buffer.from(array.buffer, array.byteOffset, array.byteLength)
+  return {
+    asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ name: 'Upholstery', mesh: 0 }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 }, material: 0 }] }],
+    materials: [{ name: 'Wine ribbed velour' }],
+    buffers: [{ byteLength: bytes.length, uri: 'data:application/octet-stream;base64,' + bytes.toString('base64') }],
+    bufferViews: [{ buffer: 0, byteLength: bytes.length }],
+    accessors: [{ bufferView: 0, componentType: 5126, count, type: 'VEC3', min: [-1, 0, -.5], max: [1, .36, .5] }],
+  }
+}
 
 async function usePrivateInteractionCanvas(page: Page) {
   // Input/collision fixtures still render the real WebGL world, with its normal
@@ -42,8 +67,8 @@ async function usePrivateInteractionCanvas(page: Page) {
   })
 }
 
-async function mockProject(page: Page, role: Project['role'] = 'owner', empty = false, source: ProjectSnapshot = bundled) {
-  await usePrivateInteractionCanvas(page)
+async function mockProject(page: Page, role: Project['role'] = 'owner', empty = false, source: ProjectSnapshot = bundled, placements?: ProjectSnapshot['fixtures'], nativeSize = false) {
+  if (!nativeSize) await usePrivateInteractionCanvas(page)
   const scene = structuredClone(source)
   // Private fixtures cover interior input, permissions and collision. Keep the
   // target building, apartment, furniture and lighting; neighbours and roads
@@ -51,7 +76,7 @@ async function mockProject(page: Page, role: Project['role'] = 'owner', empty = 
   scene.buildings = scene.buildings.filter(building => building.isTarget)
   scene.roads = []
   scene.project = { id: projectId, name: 'Proyecto para recorrer' }
-  scene.fixtures = empty ? [] : [{ ...scene.fixtures[0], position: [2, .015, 7] }]
+  scene.fixtures = placements ?? (empty ? [] : [{ ...scene.fixtures[0], position: [2, .015, 7] }])
   const alternative = structuredClone(scene.fixtures)
   if (alternative[0]) alternative[0].position[0] = 3
   scene.editor = {
@@ -80,6 +105,14 @@ async function mockProject(page: Page, role: Project['role'] = 'owner', empty = 
     return route.fulfill({ status: 404, json: { error: `Unexpected request: ${request.method()} ${path}` } })
   })
   return { scene, saved, mutations }
+}
+
+function renovationScene() {
+  const template = furnishedTemplate({ ...bundled, apartment: { ...bundled.apartment, id: 't3-template' } })
+  const data = starterSurvey(template.apartment, 'Renovation trial', 'Example')
+  data.projections = [{ id: 'example', label: 'Corner return', roomId: 'bedroom-1', side: 'left', depth: 32, length: 95,
+    height: null, offset: data.inputs.largeDepth!.cm - 95, mounting: 'floor', source: 'Example' }]
+  return selectLayout(applySurvey(template, data, 'visit'), 'current')
 }
 
 function interactiveDoorScene(): ProjectSnapshot {
@@ -112,7 +145,7 @@ function interactiveDoorScene(): ProjectSnapshot {
 
 async function openEditor(page: Page) {
   await page.goto(projectPath)
-  await expect(page.getByLabel('Variantes del departamento')).toBeVisible({ timeout: 30_000 })
+  await expect(page.locator('.studioGrid')).toBeVisible({ timeout: 30_000 })
 }
 
 async function withoutWebGL(page: Page) {
@@ -160,13 +193,12 @@ test('an unsaved owner layout can be visited and returned to without saving or l
   await withoutWebGL(page)
   const server = await mockProject(page)
   await openEditor(page)
-  await page.getByLabel('Nombre de la copia').fill('Paseo del borrador')
-  await page.getByRole('button', { name: 'Duplicar distribución', exact: true }).click()
-  const layout = await page.getByRole('combobox', { name: 'Distribuciones', exact: true }).inputValue()
-  await page.getByRole('combobox', { name: /^Objetos colocados/ }).selectOption('k-fridge')
+  await duplicateLayout(page, 'Paseo del borrador')
+  const layout = await currentLayout(page)
+  await inspectItem(page, 'k-fridge')
   await page.getByLabel('X (m)', { exact: true }).fill('3.2')
   await page.getByLabel('X (m)', { exact: true }).blur()
-  await page.getByRole('button', { name: /Recorrer esta versión/ }).click()
+  await action(page, 'Recorrer').click()
   await expect(page).toHaveURL(new RegExp(`${projectPath}#walkthrough$`))
   const visit = page.getByTestId('walkthrough')
   await openWalkSettings(page)
@@ -174,8 +206,8 @@ test('an unsaved owner layout can be visited and returned to without saving or l
   await expect(visit).toContainText('Proyecto para recorrer')
   await visit.getByLabel('Hora local', { exact: true }).fill('08:30')
   await visit.getByRole('button', { name: /Volver al diseño/ }).click()
-  await expect(page.getByRole('combobox', { name: 'Distribuciones', exact: true })).toHaveValue(layout)
-  await page.getByRole('combobox', { name: /^Objetos colocados/ }).selectOption('k-fridge')
+  expect(await currentLayout(page)).toBe(layout)
+  await inspectItem(page, 'k-fridge')
   await expect(page.getByLabel('X (m)', { exact: true })).toHaveValue('3.2')
   await expect(page.getByRole('button', { name: 'Guardar cambios', exact: true })).toBeEnabled()
   await expect(page.getByRole('button', { name: /Deshacer$/ })).toBeEnabled()
@@ -188,19 +220,180 @@ test('a viewer visits the selected alternative and browser Back retains that sel
   await withoutWebGL(page)
   const server = await mockProject(page, 'viewer')
   await openEditor(page)
-  await page.getByRole('combobox', { name: 'Distribuciones', exact: true }).selectOption('layout-alternate')
-  await page.getByRole('button', { name: /Recorrer esta versión/ }).click()
+  await chooseLayout(page, 'layout-alternate')
+  await action(page, 'Recorrer').click()
   await openWalkSettings(page)
   await expect(page.getByTestId('walkthrough')).toContainText('Alternativa del invitado')
   await page.goBack()
   await expect(page.getByTestId('walkthrough')).toHaveCount(0)
-  await expect(page.getByRole('combobox', { name: 'Distribuciones', exact: true })).toHaveValue('layout-alternate')
-  await page.getByRole('combobox', { name: /^Objetos colocados/ }).selectOption('k-fridge')
+  expect(await currentLayout(page)).toBe('layout-alternate')
+  await inspectItem(page, 'k-fridge')
   await expect(page.getByLabel('X (m)', { exact: true })).toHaveValue('3')
   await expect(page.getByLabel('X (m)', { exact: true })).toBeDisabled()
   await expect(page.getByRole('button', { name: 'Guardar cambios', exact: true })).toHaveCount(0)
   expect(server.mutations).toEqual([])
   expect(server.saved.scene.editor!.architectures[0].activeLayoutId).toBe('layout-original')
+})
+
+test('renovation previews keep room choices local and support a narrow screen without WebGL', async ({ page }) => {
+  await withoutWebGL(page)
+  await page.setViewportSize({ width: 375, height: 812 })
+  const server = await mockProject(page, 'viewer', true, renovationScene(), [], true)
+  await openEditor(page)
+  await action(page, 'Remodelar').click()
+  await expect(page).toHaveURL(new RegExp(projectPath + '#renovations$'))
+  const visit = page.getByTestId('walkthrough')
+  const controls = visit.getByRole('complementary')
+  const rooms = visit.getByRole('navigation', { name: 'Ambientes para remodelar' })
+  const kitchen = action(page, 'Cocina')
+  await expect(action(page, 'Baño')).toHaveAttribute('aria-pressed', 'true')
+  await expect(controls.getByRole('button', { name: 'Revisar' })).toBeDisabled()
+  await action(page, 'Salvia').click()
+  await expect(visit.getByRole('status')).toContainText('WebGL 2')
+  await kitchen.click()
+  await action(page, 'Arcilla').click()
+  await action(page, 'Habitación 2').click()
+  await action(page, 'Nogal').click()
+  const fill = (id: string) => visit.locator('.walk-map [data-room-id="' + id + '"]').getAttribute('fill')
+  expect(await fill('kitchen')).toBe('#e39876')
+  expect(await fill('bedroom-2')).toBe('#966449')
+  expect(await fill('bathroom')).toBe('#78ae99')
+  await action(page, 'Revisar (3)').click()
+  await expect(action(page, 'Guardar como nueva distribución')).toBeDisabled()
+  await expect(action(page, 'Llevar a la planilla como ideas')).toBeDisabled()
+  await page.keyboard.press('Escape')
+  await kitchen.click()
+  await expect(action(page, 'Arcilla')).toHaveAttribute('aria-pressed', 'true')
+  await action(page, 'Restablecer').click()
+  expect(await fill('kitchen')).not.toBe('#e39876')
+  expect(await fill('bedroom-2')).toBe('#966449')
+  await expect(rooms.locator('button')).toHaveCount(5)
+  expect(await visit.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)
+  await page.setViewportSize({ width: 844, height: 390 })
+  await expect(visit.getByTestId('walk-stage')).toBeInViewport({ ratio: .99 })
+  await expect(controls).toBeInViewport({ ratio: .99 })
+  await expect(kitchen).toHaveAttribute('aria-pressed', 'true')
+  await expect(action(page, 'Revisar (2)')).toBeVisible()
+  await page.goBack()
+  await expect(visit).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Guardar cambios' })).toHaveCount(0)
+  expect(server.mutations).toEqual([])
+})
+
+test('a remodel can send priced and unpriced ideas to the sheet without changing the layout or duplicating entries', async ({ page }) => {
+  await withoutWebGL(page)
+  const scene = renovationScene()
+  const server = await mockProject(page, 'owner', false, scene, scene.fixtures, true)
+  const original = structuredClone(server.saved.scene)
+  const writes: Project[] = []
+  await page.route('**/api/projects/' + projectId, async route => {
+    if (route.request().method() !== 'PUT') return route.fallback()
+    const body = route.request().postDataJSON()
+    server.saved.planning = HomePlanSchema.parse(body.planning)
+    server.saved.scene = ProjectSnapshotSchema.parse(body.scene)
+    server.saved.revision++
+    writes.push(structuredClone(server.saved))
+    return route.fulfill({ json: { project: server.saved } })
+  })
+  await page.goto(projectPath + '#renovations')
+  await page.getByRole('switch', { name: 'Espejo con luz' }).click()
+  await action(page, 'Cocina').click()
+  await action(page, 'Arcilla').click()
+  await action(page, 'Revisar (2)').click()
+  const price = page.getByLabel(/^Precio unitario · Piso/)
+  const transfer = action(page, 'Llevar a la planilla como ideas')
+  await price.fill('-1')
+  await expect(transfer).toBeDisabled()
+  await price.fill('24,15')
+  await transfer.click()
+  await expect(page).toHaveURL(/#planning$/)
+  expect(writes).toEqual([])
+  await page.getByRole('button', { name: /^Remodelar Hay cambios de remodelación/ }).click()
+  await expect(action(page, 'Cocina')).toHaveAttribute('aria-pressed', 'true')
+  await action(page, 'Revisar (2)').click()
+  await expect(price).toBeDisabled()
+  await transfer.click()
+  await expect(page).toHaveURL(/#planning$/)
+  await action(page, 'Guardar cambios').click()
+  await expect.poll(() => writes.length).toBe(1)
+  const items = writes[0].planning!.items
+  expect(items).toHaveLength(2)
+  expect(items.find(row => row.room === 'Cocina')).toMatchObject({ status: 'wish', unitCents: 2415, unit: 'm²',
+    quantityMillis: Math.round(scene.apartment.rooms.find(room => room.id === 'kitchen')!.reportedArea * 1000) })
+  expect(items.find(row => row.room === 'Baño')).toMatchObject({ status: 'wish', unitCents: null, quantityMillis: 1000 })
+  expect(writes[0].scene!.editor).toEqual(original.editor)
+  expect(writes[0].scene!.fixtures).toEqual(original.fixtures)
+  expect(writes[0].scene!.customization).toEqual(original.customization)
+  await expect(action(page, 'Guardar cambios')).toBeDisabled()
+  page.once('dialog', confirm => { void confirm.accept() })
+  await page.reload()
+  const mirrorId = items.find(row => row.room === 'Baño')!.id
+  await expect(page.locator('input[data-row="' + mirrorId + '"][data-col="name"]')).toHaveValue('Espejo con luz')
+  expect(server.mutations).toEqual([])
+})
+
+test('applying a renovation creates an undoable layout and only saves the chosen changes on explicit save', async ({ page }) => {
+  await withoutWebGL(page)
+  const scene = renovationScene()
+  const server = await mockProject(page, 'owner', false, scene, scene.fixtures, true)
+  const writes: ProjectSnapshot[] = []
+  await page.route('**/api/projects/' + projectId, async route => {
+    if (route.request().method() !== 'PUT') return route.fallback()
+    const saved = ProjectSnapshotSchema.parse(route.request().postDataJSON().scene)
+    server.saved.scene = saved
+    server.saved.revision++
+    writes.push(saved)
+    return route.fulfill({ json: { project: server.saved } })
+  })
+  await openEditor(page)
+  const launch = action(page, 'Remodelar')
+  await launch.click()
+  const toggle = (name: string) => page.getByRole('switch', { name, exact: true })
+  const mirror = toggle('Espejo con luz')
+  const terrazzo = toggle('Mesada de terrazo')
+  const wardrobe = toggle('Armario a medida')
+  await expect(action(page, 'Revisar')).toBeDisabled()
+  await expect(mirror).not.toBeChecked()
+  await mirror.click()
+  await terrazzo.click()
+  await expect(mirror).toBeChecked()
+  await expect(terrazzo).toBeChecked()
+  await action(page, 'Habitación 1').click()
+  await wardrobe.click()
+  await action(page, 'Cocina').click()
+  await expect(terrazzo).not.toBeChecked()
+  await action(page, 'Arcilla').click()
+  await action(page, 'Revisar (4)').click()
+  await expect(page.locator('.reviewChanges .renLine')).toHaveCount(4)
+  await action(page, 'Guardar como nueva distribución').click()
+  await expect(page.locator('.project-id small')).toContainText('Remodelación 1')
+  await expect(page.getByText(/Guardá los cambios para conservar/)).toBeVisible()
+  const changed = await currentLayout(page)
+  await action(page, 'Deshacer').click()
+  expect(await currentLayout(page)).toBe('layout-original')
+  await action(page, 'Rehacer').click()
+  expect(await currentLayout(page)).toBe(changed)
+  expect(writes).toHaveLength(0)
+  const save = page.getByRole('button', { name: 'Guardar cambios' })
+  await save.click()
+  await expect(save).toBeDisabled()
+  await expect.poll(() => writes.length).toBe(1)
+  const saved = writes[0]
+  expect(saved.fixtures).toEqual(scene.fixtures)
+  expect(saved.customization?.renovations).toEqual({ ...scene.customization?.renovations, backlitMirror: true, bathroomTerrazzo: true, wardrobe: true })
+  expect(!!saved.customization?.renovations?.kitchenTerrazzo).toBe(false)
+  expect(saved.customization?.floors.kitchen.color).toBe('#e39876')
+  expect(saved.editor!.architectures[0].layouts).toHaveLength(3)
+  expect(saved.editor!.architectures[0].layouts[0].customization).toEqual(scene.customization)
+  await page.reload()
+  await launch.click()
+  await expect(mirror).toBeChecked()
+  await expect(action(page, 'Revisar')).toBeDisabled()
+  await action(page, 'Cocina').click()
+  await expect(terrazzo).not.toBeChecked()
+  await action(page, 'Habitación 1').click()
+  await expect(wardrobe).toBeChecked()
+  expect(server.mutations).toEqual([])
 })
 
 test('walkthrough settings overlay stays inside the viewer on mobile and in native fullscreen', async ({ page }) => {
@@ -274,6 +467,59 @@ test.describe('software WebGL walkthrough', { tag: '@webgl' }, () => {
   // CPU-only Chromium can spend seconds per rendered frame. Keep frame/distance
   // assertions intact while budgeting the complete input sequence separately.
   test.setTimeout(process.env.CI ? 300_000 : 90_000)
+  test('renovation changes and lens controls preserve the live camera and leave the editor unchanged', async ({ page }) => {
+    const scene = renovationScene()
+    const server = await mockProject(page, 'owner', false, scene, scene.fixtures)
+    await page.goto(projectPath + '#renovations')
+    const visit = page.getByTestId('walkthrough')
+    await expect(visit.locator('.walk-map > g')).toHaveCount(1, { timeout: 30_000 })
+    const bathroom = await mapPose(page)
+    const cabinet = visit.locator('.walk-map [data-fixture-id="bedroom-wardrobe"]')
+    await expect(cabinet).toHaveCount(0)
+    await action(page, 'Habitación 1').click()
+    await expect.poll(async () => (await mapPose(page)).transform).not.toBe(bathroom.transform)
+    const bedroom = await mapPose(page)
+    const wardrobe = page.getByRole('switch', { name: 'Armario a medida' })
+    await wardrobe.click()
+    await expect(cabinet).toHaveCount(1)
+    await settlePose(page)
+    expect(await mapPose(page)).toEqual(bedroom)
+    await wardrobe.click()
+    await expect(cabinet).toHaveCount(0)
+    await action(page, 'Cocina').click()
+    await expect.poll(async () => (await mapPose(page)).transform).not.toBe(bedroom.transform)
+    await action(page, 'Arcilla').click()
+    await action(page, 'Baño').click()
+    await expect.poll(async () => (await mapPose(page)).transform).toBe(bathroom.transform)
+    const zoom = action(page, 'Restablecer zoom')
+    await action(page, 'Acercar').click()
+    await expect(zoom).not.toHaveText('100%')
+    await action(page, 'Restablecer encuadre').click()
+    await expect(zoom).toHaveText('100%')
+    await action(page, 'Explorar').click()
+    await expect(visit).toHaveAttribute('data-active', 'true')
+    await page.keyboard.press('Escape')
+    await expect(visit).toHaveAttribute('data-active', 'false')
+    await settlePose(page)
+    const paused = await mapPose(page), pitch = await cameraPitch(page)
+    await action(page, 'Acercar').click()
+    await settlePose(page)
+    expect(await mapPose(page)).toEqual(paused)
+    expect(await cameraPitch(page)).toBe(pitch)
+    await action(page, 'Continuar recorrido').click()
+    await expect(visit).toHaveAttribute('data-active', 'true')
+    await settlePose(page)
+    expect(await mapPose(page)).toEqual(paused)
+    await page.keyboard.press('Escape')
+    await action(page, 'Revisar (1)').click()
+    await action(page, 'Descartar borrador').click()
+    await action(page, 'Sí, descartar cambios').click()
+    await expect(action(page, 'Revisar')).toBeDisabled()
+    await action(page, 'Diseño').click()
+    await expect(action(page, 'Guardar cambios')).toBeDisabled()
+    expect(await currentLayout(page)).toBe('layout-original')
+    expect(server.mutations).toEqual([])
+  })
   test('opening the viewer settings pauses held movement and closing preserves the current visit', async ({ page }) => {
     await page.addInitScript(() => {
       HTMLCanvasElement.prototype.requestPointerLock = () => Promise.reject(new DOMException('Denied for fallback coverage', 'NotAllowedError'))
@@ -316,7 +562,7 @@ test.describe('software WebGL walkthrough', { tag: '@webgl' }, () => {
     const server = await mockProject(page, 'owner', true)
     const world = buildWalkWorld(server.scene, initialWalkDoorStates(server.scene))
     await openEditor(page)
-    await page.getByRole('button', { name: /Recorrer esta versión/ }).click()
+    await action(page, 'Recorrer').click()
     const visit = page.getByTestId('walkthrough')
     const canvas = visit.locator('canvas')
     await expect(canvas).toBeVisible({ timeout: 30_000 })
@@ -427,7 +673,97 @@ test.describe('software WebGL walkthrough', { tag: '@webgl' }, () => {
     expect(isWalkPositionFree(world, [afterHold.x, afterHold.z])).toBe(true)
     await page.keyboard.press('Escape')
     await visit.getByRole('button', { name: /Volver al diseño/ }).click()
-    await expect(page.getByLabel('Variantes del departamento')).toBeVisible({ timeout: 30_000 })
+    await expect(page.locator('.studioGrid')).toBeVisible({ timeout: 30_000 })
+    expect(server.mutations).toEqual([])
+    expect(errors).toEqual([])
+  })
+
+  test('E and the on-screen action open and close a placed appliance without saving or moving a visitor', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.addInitScript(() => {
+      HTMLCanvasElement.prototype.requestPointerLock = () => Promise.reject(new DOMException('Denied for interaction coverage', 'NotAllowedError'))
+    })
+    const scene = interactiveDoorScene()
+    const { position: [x, z] } = findWalkSpawn(buildWalkWorld(scene))!
+    const fridge = bundled.fixtures.find(item => item.assetId === 'fridge-freezer')!
+    const server = await mockProject(page, 'viewer', false, scene, [
+      { ...fridge, position: [x + 1.65, .015, z], rotation: -Math.PI / 2, roomId: 'entrance' },
+    ])
+    await page.goto(`${projectPath}#walkthrough`)
+    const visit = page.getByTestId('walkthrough')
+    const button = visit.getByTestId('walk-fixture')
+    await expect(visit.locator('canvas')).toBeVisible({ timeout: 30_000 })
+    await expect(visit.locator('.walk-map > g')).toHaveCount(1, { timeout: 30_000 })
+    await visit.getByRole('button', { name: /Entrar al departamento/ }).click({ timeout: 30_000 })
+    await expect(visit).toHaveAttribute('data-active', 'true')
+    await expect(button).toHaveAttribute('data-fixture-id', fridge.id, { timeout: 30_000 })
+    await expect(button).toHaveAccessibleName('Abrir heladera')
+    const start = await mapPose(page)
+    await page.keyboard.down('e')
+    await expect(button).toHaveAttribute('data-open', 'true')
+    await page.keyboard.down('e')
+    await settlePose(page)
+    await page.keyboard.up('e')
+    await expect(button).toHaveAccessibleName('Cerrar heladera')
+    await button.click()
+    await expect(button).toHaveAttribute('data-open', 'false')
+    await expect(button).toHaveAccessibleName('Abrir heladera')
+    expect((await mapPose(page)).transform).toEqual(start.transform)
+    expect(server.mutations).toEqual([])
+  })
+
+  const exportsDir = process.env.T3_COUCHIE_EXPORTS
+  const startModes: readonly CouchieMode[] = exportsDir ? couchieModes : ['single']
+  for (const initial of startModes) test(`Couchie cycles from ${initial} with E and the on-screen button without saving`, async ({ page }, info) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.addInitScript(() => {
+      HTMLCanvasElement.prototype.requestPointerLock = () => Promise.reject(new DOMException('Denied for interaction coverage', 'NotAllowedError'))
+    })
+    const errors: string[] = []
+    page.on('pageerror', error => errors.push(error.message))
+    const scene = interactiveDoorScene()
+    const { position: [x, z] } = findWalkSpawn(buildWalkWorld(scene))!
+    const url = '/models/interaction-couchie.glb'
+    const asset = { ...scene.assets[0], id: 'convertible', label: 'Sofá del estudio', url, dimensions: [...couchieDimensions[initial]] as [number, number, number] }
+    scene.assets.push(asset)
+    const server = await mockProject(page, 'viewer', false, scene, [
+      { ...bundled.fixtures[0], id: 'couch', assetId: asset.id, label: asset.label, position: [x + 2.4 - asset.dimensions[2] / 2, 0, z], rotation: -Math.PI / 2, roomId: 'entrance' },
+    ])
+    await page.route('**' + url, route => route.fulfill(exportsDir ? { path: join(exportsDir, initial, 'model.glb') } : { json: stackedPads() }))
+    await page.goto(projectPath + '#walkthrough')
+    const visit = page.getByTestId('walkthrough'), button = visit.getByTestId('walk-fixture')
+    const canvas = visit.locator('canvas')
+    await expect(visit.locator('.walk-map > g')).toHaveCount(1, { timeout: 30_000 })
+    // Start from the keyboard so entering the canvas cannot steer the
+    // visitor before the controlled drag, even on a slow first frame.
+    await visit.getByRole('button', { name: /Entrar al departamento/ }).press('Enter', { timeout: 30_000 })
+    await expect(visit).toHaveAttribute('data-active', 'true')
+    await settlePose(page)
+    const bounds = (await canvas.boundingBox())!
+    await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + 55)
+    await page.mouse.down()
+    await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + 395)
+    await page.mouse.up()
+    await expect.poll(() => cameraPitch(page)).toBeCloseTo(-.748, 2)
+    await expect(button).toHaveAttribute('data-fixture-id', 'couch', { timeout: 15_000 })
+    const start = await mapPose(page)
+    for (let i = 0; i < couchieModes.length; i++) {
+      const current = couchieModes[(couchieModes.indexOf(initial) + i) % 4]
+      const next = couchieModes[(couchieModes.indexOf(current) + 1) % 4]
+      await expect(button).toHaveAttribute('data-mode', current)
+      await expect(button).toHaveAttribute('data-next-mode', next)
+      await expect(button).toHaveAccessibleName(/^Cambiar a /)
+      await expect(button).toBeEnabled()
+      if (exportsDir) {
+        await settlePose(page)
+        await visit.getByTestId('walk-stage').screenshot({ path: info.outputPath(initial + '-' + current + '.png') })
+      }
+      if (i === 3) await button.click()
+      else await page.keyboard.press('e')
+      await expect(button).toHaveAttribute('data-mode', next)
+    }
+    await expect(button).toHaveAttribute('data-mode', initial)
+    expect((await mapPose(page)).transform).toEqual(start.transform)
     expect(server.mutations).toEqual([])
     expect(errors).toEqual([])
   })
@@ -775,11 +1111,11 @@ test.describe('guided walkthrough', { tag: '@webgl' }, () => {
     await settlePose(page)
     const paused = await mapPose(page)
     await visit.getByRole('button', { name: 'Volver al diseño' }).click()
-    await page.getByRole('combobox', { name: /^Objetos colocados/ }).selectOption('k-fridge')
+    await inspectItem(page, 'k-fridge')
     const x = page.getByLabel('X (m)', { exact: true })
     await x.fill('3.2')
     await x.blur()
-    await page.getByRole('button', { name: /Recorrer esta versión/ }).click()
+    await action(page, 'Recorrer').click()
     await rendered(visit.locator('.walk-map > g')).toHaveCount(1)
     expect(Number(await fixture.getAttribute('x'))).toBeCloseTo(before + 1.2)
     expect((await mapPose(page)).transform).toBe(paused.transform)
@@ -816,7 +1152,7 @@ test.describe('guided walkthrough', { tag: '@webgl' }, () => {
     expect((await mapPose(page)).transform).toBe(paused.transform)
     await closeWalkSettings(page)
     await visit.getByRole('button', { name: 'Volver al diseño' }).click()
-    await rendered(page.getByRole('combobox', { name: 'Distribuciones', exact: true })).toHaveValue('layout-original')
+    expect(await currentLayout(page)).toBe('layout-original')
     expect(server.saved.scene.fixtures[0].position[0]).toBe(2)
     expect(server.mutations).toEqual([])
   })
@@ -845,8 +1181,15 @@ test('public walkthrough follows another tab’s layout and relocates only when 
   expect((await mapPose(page)).transform).toBe(observer.transform)
 
   const height = original.find(item => item.id === 'living-table')!.position[1]
-  const fixtures = moveDemoFixture(original, 'living-table', { position: [observer.x, height, observer.z] })
-  const updated = buildWalkWorld({ ...bundled, fixtures })
+  // The minimap uses the enlarged public preview. The writer persists reference
+  // coordinates, just like a drag in the public apartment viewer.
+  const position = referencePosition('living-table', [observer.x, height, observer.z])
+  const fixtures = moveDemoFixture(original, 'living-table', { position })
+  const preview = previewScene(bundled, fixtures)
+  const tablePosition = preview.fixtures.find(item => item.id === 'living-table')!.position
+  expect(tablePosition[0]).toBeCloseTo(observer.x, 6)
+  expect(tablePosition[2]).toBeCloseTo(observer.z, 6)
+  const updated = buildWalkWorld(preview)
   expect(isWalkPositionFree(updated, [observer.x, observer.z])).toBe(false)
   await publish(fixtures)
   await expect(table).toHaveCount(1)

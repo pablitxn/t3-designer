@@ -1,0 +1,431 @@
+/* The project shell owns its palette. Keep shared account and tool styles intact. */
+.project-studio * { box-sizing: border-box; }
+
+.project-studio {
+  color-scheme: dark;
+  --paper: #1c1e22;
+  --bg: #22252a;
+  --quiet: #272a30;
+  --text: #f7f7f6;
+  --sub: #b1b5be;
+  --border: #393c42;
+  --stroke: #4a4b51;
+  --accent: #ffb889;
+  --tint: #43352e;
+  --on: #21150c;
+  --sun: #ffbf76;
+  --pad: clamp(16px,2.4vw,36px);
+  --font: -apple-system,BlinkMacSystemFont,"Inter","Segoe UI",Arial,sans-serif;
+  --hdr: 66px;
+  --shadow: 0 6px 26px #00000029,0 1px 5px #0001;
+  --settings-bg: var(--paper);
+  --settings-surface: var(--quiet);
+  --settings-border: var(--border);
+  --settings-text: var(--text);
+  --settings-muted: var(--sub);
+  --settings-accent: var(--accent);
+  --settings-accent-soft: var(--tint);
+  --studio-icon-size: 20px;
+  --studio-primary: var(--accent);
+  --studio-on-primary: var(--on);
+  --studio-primary-hover: #ffcda6;
+  --studio-float: var(--shadow);
+  --ui-warm: var(--accent);
+  --ui-warm-surface: var(--tint);
+}
+
+.project-studio .paper, .project-studio .modal.light {
+  color-scheme: light;
+  --text: #222725;
+  --sub: #666e6b;
+  --stroke: #d6d9d4;
+  --border: #e4e6e1;
+  --bg: #fff;
+  --paper: #fff;
+  --quiet: #f6f7f4;
+  --accent: #246148;
+  --on: #fff;
+  --tint: #e5f1e9;
+  --sun: #c77326;
+  --shadow: 0 3px 20px #1a2c2210,0 1px 4px #1c2a2514;
+  color: var(--text);
+  background: var(--paper);
+}
+
+.project-studio.project-studio {
+  height: 100dvh;
+  margin: 0;
+  overflow: hidden;
+  font: 500 14px/1.45 var(--font);
+  font-synthesis: weight;
+  letter-spacing: -.011em;
+  -webkit-font-smoothing: antialiased;
+  background: var(--bg);
+  color: var(--text);
+}
+.project-studio.project-studio { display: grid; grid-template-rows: var(--hdr) minmax(0,1fr); }
+.project-studio.project-studio.at-tour { grid-template-rows: minmax(0,1fr); }
+.project-studio .studio-main { min-height: 0; min-width: 0; position: relative; overflow: hidden; }
+
+.project-studio button:where(:not(.native-ui *, .walkthrough .walk-stage *:not(.btn))),
+.project-studio input:where(:not(.native-ui *, .walkthrough .walk-stage *:not(.btn))),
+.project-studio textarea:where(:not(.native-ui *, .walkthrough .walk-stage *:not(.btn))),
+.project-studio select:where(:not(.native-ui *, .walkthrough .walk-stage *:not(.btn))) {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+}
+
+.project-studio button:where(:not(.native-ui *, .walkthrough .walk-stage *:not(.btn))) {
+  border: none;
+  background: none;
+  cursor: pointer;
+  padding: 0;
+  touch-action: manipulation;
+}
+
+.project-studio button:disabled:where(:not(.native-ui *, .walkthrough .walk-stage *:not(.btn))),
+.project-studio fieldset:disabled:where(:not(.native-ui *, .walkthrough .walk-stage *:not(.btn))) {
+  opacity: .42;
+  cursor: default;
+}
+
+.project-studio button:focus-visible:where(:not(.native-ui *, .walkthrough .walk-stage *:not(.btn))),
+.project-studio input:focus-visible:where(:not(.native-ui *, .walkthrough .walk-stage *:not(.btn))),
+.project-studio select:focus-visible:where(:not(.native-ui *, .walkthrough .walk-stage *:not(.btn))),
+.project-studio [tabindex]:focus-visible:where(:not(.native-ui *, .walkthrough .walk-stage *:not(.btn))),
+.project-studio textarea:focus-visible:where(:not(.native-ui *, .walkthrough .walk-stage *:not(.btn))) {
+  outline: 2.5px solid var(--accent);
+  outline-offset: 2px;
+}
+.project-studio svg:where(:not(.native-ui *, .walkthrough .walk-stage *:not(.btn))) { flex: none; }
+
+.project-studio img:where(:not(.native-ui *, .walkthrough .walk-stage *:not(.btn))) {
+  display: block;
+  max-width: 100%;
+  user-select: none;
+}
+
+.project-studio small:where(:not(.native-ui *, .walkthrough .walk-stage *:not(.btn))),
+.project-studio .muted {
+  display: block;
+  color: var(--sub);
+  font-size: 13px;
+  font-weight: 450;
+  line-height: 1.45;
+}
+
+.project-studio h1:where(:not(.native-ui *, .walkthrough .walk-stage *:not(.btn))),
+.project-studio h2:where(:not(.native-ui *, .walkthrough .walk-stage *:not(.btn))),
+.project-studio h3:where(:not(.native-ui *, .walkthrough .walk-stage *:not(.btn))),
+.project-studio h4:where(:not(.native-ui *, .walkthrough .walk-stage *:not(.btn))),
+.project-studio p:where(:not(.native-ui *, .walkthrough .walk-stage *:not(.btn))) {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.project-studio h1:where(:not(.native-ui *, .walkthrough .walk-stage *:not(.btn))),
+.project-studio h2:where(:not(.native-ui *, .walkthrough .walk-stage *:not(.btn))),
+.project-studio h3:where(:not(.native-ui *, .walkthrough .walk-stage *:not(.btn))),
+.project-studio h4:where(:not(.native-ui *, .walkthrough .walk-stage *:not(.btn))) {
+  font-weight: 655;
+  line-height: 1.17;
+  letter-spacing: -.036em;
+}
+.project-studio h1:where(:not(.native-ui *, .walkthrough .walk-stage *:not(.btn))) { font-size: clamp(25px,2.2vw,34px); }
+.project-studio h2:where(:not(.native-ui *, .walkthrough .walk-stage *:not(.btn))) { font-size: 22px; }
+.project-studio h3:where(:not(.native-ui *, .walkthrough .walk-stage *:not(.btn))) { font-size: 16px; letter-spacing: -.02em; }
+.project-studio h4:where(:not(.native-ui *, .walkthrough .walk-stage *:not(.btn))) { font-size: 14px; }
+
+.project-studio p:where(:not(.native-ui *, .walkthrough .walk-stage *:not(.btn))) {
+  font-weight: 440;
+  line-height: 1.52;
+  color: var(--sub);
+}
+
+.project-studio strong:where(:not(.native-ui *, .walkthrough .walk-stage *:not(.btn))),
+.project-studio b:where(:not(.native-ui *, .walkthrough .walk-stage *:not(.btn))) {
+  font-weight: 620;
+}
+
+.project-studio hr:where(:not(.native-ui *, .walkthrough .walk-stage *:not(.btn))) {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 14px 0;
+}
+
+.project-studio .flex,
+.project-studio .bar,
+.project-studio .session,
+.project-studio .mast nav,
+.project-studio .brandline,
+.project-studio .row,
+.project-studio .search,
+.project-studio .hint,
+.project-studio .tabs,
+.project-studio .dialoghead,
+.project-studio .group,
+.project-studio .dock,
+.project-studio .editing,
+.project-studio .layoutCard,
+.project-studio .layoutPick,
+.project-studio .brand,
+.project-studio .field-grid,
+.project-studio .topzone,
+.project-studio .roomButton,
+.project-studio .barGroup,
+.project-studio .ok,
+.project-studio .toggle,
+.project-studio .dateTime .bar,
+.project-studio .smallover {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.project-studio .bar, .project-studio .topzone, .project-studio .toggle, .project-studio .dateTime .bar {
+  justify-content: space-between;
+}
+.project-studio .smallover { font-size: 11.5px; letter-spacing: .075em; color: var(--sub); text-transform: uppercase; font-weight: 640; }
+.project-studio .stack { display: flex; flex-direction: column; gap: 17px; }
+.project-studio .stack>hr { margin: 0; }
+.project-studio .stretch { flex: 1; min-width: 0; }
+
+.project-studio .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.2;
+  gap: 7px;
+  min-height: 38px;
+  border-radius: 9px;
+  font-weight: 560;
+  padding: 0 12px;
+  transition: background .16s,color .16s,border-color .16s;
+}
+.project-studio .btn.icon { width: 38px; padding: 0; flex: none; }
+.project-studio .btn.active, .project-studio .row.active { color: var(--accent); background: var(--tint); }
+
+.project-studio .btn:enabled:hover, .project-studio .row:enabled:hover, .project-studio .piece:hover {
+  background: var(--quiet);
+  color: var(--accent);
+}
+.project-studio .btn:enabled:active { filter: brightness(.93); }
+.project-studio .btn.primary { background: var(--accent); color: var(--on); min-height: 41px; padding: 0 15px; font-weight: 620; }
+.project-studio .btn.primary:enabled:hover { background: var(--accent); color: var(--on); filter: brightness(1.05); }
+.project-studio .btn.outline { border: 1px solid var(--stroke); min-height: 40px; }
+.project-studio .btn.outline:hover { border-color: var(--accent); }
+.project-studio .btn.wideBtn { width: 100%; }
+.project-studio .accent { color: var(--accent); }
+.project-studio .btn.bare { padding: 0 5px; }
+
+.project-studio .row {
+  width: 100%;
+  text-align: left;
+  gap: 12px;
+  padding: 11px 9px;
+  min-height: 46px;
+  color: var(--text);
+  border-radius: 11px;
+  line-height: 1.34;
+}
+.project-studio .row strong, .project-studio .layoutCard strong { display: block; overflow-wrap: anywhere; }
+.project-studio .row small, .project-studio .layoutCard small { margin-top: 4px; }
+.project-studio .row.toggle { padding: 8px 0; gap: 10px; }
+.project-studio .row.toggle:enabled:hover { background: none; }
+
+.project-studio .switch {
+  flex: none;
+  display: block;
+  width: 36px;
+  border-radius: 100px;
+  height: 21px;
+  padding: 3px;
+  background: var(--stroke);
+}
+
+.project-studio .switch:after {
+  content: "";
+  display: block;
+  width: 15px;
+  height: 15px;
+  background: #fff;
+  border-radius: 50%;
+  box-shadow: 0 1px 3px #0001;
+  transition: transform .16s;
+}
+.project-studio [aria-checked=true] .switch { background: var(--accent); }
+.project-studio [aria-checked=true] .switch:after { transform: translateX(15px); background: var(--on); }
+
+.project-studio .field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--sub);
+}
+
+.project-studio input:not([type=range],[type=checkbox],[type=radio]):where(:not(.native-ui *, .walkthrough .walk-stage *:not(.btn))),
+.project-studio select:where(:not(.native-ui *, .walkthrough .walk-stage *:not(.btn))),
+.project-studio textarea:where(:not(.native-ui *, .walkthrough .walk-stage *:not(.btn))),
+.project-studio .search {
+  background: var(--paper);
+  color: var(--text);
+  border: 1px solid var(--stroke);
+  min-width: 0;
+  padding: 0 10px;
+  min-height: 40px;
+  border-radius: 9px;
+  font-size: 14px;
+  font-weight: 490;
+}
+.project-studio select:where(:not(.native-ui *, .walkthrough .walk-stage *:not(.btn))) { cursor: pointer; }
+.project-studio textarea:where(:not(.native-ui *, .walkthrough .walk-stage *:not(.btn))) { padding: 10px; resize: vertical; }
+.project-studio .field-grid>.field { flex: 1; }
+.project-studio .field-grid>.field:nth-child(2) { flex: 1.55; }
+.project-studio .field-grid>.field:nth-child(3) { flex: 1.4; }
+
+.project-studio input[type=range]:where(:not(.native-ui *, .walkthrough .walk-stage *:not(.btn))),
+.project-studio input[type=checkbox]:where(:not(.native-ui *, .walkthrough .walk-stage *:not(.btn))) {
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.project-studio input[type=range]:where(:not(.native-ui *, .walkthrough .walk-stage *:not(.btn))) {
+  width: 100%;
+  margin: 6px 0;
+  min-height: 22px;
+}
+.project-studio .field-grid input, .project-studio .field-grid select { width: 100%; }
+.project-studio .search { color: var(--sub); font-size: 14px; min-height: 41px; }
+.project-studio .search input[type=search] { flex: 1; padding: 0; background: none; border: none; min-height: 32px; outline: none; }
+.project-studio .search:focus-within { border-color: var(--accent); }
+
+.project-studio .hint {
+  align-items: flex-start;
+  color: var(--sub);
+  font-weight: 460;
+  font-size: 13px;
+  line-height: 1.45;
+  padding: 13px;
+  background: var(--quiet);
+  border-radius: 11px;
+}
+.project-studio .hint svg { margin-top: 1px; }
+.project-studio .tabs { gap: 20px; border-bottom: 1px solid var(--border); overflow: auto; scrollbar-width: none; flex: none; }
+
+.project-studio .tabs .btn {
+  flex: none;
+  height: 43px;
+  padding: 0 1px;
+  position: relative;
+  border-radius: 0;
+  color: var(--sub);
+  font-weight: 530;
+  white-space: nowrap;
+}
+.project-studio .tabs .btn.active, .project-studio .tabs .btn:hover:enabled { color: var(--accent); background: none; }
+
+.project-studio .tabs .btn.active:after, .project-studio .mast nav .btn.active:after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 2.5px;
+  border-radius: 3px;
+  background: var(--accent);
+}
+.project-studio dialog:where(:not(.native-ui *, .walkthrough .walk-stage *:not(.btn))) { background: var(--paper); color: var(--text); }
+
+.project-studio .modal {
+  padding: 22px 24px 24px;
+  border: 1px solid var(--border);
+  box-shadow: 0 20px 70px #08080b40;
+  border-radius: 19px;
+  width: 440px;
+  max-width: 95vw;
+  max-height: 90dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.project-studio .modal::backdrop { background: #07091069; backdrop-filter: blur(4px); }
+.project-studio .modal.side { margin: auto 12px auto auto; max-height: calc(100dvh - 24px); width: min(394px,94vw); height: 100%; }
+.project-studio .dialoghead { margin-bottom: 18px; gap: 8px; }
+.project-studio .dialoghead h2 { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.project-studio .dialoghead .icon:last-child { margin-right: -6px; }
+.project-studio .modal>.smallover { margin: 0 0 15px 8px; }
+.project-studio .footLine { margin-top: 21px; }
+
+.project-studio .modalfooter {
+  position: sticky;
+  bottom: -24px;
+  margin: 12px -4px -16px;
+  background: var(--paper);
+  padding: 16px 0 13px;
+  border-top: 1px solid var(--border);
+  display: grid;
+  gap: 5px;
+}
+
+.project-studio .toast {
+  position: fixed;
+  bottom: 108px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 13px;
+  font-weight: 560;
+  z-index: 11;
+  background: #fff;
+  color: #222831;
+  border-radius: 11px;
+  padding: 13px 18px;
+  box-shadow: var(--shadow);
+  pointer-events: none;
+  max-width: 90vw;
+  width: max-content;
+  text-align: center;
+}
+.project-studio .at-plan .toast, .project-studio .at-info .toast { background: #202824; color: white; bottom: 60px; }
+.project-studio .pageWidth { width: min(1130px,100%); margin: 0 auto; padding: 32px var(--pad) 80px; }
+.project-studio .paper { height: 100%; min-height: 0; overflow: auto; }
+.project-studio .boot, .project-studio .failure { display: grid; place-content: center; height: 100%; gap: 16px; }
+.project-studio .boot { font-size: 27px; color: var(--accent); font-weight: 700; }
+
+.project-studio .mast {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  padding: 0 clamp(14px,1.8vw,28px);
+  background: #191b1f;
+  border-bottom: 1px solid #37393f;
+  position: relative;
+  z-index: 8;
+}
+.project-studio .brandline { gap: 10px; }
+.project-studio .brand { padding: 0 !important; font-size: 20px; letter-spacing: -.04em; }
+.project-studio .brand img { width: 29px; height: 31px; }
+.project-studio .brandline:before { content: ""; height: 22px; width: 1px; background: var(--border); order: 1; }
+.project-studio .project { order: 2; font-weight: 580; font-size: 15px; max-width: 22vw; padding: 0 5px; }
+.project-studio .project span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.project-studio .mast nav { height: 100%; gap: clamp(16px,2.3vw,34px); }
+
+.project-studio .mast nav .btn {
+  border-radius: 0;
+  height: 100%;
+  padding: 0 2px;
+  color: var(--sub);
+  position: relative;
+  font-size: 15px;
+  letter-spacing: -.02em;
+  background: transparent;
+}
+.project-studio .mast nav .btn.active, .project-studio .mast nav .btn:hover:enabled { background: none; color: var(--text); }
+.project-studio .session { gap: 8px; }
+.project-studio .session .status { color: var(--sub); font-size: 13px; }
+.project-studio .session .status.accent { color: var(--accent); }
+.project-studio .session .tourbutton { gap: 8px; min-height: 39px; border-radius: 10px; padding: 0 14px; }

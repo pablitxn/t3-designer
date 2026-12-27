@@ -42,9 +42,9 @@ async function placement(page: Page, id = table.id) {
   }, { key, id }) as Promise<Placement | null>
 }
 
-test('public layout persists across reload, navigation and reset without touching private APIs or preferences', async ({ page }) => {
+test('public layout persists across reload, navigation and reset with only session checks and no preference changes', async ({ page }) => {
   const privateRequests: string[] = []
-  await page.route('**/api/**', route => { privateRequests.push(route.request().url()); return route.fulfill({ status: 401, json: { error: 'Unauthorized' } }) })
+  await page.route('**/api/**', route => { privateRequests.push(`${route.request().method()} ${route.request().url()}`); return route.fulfill({ status: 401, json: { error: 'Unauthorized' } }) })
   await openArrangement(page)
   await page.evaluate(() => localStorage.setItem('unrelated-preference', 'keep'))
   await selectArrangementObject(page, table.id)
@@ -78,7 +78,7 @@ test('public layout persists across reload, navigation and reset without touchin
   await page.getByRole('button', { name: 'Restaurar distribución original' }).click()
   expect(await page.evaluate(key => localStorage.getItem(key), key)).toBeNull()
   expect(await page.evaluate(() => localStorage.getItem('unrelated-preference'))).toBe('keep')
-  expect(privateRequests).toEqual([])
+  expect(privateRequests).toEqual(Array(2).fill(`GET ${new URL('/api/me', page.url())}`))
 })
 
 test('the visual catalog adds generated furniture and synchronizes presence, history and reset', async ({ page, context }) => {

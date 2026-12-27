@@ -22,6 +22,8 @@ export type { WalkPose } from './walk-motion'
 export type WalkInput = {
   /** Wake the demand-rendered canvas from the overlay controls. */
   requestFrame?: () => void
+  /** Optional optical controls while reviewing a room at the walker's eye position. */
+  reviewLens?: (body: WalkBody, camera: import('three').Camera, active: boolean) => void
   forward: number
   right: number
   /** Positive values turn right; look deltas are consumed after each frame. */
@@ -372,6 +374,7 @@ export function WalkController({
     const delta = clamp(finite(elapsed), 0, moving.current ? .05 : 1 / 60)
     moving.current = false
     const controls = input.current
+    controls.reviewLens?.(current, camera, active)
     if (active && !pauseRequested.current && !isEditing(document.activeElement)) {
       const held = keys.current
       const forward = clamp(finite(controls.forward) + Number(held.has('KeyW')) - Number(held.has('KeyS')), -1, 1)

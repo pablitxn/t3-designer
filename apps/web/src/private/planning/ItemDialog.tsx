@@ -9,17 +9,19 @@ import { WorkspaceIcon } from '../WorkspaceIcon'
 import type { PlanningCopy } from './copy'
 import { decimalInput, parseDecimal, planningAsset } from './model'
 import { PlanDialog, Thumbnail } from './PlanControls'
+import { sheetCopy } from './sheet-copy'
 import { useCatalogLabels } from './useCatalogLabels'
 
 type Props = {
   c: PlanningCopy; project: Project; ready: boolean; plan: HomePlan; readOnly: boolean; money: (cents: number) => string
   item?: PlanItem; target?: Fixture; initialStatus: PlanItem['status']; initialRoom: string; initialCategory: PlanItem['category']
   onCatalogChange: (scene: NonNullable<Project['scene']>) => void
+  onDuplicate?: (item: PlanItem) => void
   onClose: () => void; onRemove: (id: string) => void; onApply: (item: PlanItem, trial: boolean) => void
 }
 
 export function ItemDialog({ c, project, ready, plan, readOnly, item, target, initialStatus, initialRoom, initialCategory,
-  money, onClose, onRemove, onApply, onCatalogChange }: Props) {
+  money, onClose, onRemove, onApply, onCatalogChange, onDuplicate }: Props) {
   const { locale } = useLocale()
   const units = useUnits()
   const [status, setStatus] = useState(item?.status ?? initialStatus)
@@ -73,6 +75,7 @@ export function ItemDialog({ c, project, ready, plan, readOnly, item, target, in
       return
     }
     const submitter = (event.nativeEvent as SubmitEvent).submitter
+    if (submitter?.getAttribute('name') === 'duplicate' && onDuplicate) return onDuplicate(result.data)
     onApply(result.data, localModel && submitter?.getAttribute('name') === 'trial')
   }
 
@@ -166,6 +169,7 @@ export function ItemDialog({ c, project, ready, plan, readOnly, item, target, in
         </>}
       </fieldset>
       <footer>
+        {onDuplicate && <button className={button} type="submit" name="duplicate" disabled={attaching}>{sheetCopy[locale].duplicate}</button>}
         {item && !readOnly && <button className="planning-remove" type="button" disabled={attaching} onClick={() => { if (window.confirm(c.confirmDelete)) onRemove(item.id) }}>{c.remove}</button>}
         <button className={button} type="button" disabled={attaching} onClick={onClose}>{readOnly ? c.close : c.cancel}</button>
         {!readOnly && <button className={primary} type="submit" disabled={attaching}>{item ? c.apply : c.add}</button>}

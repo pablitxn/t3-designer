@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
-import { pageWithFallback } from './lib/route-page'
-import type { WorkspaceView } from './lib/workspace-view'
+import { pageWithFallback, routePage } from './lib/route-page'
+import { isPrivacyPath } from './lib/privacy-route'
+import { workspaceFromHash, type WorkspaceView } from './lib/workspace-view'
 
 function loading(view: WorkspaceView) {
   return function Loading() {
@@ -19,4 +20,11 @@ export const publicPages = {
 
 export function preloadWorkspace(view: WorkspaceView) {
   publicPages[view].preload()
+}
+
+export const publicApp = routePage(() => import('./PublicApp').then(module => module.default))
+
+export function preloadPublicEntry() {
+  publicApp.preload()
+  if (!isPrivacyPath(window.location.pathname)) preloadWorkspace(workspaceFromHash(window.location.hash))
 }

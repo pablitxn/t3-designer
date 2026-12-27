@@ -135,7 +135,7 @@ test('usage in mobile settings keeps wide call tables inside their own scrolling
   await page.setViewportSize({ width: 390, height: 844 })
   await stubAccount(page)
   await page.goto('/app')
-  await expect(page.getByRole('heading', { name: p.projectsTitle, exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: p.projects, exact: true })).toBeVisible()
   const dialog = await openSettings(page)
   await dialog.getByRole('button', { name: c.title, exact: true }).click()
   await expect(dialog.getByTestId('usage-input-tokens')).toBeVisible()

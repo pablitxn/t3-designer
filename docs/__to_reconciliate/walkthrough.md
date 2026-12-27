@@ -55,6 +55,7 @@ working return button.
 | Crouch | Hold C or Control |
 | Jump | Press Space; release before the next jump |
 | Open or close a nearby door | Look at its leaf and press E, or use the displayed action |
+| Operate a nearby object | Aim at the part, then press E or tap the action |
 | Pause and release the mouse | Escape or **Pause** |
 | Resume | **Resume walkthrough** |
 | Touch movement and turning | Enable **On-screen controls**, then hold its buttons |
@@ -75,6 +76,32 @@ does not repeatedly toggle the door. Closed leaves block passage, and open
 leaves keep their physical position and clearance. A move is refused when the
 leaf would sweep through the person; step aside and try again. Doorways without
 a leaf are passages and have no interaction. Windows are not interactive yet.
+
+## Using furniture during a visit
+
+The centre dot lights up when a part is in reach. Aim within 2.25 m, then
+press **E** once or tap the action on screen. The same view can reverse a
+movement even when the part has moved away from the dot. After looking away,
+aim at the part in its new position. Holding the key does not repeat the action.
+
+| Object | Where to aim |
+|---|---|
+| Cameron | The frame or mattress raises the platform with the bedding attached. |
+| BRIMNES | Each handle operates its own drawer. From above, aim at the corresponding quarter of the bed. |
+| SELJE and HEMNES | Each bedside table has its own drawer. |
+| Couchie | Aim at the pads to stack or spread them. On the sofa and lounge, aim at a cushion to remove both backrests and their clips. Aim at an end of the bed to put them back. |
+| GLADOM and Twins | When a table is in the way of Couchie, aim at the centre to move it aside. The rim still operates the tray or cup. Separate the nested Twins at the smaller table. |
+| GAIA and LISABO | The tabletop sets or clears four places. Each chair moves independently. |
+| Fitted kitchen | Aim at each front, tap or hob ring. The fridge and freezer open separately. |
+| Bathroom | Aim at the basin tap, vanity, shower fittings, towel rail, toilet lid, washer door or detergent dispenser. |
+| Lamps, pictures and mirrors | Switch the lamp or inspect the picture or reflection. A lit mirror uses its light switch. |
+| Rugs | The Monstera tip and the edges of the catalog rugs curl up and lie flat again. |
+
+If the visitor is in the way, step clear of the moving part. An open door
+or another object can block the same movement. Move the obstruction first.
+Fixed pieces without a mechanism can show their installed dimensions. These
+animations illustrate possible uses. Accessory sizes, drawer travel and
+clearances are estimates. Reduced motion applies the end position directly.
 
 Losing browser focus, hiding the tab or releasing captured mouse control pauses
 the visit and clears held input. Form controls keep their native keyboard
@@ -101,7 +128,7 @@ private scene or viewpoint is saved to browser storage by the walkthrough.
 
 ## What is temporary
 
-The walkthrough does not call project persistence. Walking, opening doors,
+The walkthrough does not call project persistence. Walking, operating furniture, opening doors,
 changing the visit time, camera preferences, temporary light switches and restarting the visit do
 not change the saved project or create undo entries. **Back to design** returns
 to the same draft and selected version. Browser Back after launching from the
@@ -109,7 +136,7 @@ editor also returns to that selection.
 
 Door positions start from the selected layout's saved openness; doors without
 a saved value start open. Door actions affect this visit only. **Return to
-start** restores the initial door positions as well as the starting camera.
+start** restores the initial door and furniture positions and the starting camera.
 Pausing preserves their current state and ignores E until the visit resumes.
 
 Use the editor's **Save changes** action to retain design edits. A full browser
@@ -124,8 +151,8 @@ historical revisions and from temporary undo/redo history; see
 ## Geometry and lighting limits
 
 - Movement stays inside the apartment perimeter. Jumping adds bounded vertical
-  motion above the floor. Modeled stairs connect levels. Balcony exploration
-  and object pushing remain outside the visit.
+  motion above the floor. Modeled stairs connect levels. Furniture follows
+  predefined movements. Use the editor to reposition items freely.
 - A normal jump peaks around 40 cm above its starting support and lasts about
   0.57 seconds when it lands at the same height. The head stops at ceilings and
   object undersides. Low furniture and wall tops can support a landing; walking
@@ -135,9 +162,9 @@ historical revisions and from temporary undo/redo history; see
   direction and header clearance. Windows and the exterior perimeter remain
   collision barriers, even when an exterior door is open.
 - The body is an upright cylinder with a 20 cm radius. Walls use their actual
-  plan segments; furniture uses each asset's rotated bounding dimensions, not
-  detailed mesh geometry. A table's bounding box can therefore block space
-  that appears open between its legs.
+  plan segments. Aiming tests visible meshes and small handle regions.
+  Movement uses rotated bounding boxes, including clearance during a stroke.
+  A table can therefore block space that appears open between its legs.
 - Camera eye height is relative to the saved floor elevation. Default standing
   height is 1.65 m, crouch height is 0.95 m, with an additional 12 cm clearance
   above the eyes. Movement uses bounded substeps to prevent crossing a wall
@@ -153,9 +180,10 @@ historical revisions and from temporary undo/redo history; see
   The sky, soft floor reflections and indirect lighting are illustrative.
 - Sun position uses the site's coordinates, time zone and orientation.
   The artificial-light switch starts with the saved master setting and can
-  temporarily override it. Each light retains its own saved enablement and
-  properties. Lighting remains an approximate
-  visual study rather than calibrated photometry or a measured survey.
+  temporarily override it. Switch individual lamps with **E**. The design
+  lighting budget is shared across levels. If it is full, switch off
+  another light on the same level first. Lighting is an approximate visual
+  study. Original fixture properties stay in the design.
 
 ## Verification
 

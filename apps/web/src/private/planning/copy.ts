@@ -61,7 +61,7 @@ export function planningCopy(locale: Locale) {
     otherFloor: t('Elegí la planta del modelo en Diseño para probarlo.', 'Choose the model’s floor in Design to try it.', 'Choisissez l’étage du modèle dans Conception pour l’essayer.'),
     library: t('Agregar desde mi biblioteca', 'Add from my library', 'Ajouter depuis ma bibliothèque'),
     trial: t('Probar en 3D', 'Try in 3D', 'Essayer en 3D'),
-    before: t('Original', 'Original', 'Original'), after: t('Propuesta', 'Proposal', 'Proposition'),
+    resetTrial: t('Quitar prueba', 'Clear trial', 'Annuler l’essai'), after: t('Propuesta', 'Proposal', 'Proposition'),
     current: t('Distribución de origen', 'Source layout', 'Aménagement initial'),
     replacement: t('Reemplazar', 'Replace', 'Remplacer'),
     select: t('Elegí un objeto', 'Choose an object', 'Choisissez un objet'),

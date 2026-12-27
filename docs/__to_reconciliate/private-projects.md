@@ -1,11 +1,29 @@
 # Private accounts and projects
 
-T3 has a public demo at `/` and an authenticated application at `/app`.
-The demo remains a published, bundled example. New accounts receive no private
-projects or library data automatically. Creating a project starts an empty private
-foundation document with two parts: the dwelling and its building/context. It
-does not read or copy the published demo. Existing scene projects remain usable;
-the separate conceptual AI generator still creates an estimated single-floor scene.
+In the full application, `/` checks the current session before opening a view.
+Signed-in visitors land on **My projects** at `/app`, including when they follow
+a demo bookmark or open `/login`. The T3 Designer logo returns to **My projects**.
+The demo is available only while signed out. Project links still open the
+requested project after sign-in and a fresh access check. When a session
+expires, signing in again with the same account restores that link. A
+different account starts in its own project directory.
+
+The workspace header links to **My projects** and **My assets**. The **+**
+button next to **My projects** opens the creation form. In an open project,
+the back link, project name and save action share one row. The **Design** and
+**Planning** tabs sit just below it. The account avatar opens **Settings**
+with the signed-in name, email, balance and **Sign out** action. Select
+the pencil to change the avatar in this browser. Credits, usage and any
+invitation or user management controls appear in that dialog according to
+the account's permissions. Opening it from a project preserves the current
+view and draft. On each project row, the calendar opens planning, the copy
+button duplicates the saved project and the arrow or name opens the project.
+
+New accounts receive no private projects or library data automatically.
+**New project** starts with an empty dwelling and building. The form does
+not offer a copy of the demo or import a public layout. Existing projects,
+including those created from a furnished example, keep their saved designs.
+The separate conceptual generator can still create an estimated scene.
 
 Better Auth 1.7.7 is the MIT-licensed, self-hosted library. There is no paid auth
 service, Google integration or external identity account required.
@@ -225,6 +243,33 @@ remains usable by the project independently of membership changes to the creator
 Project copies receive their own attachment IDs. Models are stored once locally;
 the attachment is a durable reference, not a second physical file copy. Future
 deletion/garbage collection must preserve objects still referenced by projects.
+
+### Archive and permanent deletion
+
+The owner can archive or delete a project from its vertical three-dot menu
+in **My projects**. Hover over the row or focus the menu button with the
+keyboard to reveal it. On touchscreens the button stays visible.
+
+Open the account avatar and choose **Archived projects** in **Settings**.
+The archive lists only projects owned by the signed-in account. Archiving
+hides the project and suspends access for everyone, including direct links
+to plans and models. Restoration reactivates existing permissions. Archived
+projects still count toward the owner's limit of 100.
+
+| Request | Owner behavior |
+| --- | --- |
+| `GET /api/projects/archived` | Return the ID, name, revision and archive date of each archived project. |
+| `POST /api/projects/:id/archive` | Require the current `revision` of an active project. |
+| `POST /api/projects/:id/restore` | Require the current `revision` of an archived project. |
+| `DELETE /api/projects/:id` | Require the current `revision` and an exact `confirmName` for the selected active or archived project. |
+
+Archive and restore each advance the revision. A stale change returns 409.
+The deletion dialog requires a separate action after the name matches.
+Deleting the project also deletes its memberships and checkpoints in one
+transaction. The server records pending cleanup in the same transaction,
+then removes project-specific model and plan grants and modeling history.
+It retries unfinished cleanup on startup and during reconciliation. Copies,
+original library files and account usage records survive project deletion.
 
 ## Existing local library
 

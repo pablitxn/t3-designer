@@ -1,4 +1,4 @@
-import { MAX_DESIGN_LIGHTS, type Fixture, type ProjectSnapshot } from '@t3-designer/scene-schema'
+import { MAX_DESIGN_LIGHTS, type Fixture, type LightSource, type ProjectSnapshot } from '@t3-designer/scene-schema'
 
 /** Preview approximation to black-body RGB; materials and screens are not calibrated. */
 export function kelvinColor(kelvin: number): string {
@@ -12,6 +12,13 @@ export function kelvinColor(kelvin: number): string {
 /** Isotropic point-source candela; no IES beam pattern or indirect light simulation. */
 export function lumensToCandela(lumens: number): number {
   return Math.max(0, lumens) / (4 * Math.PI)
+}
+
+/** A zero-output fixture needs a positive setting when explicitly switched on.
+ * Prefer its authored brightness, keeping the walkthrough fallback for generic lights. */
+export function enabledFixtureLight(source: LightSource, preset?: LightSource): LightSource {
+  if (source.enabled && source.lumens > 0) return source
+  return { ...source, enabled: true, lumens: source.lumens || preset?.lumens || 32 }
 }
 
 export function fixtureLight(fixture: Fixture) {

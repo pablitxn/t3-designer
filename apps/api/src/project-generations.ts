@@ -52,7 +52,17 @@ export class ProjectGenerations {
     if (['completed', 'failed', 'cancelled'].includes(row.status)) this.usage?.settleOperation(`architecture:${row.id}`, row.status === 'completed' ? 'succeeded' : row.status === 'cancelled' ? 'cancelled' : 'failed')
   }
   private visible(row: Row): ProjectGenerationJob { return { id: row.id, status: row.status, input: row.input, projectId: row.projectId, createdAt: row.createdAt, updatedAt: row.updatedAt, error: row.error } }
-  list(userId: string): ProjectGenerationJob[] { return this.rows().filter(row => row.userId === userId).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 100).map(row => this.visible(row)) }
+  async list(userId: string): Promise<ProjectGenerationJob[]> {
+    const jobs = this.rows().filter(row => row.userId === userId)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 100).map(row => this.visible(row))
+    // Keep the account's generation history but only link to active projects.
+    const ids = jobs.flatMap(job => job.projectId ? [job.projectId] : [])
+    if (!ids.length) return jobs
+    const projects = await this.accounts.db.selectFrom('t3_project').select('id')
+      .where('ownerId', '=', userId).where('id', 'in', ids).where('archivedAt', 'is', null).execute()
+    const active = new Set(projects.map(project => project.id))
+    return jobs.map(job => job.projectId && !active.has(job.projectId) ? { ...job, projectId: null } : job)
+  }
   get(userId: string, id: string): ProjectGenerationJob { const row = this.row(id); if (!row || row.userId !== userId) throw new AccountError(404, 'Generación no encontrada.'); return this.visible(row) }
   async create(user: User, input: ProjectGenerationInput, requestKey: string): Promise<ProjectGenerationJob> {
     if (!/^[A-Za-z0-9_-]{16,100}$/.test(requestKey)) throw new AccountError(400, 'Se requiere una clave de reintento válida.')

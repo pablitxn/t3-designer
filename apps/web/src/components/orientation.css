@@ -1,0 +1,82 @@
+.orientation-controls {
+  --pose-accent: var(--workshop-accent, var(--settings-accent));
+  --pose-border: var(--workshop-border, var(--settings-border));
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+  container-type: inline-size;
+}
+.orientation-heading, .orientation-controls button, .orientation-angles, .orientation-angles label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.orientation-heading {
+  justify-content: space-between;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -.016em;
+}
+.orientation-controls button {
+  justify-content: center;
+  min-height: 38px;
+  padding: 6px;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--pose-border);
+  border-radius: 8px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.orientation-heading button { border: 0; min-height: 32px; width: 32px; color: var(--settings-muted); }
+.placement-orientation summary { cursor: pointer; font-size: 13px; font-weight: 500; padding-block: 6px; }
+.placement-orientation .orientation-controls { margin-top: 6px; }
+.orientation-controls button:enabled:hover { background: color-mix(in srgb, currentColor 6%, transparent); }
+.orientation-controls button[aria-pressed=true] {
+  border-color: var(--pose-accent);
+  color: var(--pose-accent);
+  background: color-mix(in srgb, var(--pose-accent) 9%, transparent);
+}
+.orientation-controls button:focus-visible, .orientation-angles label:focus-within {
+  outline: 2px solid var(--pose-accent);
+  outline-offset: 2px;
+}
+.orientation-presets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+.orientation-presets svg { flex: none; }
+.orientation-angles label {
+  flex: 1;
+  min-width: 0;
+  padding: 0 9px;
+  gap: 3px;
+  color: var(--workshop-muted, var(--settings-muted));
+  border-radius: 8px;
+  border: 1px solid var(--field-border, var(--settings-border));
+  background: var(--workshop-surface, var(--settings-bg));
+  font: inherit;
+  font-size: 13px;
+}
+.orientation-angles label input[type=number] {
+  min-width: 0;
+  width: 100%;
+  min-height: 36px;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  background: transparent;
+  color: var(--workshop-text, var(--settings-text));
+  padding: 0;
+  border: 0;
+  outline: 0;
+  appearance: textfield;
+}
+.orientation-angles input::-webkit-inner-spin-button { appearance: none; }
+@container (max-width: 280px) {
+  .orientation-presets button { flex-direction: column; gap: 2px; }
+  .orientation-angles label { padding: 0 5px; gap: 1px; }
+}
+@media (pointer: coarse) {
+  .orientation-controls button, .orientation-angles label input[type=number] { min-height: 42px; }
+  .orientation-angles label input[type=number] { font-size: 16px; }
+}

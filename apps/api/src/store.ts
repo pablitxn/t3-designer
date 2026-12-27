@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { ProductUrlSchema, type Asset, type AssetRequest, type CreateJobInput, type Job, type JobEvent, type JobEventInput, type VisualReview } from '@t3-designer/asset-schema'
+import { assetConfiguration, libraryKey, ProductUrlSchema, type Asset, type AssetRequest, type CreateJobInput, type Job, type JobEvent, type JobEventInput, type LibraryEdit, type LibraryMetadata, type VisualReview } from '@t3-designer/asset-schema'
 
 export interface JobCandidate {
   directory: string
@@ -32,6 +32,10 @@ export function activityText(value: string, limit: number): string {
     .replace(/\b(Bearer\s+)[a-zA-Z0-9._~+/-]+=*/gi, '$1[redacted]')
     .replace(/\b((?:api[_-]?key|access[_-]?token|refresh[_-]?token|password|authorization)\s*[:=]\s*)[^\s,;]+/gi, '$1[redacted]')
     .slice(0, limit)
+}
+
+function withMetadata(asset: Asset, library?: LibraryMetadata): Asset {
+  return library ? { ...asset, library } : asset
 }
 
 export class AssetStore {
@@ -67,6 +71,10 @@ export class AssetStore {
         created_at TEXT NOT NULL,
         directory TEXT NOT NULL,
         document TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS library_metadata (
+        user_id TEXT NOT NULL, item_key TEXT NOT NULL, document TEXT NOT NULL,
+        PRIMARY KEY (user_id, item_key)
       );
       CREATE TABLE IF NOT EXISTS job_events (
         seq INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -316,14 +324,54 @@ export class AssetStore {
     return !!this.db.prepare('SELECT 1 FROM project_references WHERE project_id=? AND reference_id=?').get(projectId, referenceId)
   }
 
+  detachProject(projectId: string): void {
+    // Copies can share the immutable files. Remove only this project's grants.
+    this.db.prepare('DELETE FROM project_assets WHERE project_id=?').run(projectId)
+    this.db.prepare('DELETE FROM project_references WHERE project_id=?').run(projectId)
+  }
+
   userJobs(userId: string): Job[] {
     return this.db.prepare("SELECT j.document FROM jobs j JOIN resource_owners o ON o.kind='job' AND o.resource_id=j.id WHERE o.user_id=? ORDER BY j.created_at DESC LIMIT 200").all(userId)
       .map(row => JSON.parse(String(row.document)) as Job)
   }
 
   userAssets(userId: string): Asset[] {
-    return this.db.prepare("SELECT a.document FROM assets a JOIN resource_owners o ON o.kind='asset' AND o.resource_id=a.id WHERE o.user_id=? ORDER BY a.created_at DESC LIMIT 200").all(userId)
+    const assets = this.db.prepare("SELECT a.document FROM assets a JOIN resource_owners o ON o.kind='asset' AND o.resource_id=a.id WHERE o.user_id=? ORDER BY a.created_at DESC LIMIT 200").all(userId)
       .map(row => JSON.parse(String(row.document)) as Asset)
+    if (!assets.length) return assets
+    const keys = [...new Set(assets.map(libraryKey))]
+    const rows = this.db.prepare(`SELECT item_key, document FROM library_metadata WHERE user_id=? AND item_key IN (${keys.map(() => '?').join(',')})`).all(userId, ...keys)
+    const metadata = new Map(rows.map(row => [String(row.item_key), JSON.parse(String(row.document)) as LibraryMetadata]))
+    return assets.map(asset => withMetadata(asset, metadata.get(libraryKey(asset))))
+  }
+
+  /** Only owner-facing routes read the overlay. Workers and file downloads
+   * continue to resolve the exact original document via getAsset(). */
+  libraryAsset(userId: string, id: string): Asset | null {
+    if (this.owner('asset', id) !== userId) return null
+    const asset = this.getAsset(id)?.asset
+    if (!asset) return null
+    const row = this.db.prepare('SELECT document FROM library_metadata WHERE user_id=? AND item_key=?').get(userId, libraryKey(asset))
+    return withMetadata(asset, row ? JSON.parse(String(row.document)) as LibraryMetadata : undefined)
+  }
+
+  editLibraryAsset(userId: string, id: string, input: LibraryEdit) {
+    this.db.exec('BEGIN IMMEDIATE')
+    try {
+      const asset = this.libraryAsset(userId, id)
+      if (!asset) return 'missing'
+      const { version, prefer, ...fields } = input
+      if (version !== (asset.library?.version ?? 0)) return 'conflict'
+      const mode = assetConfiguration(asset)?.mode
+      if (prefer && !mode) return 'invalid'
+      const library = { ...asset.library, ...fields, version: version + 1, ...(prefer ? { preferredMode: mode } : {}) }
+      this.db.prepare(`INSERT INTO library_metadata(user_id,item_key,document) VALUES(?,?,?)
+        ON CONFLICT(user_id,item_key) DO UPDATE SET document=excluded.document`).run(userId, libraryKey(asset), JSON.stringify(library))
+      this.db.exec('COMMIT')
+      return withMetadata(asset, library)
+    } finally {
+      if (this.db.isTransaction) this.db.exec('ROLLBACK')
+    }
   }
 
   /** Reserve attempts before starting any billable work, including retries. */

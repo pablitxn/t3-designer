@@ -48,7 +48,7 @@ function OperationRow({ operation, language, c }: { operation: UsageOperation; l
   </>
 }
 
-export function UsagePage({ language, embedded = false }: { language: string; embedded?: boolean }) {
+export function UsagePage({ language }: { language: string }) {
   const c = getUsageCopy(language)
   const [period, setPeriod] = useState('month')
   const [filters, setFilters] = useState<UsageFilters>(() => ({ ...usagePeriod('month'), projectId: '', operationType: '', provider: '', status: '' }))
@@ -76,7 +76,7 @@ export function UsagePage({ language, embedded = false }: { language: string; em
     filters.provider === 'openai' ? c.api : filters.provider === 'codex-local' ? 'Codex' : null,
     Object.entries(c.statuses).find(([value]) => value === filters.status)?.[1],
   ].filter(Boolean).join(' · ')
-  const filterFields = <section aria-label={c.period} className={`${panel} tw:grid tw:gap-4 tw:p-4 tw:sm:grid-cols-2 ${embedded ? '' : 'tw:xl:grid-cols-5'}`}>
+  const filterFields = <section aria-label={c.period} className={`${panel} tw:grid tw:gap-4 tw:p-4 tw:sm:grid-cols-2`}>
       <Field label={c.period}><select className={input} value={period} onChange={event => { const value = event.target.value; setPeriod(value); setOffset(0); if (value !== 'custom') setFilters(previous => ({ ...previous, ...usagePeriod(value) })) }}>{periodOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></Field>
       <Field label={c.project}><select className={input} value={filters.projectId} onChange={event => filter('projectId', event.target.value)}><option value="">{c.all}</option>{(response?.data.projects ?? []).map(project => <option key={project.id} value={project.id}>{project.label}</option>)}</select></Field>
       <Field label={c.kind}><select className={input} value={filters.operationType} onChange={event => filter('operationType', event.target.value)}><option value="">{c.all}</option>{Object.entries(c.kinds).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></Field>
@@ -85,13 +85,13 @@ export function UsagePage({ language, embedded = false }: { language: string; em
       {period === 'custom' && <><Field label={c.from}><input className={input} type="date" value={filters.from} max={filters.to || undefined} onChange={event => filter('from', event.target.value)} /></Field><Field label={c.to}><input className={input} type="date" value={filters.to} min={filters.from || undefined} onChange={event => filter('to', event.target.value)} /></Field></>}
     </section>
   return <>
-    <div className="tw:mb-6 tw:flex tw:flex-wrap tw:items-start tw:justify-between tw:gap-4">{!embedded && <div><h1 className="tw:mt-0! tw:text-3xl! tw:font-medium!">{c.title}</h1><p className={`${muted} tw:max-w-3xl tw:text-sm tw:leading-6`}>{c.intro}</p></div>}<button className={button} disabled={loading || invalidDates} onClick={() => setRefresh(value => value + 1)}>{c.refresh}</button></div>
-    {embedded ? <details className="tw:mb-6"><summary className="tw:cursor-pointer tw:py-2 tw:text-sm tw:leading-6">{c.filters} · {filterSummary}</summary><div className="tw:mt-2">{filterFields}</div></details> : <div className="tw:mb-6">{filterFields}</div>}
+    <div className="tw:mb-6"><button className={button} disabled={loading || invalidDates} onClick={() => setRefresh(value => value + 1)}>{c.refresh}</button></div>
+    <details className="tw:mb-6"><summary className="tw:cursor-pointer tw:py-2 tw:text-sm tw:leading-6">{c.filters} · {filterSummary}</summary><div className="tw:mt-2">{filterFields}</div></details>
     <Feedback message={invalidDates ? c.invalidDates : error} error />
     {loading && !invalidDates && <p role="status" className={`${muted} tw:text-sm`}>{c.loading}</p>}
     {data && <div aria-busy={loading}>
       <p className={`${muted} tw:mb-4 tw:text-xs tw:leading-5`}>{c.totalsNote}</p>
-      <div className={`tw:grid tw:gap-4 tw:sm:grid-cols-2 ${embedded ? '' : 'tw:xl:grid-cols-4'}`}>
+      <div className="tw:grid tw:gap-4 tw:sm:grid-cols-2">
         <section className={`${panel} tw:p-5`} aria-label={c.credits}><h2 className={`${muted} tw:m-0 tw:text-sm tw:font-normal`}>{c.credits}</h2><p className="tw:mb-1 tw:mt-3 tw:text-3xl tw:font-medium" data-testid="usage-credits-consumed">{number(data.totals.creditsConsumed)}</p><p className={`${muted} tw:mb-4 tw:mt-0 tw:text-xs`}>{c.consumed}</p><p className="tw:mb-0 tw:text-xs tw:leading-6">{c.reserved}: {number(data.totals.creditsReserved)}<br />{c.refunded}: {number(data.totals.creditsRefunded)}</p></section>
         <section className={`${panel} tw:p-5`} aria-label={c.observed}><h2 className={`${muted} tw:m-0 tw:text-sm tw:font-normal`}>{c.observed}</h2><p className="tw:mb-1 tw:mt-3 tw:text-2xl tw:font-medium" data-testid="usage-input-tokens">{number(data.totals.inputTokens)}</p><p className={`${muted} tw:mb-3 tw:mt-0 tw:text-xs`}>{c.input}</p><p className="tw:m-0 tw:text-sm">{c.output}: {number(data.totals.outputTokens)}</p><TokenBreakdown tokens={data.totals} language={language} c={c} /></section>
         <section className={`${panel} tw:p-5`} aria-label={c.calls}><h2 className={`${muted} tw:m-0 tw:text-sm tw:font-normal`}>{c.calls}</h2><p className="tw:my-3 tw:text-3xl tw:font-medium">{number(data.totals.calls)}</p><p className="tw:mb-0 tw:text-xs tw:leading-6">{c.attempts}: {number(data.totals.attempts)}<br />{c.duration}: {duration(data.totals.durationMs, c)}</p><p className={`${muted} tw:mb-0 tw:text-xs tw:leading-5`}>{c.durationNote}</p></section>

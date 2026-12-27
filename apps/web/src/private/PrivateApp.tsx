@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ApplicationSettings } from '../components/ApplicationSettings'
 import { listenForThemeChanges } from '../lib/theme'
@@ -9,16 +9,20 @@ import { button, Field, Feedback, input, muted, primary } from './ui'
 import { pages, preloadWorkspacePage } from './workspace-pages'
 import { getAccountCopy } from './account-copy'
 import type { InvitationMetadata } from './account-api'
-import { getUsageCopy } from './usage-copy'
-import { WorkspaceNavigation } from './WorkspaceNavigation'
+import { AccountSettings } from './AccountSettings'
+import type { Session } from './useSession'
+import { PrivacyPage } from '../components/PrivacyPage'
+import { isPrivacyPath } from '../lib/privacy-route'
+import { privacyCopy } from '../lib/privacy-copy'
+import { RouteLink, WorkspaceNavigation } from './WorkspaceNavigation'
 import { WorkspaceIcon } from './WorkspaceIcon'
 import { PlanMark } from './PlanMark'
 import { StudioMark } from '../components/StudioMark'
 import './workspace.css'
 
-const { UsagePage, ProjectEditor, Projects, AssetsExplorer, CreditWallet, People, ProjectGenerator } = pages
+const { ProjectEditor, Projects, AssetsExplorer, ProjectGenerator } = pages
 
-function AccountForm({ invitation, recovery, token, c, language, onSignedIn, onRecovered }: { invitation: boolean; recovery: boolean; token: string; c: PrivateCopy; language: string; onSignedIn: (user: AccountUser) => void; onRecovered: () => void }) {
+function AccountForm({ guest, invitation, recovery, token, c, language, onSignedIn, onRecovered }: { guest: boolean; invitation: boolean; recovery: boolean; token: string; c: PrivateCopy; language: string; onSignedIn: (user: AccountUser) => void; onRecovered: () => void }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -85,102 +89,100 @@ function AccountForm({ invitation, recovery, token, c, language, onSignedIn, onR
       <div className="account-support">
         {!recovery && <p>{c.invitedOnly}</p>}
         {!invitation && <p>{c.recoveryHelp}</p>}
-        <a href="/#apartment">{c.exploreDemo} <WorkspaceIcon name="arrow" size={16} /></a>
+        {guest && <a href="/#apartment">{c.exploreDemo} <WorkspaceIcon name="arrow" size={16} /></a>}
       </div>
       </section>
     </div>
   </div>
 }
 
-export default function PrivateApp() {
+export default function PrivateApp({ path, session }: { path: string; session: Session }) {
   const { i18n } = useTranslation('common')
   const language = i18n.resolvedLanguage || 'en'
   const c = getPrivateCopy(language)
-  const [path, setPath] = useState(window.location.pathname.replace(/\/$/, ''))
-  const [user, setUser] = useState<AccountUser | null>(null)
-  const [status, setStatus] = useState<'loading' | 'ready' | 'unavailable'>('loading')
+  const { user, status, changeAccount, message, setMessage, retry } = session
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const error = message ? c[message] : ''
+  const privacy = isPrivacyPath(path)
   const [token] = useState(() => new URLSearchParams(window.location.hash.slice(1)).get('token') || '')
   const invitation = path === '/invite'
   const recovery = path === '/recover'
   const accountPage = path === '/login' || invitation || recovery
+  const linkedSection = path === '/app/credits' ? 'credits' : path === '/app/usage' ? 'usage'
+    : path === '/app/archive' ? 'archive'
+    : path === '/app/users' && (user?.role === 'admin' || user?.canInvite) ? 'users' : undefined
+  const title = privacy ? privacyCopy[language === 'es' || language === 'fr' ? language : 'en'].policy
+    : recovery ? c.resetPassword : invitation ? c.acceptInvite : accountPage ? c.signIn : path === '/app' ? c.projects : c.workspace
   const projectId = /^\/app\/projects\/([a-zA-Z0-9-]+)\/?$/.exec(path)?.[1]
-  const mounted = useRef(true)
-  const sessionEpoch = useRef(0)
-  const sessionCheckSequence = useRef(0)
-  const authenticated = useRef(false)
+  // Capture the section before the redirect clears it, including on effect replay.
+  const section = ['#planning', '#editor', '#renovations', '#walkthrough', '#info', '#projects', '#library', '#info/records', '#info/pending', '#info/energy'].includes(window.location.hash) ? window.location.hash : ''
   const requestedProject = useRef<string | undefined>(undefined)
-  const currentCopy = useRef(c)
-  useEffect(() => { currentCopy.current = c }, [c])
+  const projectAccount = useRef<string | undefined>(undefined)
   useEffect(listenForThemeChanges, [])
   // Fetch only the requested route's code while the session check is pending.
   useEffect(() => { if (status === 'loading') preloadWorkspacePage(path) }, [status, path])
   useEffect(() => { analytics.view(null, false); if (/^\/(invite|recover)\/?$/.test(window.location.pathname) && window.location.hash) window.history.replaceState(null, '', window.location.pathname) }, [])
-  useEffect(() => { const listener = () => setPath(window.location.pathname.replace(/\/$/, '')); window.addEventListener('popstate', listener); return () => window.removeEventListener('popstate', listener) }, [])
-  useEffect(() => { document.title = `${accountPage ? recovery ? c.resetPassword : invitation ? c.acceptInvite : c.signIn : c.workspace} · T3 Designer` }, [accountPage, invitation, recovery, c])
-  const checkSession = useCallback(async (signal?: AbortSignal) => {
-    const epoch = sessionEpoch.current
-    const sequence = ++sessionCheckSequence.current
-    try { const data = await request<{ user: AccountUser }>('/api/me', { signal }, false); if (!signal?.aborted && mounted.current && epoch === sessionEpoch.current && sequence === sessionCheckSequence.current) { authenticated.current = true; setUser(data.user); setStatus('ready'); setError('') } }
-    catch (reason) { if (signal?.aborted || !mounted.current || epoch !== sessionEpoch.current || sequence !== sessionCheckSequence.current) return; if (reason instanceof PrivateApiError && reason.status === 401) { authenticated.current = false; setUser(null); setStatus('ready') } else if (authenticated.current) setError(currentCopy.current.unavailable); else setStatus('unavailable') }
-  }, [])
-  useEffect(() => { mounted.current = true; const abort = new AbortController(); void checkSession(abort.signal); return () => { mounted.current = false; abort.abort() } }, [checkSession])
+  useEffect(() => { document.title = `${title} · T3 Designer` }, [title])
   useEffect(() => {
-    function expired() {
-      // Clear mounted private data immediately, then check the current cookie.
-      // A late 401 from another tab's previous account is not proof that the
-      // account now signed in has expired as well.
-      sessionEpoch.current++; authenticated.current = false; setUser(null); setStatus('loading'); setError(c.expired)
-      void checkSession()
+    if (status !== 'ready' || accountPage) return
+    if (user) {
+      projectAccount.current = projectId ? user.id : undefined
+      return
     }
-    window.addEventListener('t3:session-expired', expired)
-    return () => window.removeEventListener('t3:session-expired', expired)
-  }, [c.expired, checkSession])
-  useEffect(() => {
-    if (status !== 'ready' || user || accountPage) return
     // Keep only the recognized project and section in this tab during sign-in. Never
     // write private links to browser storage or accept arbitrary redirects.
-    requestedProject.current = projectId && '/app/projects/' + projectId + (window.location.hash === '#planning' ? '#planning' : '')
+    requestedProject.current = projectId && '/app/projects/' + projectId + section
     goTo('/login', true, true)
-  }, [status, user, accountPage, projectId])
+  }, [status, user, accountPage, projectId, section])
   function signedIn(account: AccountUser) {
-    sessionEpoch.current++
-    authenticated.current = true
-    setUser(account); setStatus('ready'); setError('')
-    const destination = requestedProject.current
+    changeAccount(account)
+    // A cold link can be opened by any authorized account. Only the same
+    // account may resume the previous project's URL after session expiry.
+    const destination = !projectAccount.current || projectAccount.current === account.id ? requestedProject.current : undefined
     requestedProject.current = undefined
+    projectAccount.current = undefined
     goTo(destination && !invitation ? destination : '/app', true)
   }
-  useEffect(() => { if (!user) return; const onFocus = () => { if (!document.hidden) void checkSession() }; window.addEventListener('focus', onFocus); const interval = setInterval(onFocus, 60_000); return () => { window.removeEventListener('focus', onFocus); clearInterval(interval) } }, [user, checkSession])
-  async function signOut() { if (busy || !window.dispatchEvent(new CustomEvent('t3:before-navigate', { cancelable: true }))) return; setBusy(true); setError(''); try { await mutate('/api/account/sign-out', {}); sessionEpoch.current++; authenticated.current = false; setUser(null); setStatus('ready'); goTo('/login', true, true) } catch { setError(c.genericError) } finally { setBusy(false) } }
+  async function signOut() {
+    if (busy || !window.dispatchEvent(new CustomEvent('t3:before-navigate', { cancelable: true }))) return
+    setBusy(true)
+    setMessage(null)
+    try {
+      await mutate('/api/account/sign-out', {})
+      changeAccount(null)
+      goTo('/login', true, true)
+    } catch { setMessage('genericError') }
+    finally { setBusy(false) }
+  }
   return <main className="account-workspace">
     <header className="account-header">
-      <a className="account-brand" href="/"><StudioMark />T3 Designer</a>
+      {user ? <RouteLink className="account-brand" href="/app"><StudioMark />T3 Designer</RouteLink>
+        : <a className="account-brand" href="/"><StudioMark />T3 Designer</a>}
+      {user && !accountPage && !privacy && <WorkspaceNavigation path={path} language={language} />}
       <div className="account-actions">
-        <a href="/#apartment" aria-label={c.demo} title={c.demo}><WorkspaceIcon name="demo" /><span>{c.demo}</span></a>
-        <ApplicationSettings key={user?.id ?? 'guest'} sections={user ? [{
-          id: 'usage', label: getUsageCopy(language).title, description: getUsageCopy(language).intro,
-          icon: <WorkspaceIcon name="usage" />,
-          content: <UsagePage key={user.id} language={language} embedded />,
-        }] : []} />
-        {user && <button className={button} aria-label={busy ? c.pending : c.signOut} title={c.signOut} disabled={busy} onClick={() => { void signOut() }}>
-          <WorkspaceIcon name="signOut" /><span>{busy ? c.pending : c.signOut}</span>
-        </button>}
+        {status === 'ready' && !user && <a href="/#apartment" aria-label={c.demo} title={c.demo}><WorkspaceIcon name="demo" /><span>{c.demo}</span></a>}
+        {user ? <AccountSettings key={user.id} user={user} language={language} linkedSection={linkedSection}
+          onSignOut={signOut} signingOut={busy} signOutFailed={message === 'genericError'} />
+          : <ApplicationSettings />}
       </div>
     </header>
-    {status === 'loading' ? <p className={`${muted} tw:p-10 tw:text-center`} role="status">{c.loading}</p> : status === 'unavailable' ? <div className="tw:mx-auto tw:max-w-lg tw:p-8"><Feedback message={c.unavailable} error /><button className={button} onClick={() => { setStatus('loading'); void checkSession() }}>{c.retry}</button></div> : accountPage ? <><div className="tw:mx-auto tw:max-w-5xl tw:px-5"><Feedback message={error} /></div><AccountForm key={path} invitation={invitation} recovery={recovery} token={token} c={c} language={language} onSignedIn={signedIn} onRecovered={() => { sessionEpoch.current++; authenticated.current = false; setUser(null); setStatus('ready'); setError(c.recoveryDone) }} /></> : user ? <div className="account-shell">
-      <WorkspaceNavigation user={user} path={path} language={language} />
-      <div className="account-content">
-        <Feedback message={error} error />
-        {projectId ? <ProjectEditor key={`${user.id}:${projectId}`} id={projectId} c={c} />
-        : path === '/app/assets' ? <AssetsExplorer key={user.id} />
-        : path === '/app/generate' ? <ProjectGenerator key={user.id} c={c} language={language} />
-        : path === '/app/usage' ? <UsagePage key={user.id} language={language} />
-        : path === '/app/credits' ? <CreditWallet key={user.id} c={c} language={language} />
-        : path === '/app/users' && (user.role === 'admin' || user.canInvite) ? <People key={user.id} c={c} user={user} language={language} />
-        : <Projects key={user.id} c={c} language={language} />}
-      </div>
+    {privacy ? <PrivacyPage />
+    : status === 'loading' ? <p className={`${muted} tw:p-10 tw:text-center`} role="status">{c.loading}</p>
+    : status === 'unavailable' ? <div className="tw:mx-auto tw:max-w-lg tw:p-8">
+      <Feedback message={c.unavailable} error />
+      <button className={button} onClick={retry}>{c.retry}</button>
+    </div>
+    : accountPage ? <>
+      <div className="tw:mx-auto tw:max-w-5xl tw:px-5"><Feedback message={error} /></div>
+      <AccountForm guest={!user} key={path} invitation={invitation} recovery={recovery} token={token}
+        c={c} language={language} onSignedIn={signedIn} onRecovered={() => changeAccount(null, 'recoveryDone')} />
+    </>
+    : user && (!linkedSection || linkedSection === 'archive') ? <div className="account-content">
+      <Feedback message={error} error />
+      {projectId ? <ProjectEditor key={`${user.id}:${projectId}`} id={projectId} c={c} />
+      : path === '/app/assets' ? <AssetsExplorer key={user.id} />
+      : path === '/app/generate' ? <ProjectGenerator key={user.id} c={c} language={language} />
+      : <Projects key={user.id} c={c} language={language} />}
     </div> : null}
   </main>
 }

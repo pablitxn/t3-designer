@@ -153,6 +153,9 @@ export function useFallbackView({ top, angle, tilt, center, span, overlay, reser
   }
   function endPinch() { pinch.current = null }
   return {
+    zoom: view.zoom,
+    zoomBy: (distanceFactor: number) => update(current => ({ ...current, zoom: clamp(current.zoom / distanceFactor, .6, 5) })),
+    fit: () => update(initial),
     camera, scale, bounds: { x: left, y: up, width: width / scale, height: height / scale },
     svgProps: {
       ref, className: 'fallback-drawing', viewBox: `${left} ${up} ${width / scale} ${height / scale}`,

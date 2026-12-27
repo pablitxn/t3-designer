@@ -26,6 +26,7 @@
   white-space: nowrap;
 }
 .app-header .header-actions { gap: 4px; }
+.demo-label { font-size: 13px; font-weight: 550; color: var(--settings-muted); }
 .account-login, .user-options-trigger {
   display: grid;
   place-items: center;
@@ -37,7 +38,18 @@
   background: transparent;
   color: var(--settings-text);
 }
-.account-login:hover, .user-options-trigger:hover, .user-options-trigger:has(+ :popover-open) {
+.account-login {
+  width: auto;
+  padding-inline: 16px;
+  background: var(--studio-primary);
+  color: var(--studio-on-primary);
+  text-decoration: none;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 600;
+}
+.account-login:hover { background: var(--studio-primary-hover); }
+.user-options-trigger:hover, .user-options-trigger:has(+ :popover-open) {
   background: var(--settings-accent-soft);
   color: var(--settings-accent);
 }
@@ -204,6 +216,10 @@
   .workspace-switcher::before, .workspace-switcher::after { display: none; }
   .workspace-switcher button { padding: 0 10px; gap: 7px; }
 }
+@media (min-width: 1141px) and (max-width: 1420px) {
+  .designer:has(.demo-label) .workspace-switcher { margin-left: 78px; gap: 0; }
+  .designer:has(.demo-label) .workspace-switcher button { padding-inline: 9px; gap: 6px; }
+}
 @media (max-width: 1140px) {
   :root { --studio-header-height: 110px; }
   .app-header { align-items: flex-start; padding-top: 6px; }
@@ -218,14 +234,19 @@
   .project-heading { gap: 7px; }
   .project-heading svg { width: 26px; height: 26px; }
   .project-heading :is(h1,.privacy-brand-heading) { font-size: 19px; }
+  .account-login { padding-inline: 12px; font-size: 13px; }
   .workspace-switcher { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); }
   .workspace-switcher button { padding: 0 1px; gap: 4px; flex-direction: column; font-size: clamp(10px, 2.85vw, 13px); }
   .workspace-switcher button > span:not(.compact-label) { display: none; }
   .workspace-switcher .compact-label { display: block; }
 }
+@media (max-width: 380px) {
+  .project-heading:has(.demo-label) h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
 @media (max-width: 360px) {
   .app-header { padding-inline: 10px 6px; }
   .app-header .header-actions { gap: 0; }
+  .account-login { padding-inline: 9px; }
 }
 @media (max-height: 650px) {
   .user-appearance { padding-block: 2px 4px; }

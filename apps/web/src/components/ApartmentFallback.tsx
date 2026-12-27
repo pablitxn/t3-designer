@@ -1,6 +1,6 @@
-import { useId, useLayoutEffect, useMemo, useRef, type PointerEvent } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, type PointerEvent } from 'react'
 import { apartmentBounds, polygonBounds, segmentWall, wallRotation } from '@t3-designer/geometry'
-import type { Apartment, Fixture, Point2D, ProjectSnapshot } from '@t3-designer/scene-schema'
+import { fixtureDimensions, type Apartment, type Fixture, type Point2D, type ProjectSnapshot } from '@t3-designer/scene-schema'
 import { SITE_BUILDINGS } from '../data/building-site'
 import { siteDirectionToApartment, siteToApartment, type Point3 } from '../data/apartment-placement'
 import { demoAssets, demoFixtureCatalog } from '../data/demo-catalog'
@@ -9,13 +9,20 @@ import { currentFixtures } from '../data/current-state'
 import { movableDemoFixture } from '../lib/demo-layout'
 import { useResolvedTheme } from '../lib/theme'
 import { useLocale } from '../i18n/useLocale'
+import { wardrobeSlot } from '../lib/wardrobe-slot'
 import type { ApartmentSceneProps } from './ApartmentScene'
 import { apartmentBackdrop, selectionColor } from './apartment-backdrop'
 import { path, useFallbackView, type FallbackLabels, type Projection } from './useFallbackView'
 
 const demoCategories = new Map(demoFixtureCatalog.map(entry => [entry.fixture.id, entry.category]))
 
-type PlanProps = {
+export type SchematicView = Pick<ReturnType<typeof useFallbackView>, 'camera' | 'scale' | 'bounds' | 'zoom' | 'zoomBy' | 'fit'>
+type DrawingControls = {
+  onView?: (view: SchematicView) => (() => void) | void
+  focusRoomId?: string
+  showGrid?: boolean
+}
+type PlanProps = DrawingControls & {
   apartment: Apartment
   assets: Pick<ProjectSnapshot['assets'][number], 'id' | 'dimensions'>[]
   fixtures: Fixture[]
@@ -24,7 +31,6 @@ type PlanProps = {
   selectedId?: string | null
   onSelect?: (id: string | null) => void
   onMove?: (id: string, position: Point3) => void
-  focusRoomId?: string
   showContext?: boolean
   sun?: ApartmentSceneProps['sun']
   overlay?: FallbackLabels
@@ -40,10 +46,10 @@ export function ApartmentFallback(props: ApartmentSceneProps & FallbackLabels) {
 
 /** Project mode uses only the supplied snapshot. Selecting a schematic object
  * hands control back to the editor without opening any private model URLs. */
-export function FloorPlanFallback({ scene, mode, cutaway, selectedId, onSelect }: {
-  scene: ProjectSnapshot; mode: '3d' | 'top'; cutaway?: boolean; selectedId: string | null; onSelect: (id: string | null) => void
+export function FloorPlanFallback({ scene, mode, cutaway, selectedId, onSelect, ...controls }: DrawingControls & {
+  scene: ProjectSnapshot; mode: '3d' | 'top'; cutaway?: boolean; selectedId: string | null; onSelect?: (id: string | null) => void
 }) {
-  return <Drawing key={mode} apartment={scene.apartment} assets={scene.assets} fixtures={scene.fixtures} top={mode === 'top'}
+  return <Drawing key={mode + ':' + (controls.focusRoomId ?? '')} {...controls} apartment={scene.apartment} assets={scene.assets} fixtures={scene.fixtures} top={mode === 'top'}
     cutaway={cutaway} selectedId={selectedId} onSelect={onSelect} customization={scene.customization} />
 }
 
@@ -135,17 +141,20 @@ function PlanObject({ fixture, size, camera, scale, selectedId, onSelect, onMove
   </g>
 }
 
-function Drawing({ apartment, fixtures, assets, focusRoomId, top, cutaway = true, showContext, sun, overlay, customization, selectedId, onSelect, onMove }: PlanProps) {
+function Drawing({ apartment, fixtures, assets, focusRoomId, showGrid = true, onView, top, cutaway = true, showContext, sun, overlay, customization, selectedId, onSelect, onMove }: PlanProps) {
   const { locale } = useLocale()
   // The fallback already dims the entire SVG at night.
-  const { background, grid } = apartmentBackdrop[useResolvedTheme()]
+  const theme = useResolvedTheme()
+  const { background, grid } = apartmentBackdrop[onView ? 'dark' : theme]
   const id = useId()
   const room = apartment.rooms.find(item => item.id === focusRoomId)
   const bounds = room ? polygonBounds(room.polygon) : apartmentBounds(apartment)
   const span = Math.max(bounds.width, bounds.depth, 2) * (showContext && !room ? 1.4 : 1)
-  const { camera, scale, svgProps } = useFallbackView({ top, overlay, angle: .57, tilt: .9,
+  const view = useFallbackView({ top, overlay, angle: .57, tilt: .9,
     center: [bounds.center[0], cutaway ? .35 : 1, bounds.center[1]], reserveTimeline: overlay ? 'apartment' : undefined, onDeselect: onSelect,
     span: [span * (top ? 1.15 : 1.45), span * (top ? 1.08 : cutaway ? 1.13 : 1.36)] })
+  const { camera, scale, svgProps } = view
+  useEffect(() => onView?.(view), [onView, view])
   const objects = useMemo(() => new Map(assets.map(asset => [asset.id, asset.dimensions])), [assets])
   const openings = [...apartment.doors, ...apartment.windows]
   // Only the public demo is registered in this site's coordinate frame.
@@ -183,9 +192,16 @@ function Drawing({ apartment, fixtures, assets, focusRoomId, top, cutaway = true
       solids.push({ depth: camera.depth(span.center), element: <Block key={key} camera={camera} {...span} base={1} color="#fdfbf4" /> })
     }
   }
+  const slot = customization?.renovations?.wardrobe && wardrobeSlot(apartment)
+  if (slot) {
+    const center: Point2D = [(slot.west + slot.east) / 2, (slot.north + slot.south) / 2]
+    solids.push({ depth: camera.depth(center), element: <Block key="wardrobe" camera={camera} center={center}
+      size={[slot.depth, cutaway ? 1 : slot.height, slot.width]} angle={0} base={slot.bottom} color="#e6decb" /> })
+  }
   for (const fixture of fixtures) {
-    const size = fixture.dimensions ?? objects.get(fixture.assetId)
-    if (!size) continue
+    const natural = objects.get(fixture.assetId) ?? fixture.dimensions
+    if (!natural) continue
+    const size = fixtureDimensions(fixture, natural)
     const [x, , z] = fixture.position
     // Draw rugs first and small tabletop pieces last so both the rug and furniture remain selectable.
     const category = assets === demoAssets && demoCategories.get(fixture.id)
@@ -214,7 +230,7 @@ function Drawing({ apartment, fixtures, assets, focusRoomId, top, cutaway = true
       </defs>
       <rect x="-500" y="-500" width="1000" height="1000" fill={background} />
       <g transform={camera.floor()}>
-        <rect x="-500" y="-500" width="1000" height="1000" fill={`url(#${id}-grid)`} />
+        {showGrid && <rect x="-500" y="-500" width="1000" height="1000" fill={`url(#${id}-grid)`} />}
         {showContext && SITE_BUILDINGS.map(building => <path key={building.id} d={path(building.footprint.map(([x, z]): Point2D => {
           const [a, , b] = siteToApartment([x, 0, z])
           return [a, b]

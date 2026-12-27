@@ -117,7 +117,10 @@ test('sun and furniture panels retain the Canvas, camera, lighting and fixture i
       const fiber = await import(module.name)
       return fiber._roots.get(document.querySelector('.scene-surface canvas')).store as RootStore
     })
-    await expect.poll(() => store.evaluate(store => !!store.getState().scene.getObjectByName('living-table')?.children.length)).toBe(true)
+    // The first file response precedes GLB decoding and cold shader compilation.
+    // Wait for the loaded mesh, as for the other gallery models below.
+    await expect.poll(() => store.evaluate(store => !!store.getState().scene.getObjectByName('living-table')
+      ?.children.some(child => child.type === 'Group' && child.children.length > 0)), { timeout: 30_000 }).toBe(true)
     const initialPose = await store.evaluate(store => store.getState().camera.position.toArray())
     await canvas.hover({ position: { x: 30, y: 220 } })
     await page.mouse.wheel(0, -180)

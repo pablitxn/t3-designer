@@ -170,7 +170,7 @@ async function entryUncovered(page: Page) {
 test('public walkthrough movement, jump, pause/resume and return never write private data', { tag: '@webgl' }, async ({ page }, info) => {
   const errors: string[] = [], privateRequests: string[] = []
   page.on('pageerror', error => errors.push(error.message))
-  page.on('request', request => { if (new URL(request.url()).pathname.startsWith('/api/')) privateRequests.push(request.url()) })
+  page.on('request', request => { if (new URL(request.url()).pathname.startsWith('/api/')) privateRequests.push(`${request.method()} ${request.url()}`) })
   const visit = await openVisit(page)
   await visit.getByRole('button', { name: 'Set up your visit', exact: true }).click()
   const settings = visit.locator('#walk-settings')
@@ -223,7 +223,8 @@ test('public walkthrough movement, jump, pause/resume and return never write pri
   await evidence(page, info, 'walkthrough-movement')
   await visit.getByRole('button', { name: /Back to/ }).click()
   await expect(page.locator('.apartment-viewer')).toBeVisible({ timeout: 30_000 })
-  expect(privateRequests).toEqual([]); expect(errors).toEqual([])
+  expect(privateRequests).toEqual([`GET ${new URL('/api/me', page.url())}`])
+  expect(errors).toEqual([])
 })
 
 test('walkthrough settings validate time, name sliders and recover from denied fullscreen', { tag: '@webgl' }, async ({ page }, info) => {

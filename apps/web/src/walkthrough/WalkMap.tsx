@@ -1,8 +1,9 @@
 import { Fragment, useId, useMemo, useState } from 'react'
 import { polygonArea, polygonBounds, segmentWall, wallLength } from '@t3-designer/geometry'
-import type { Point2D, ProjectSnapshot } from '@t3-designer/scene-schema'
+import { fixtureDimensions, type DesignCustomization, type Point2D, type ProjectSnapshot } from '@t3-designer/scene-schema'
 import { useLocale } from '../i18n/useLocale'
 import { useUnits } from '../lib/useUnits'
+import { wardrobeSlot } from '../lib/wardrobe-slot'
 import { ViewerPanel } from '../components/ViewerPanel'
 import { walkCopy } from './copy'
 import { walkEntityId, walkLevelOffset, type WalkDoorStates, type WalkFoundationContext, type WalkRoom, type WalkWorld } from './navigation'
@@ -19,15 +20,18 @@ type MapProps = {
   doorStates: WalkDoorStates
   route?: WalkWaypoint[] | null
   highlight?: string
+  previewFloors?: DesignCustomization['floors']
+  wardrobe?: boolean
   select?: (id: string) => void
 }
 
-export function WalkMap({ snapshot, context, levelId, pose, world, doorStates, route, highlight, select }: MapProps) {
+export function WalkMap({ snapshot, context, levelId, pose, world, doorStates, route, highlight, select, previewFloors, wardrobe }: MapProps) {
   const { locale } = useLocale()
   const gradient = useId()
   const level = context?.levels.find(item => item.id === levelId)
   const scene = level?.scene ?? snapshot
   const { apartment, fixtures, assets } = scene
+  const slot = (wardrobe ?? scene.customization?.renovations?.wardrobe) && wardrobeSlot(apartment)
   const bounds = useMemo(() => polygonBounds(apartment.perimeter), [apartment])
   const geometry = useMemo(() => {
     const [dx, , dz] = context && levelId ? walkLevelOffset(context, levelId) : [0, 0, 0]
@@ -58,7 +62,7 @@ export function WalkMap({ snapshot, context, levelId, pose, world, doorStates, r
     const objects = fixtures.map(fixture => {
       const asset = byId.get(fixture.assetId)
       if (!asset) return null
-      const [x, , z] = fixture.position, [w, , d] = fixture.dimensions ?? asset.dimensions
+      const [x, , z] = fixture.position, [w, , d] = fixtureDimensions(fixture, asset.dimensions)
       return <rect key={fixture.id} data-fixture-id={fixture.id} x={x - w / 2} y={z - d / 2} width={w} height={d}
         transform={`rotate(${-fixture.rotation * 180 / Math.PI} ${x} ${z})`} rx={.035} fill="#25382520" stroke="#30463159" strokeWidth={.032} />
     })
@@ -79,11 +83,13 @@ export function WalkMap({ snapshot, context, levelId, pose, world, doorStates, r
     {apartment.rooms.map(room => {
       const id = levelId ? walkEntityId(levelId, room.id) : room.id
       return <polygon key={id} points={room.polygon.map(p => p.join(',')).join(' ')} data-room-id={id}
-        fill={id === highlight ? '#80b798' : id === visiblePose?.roomId ? '#aec3a1' : '#fffaf14d'} onClick={select && (() => select(id))} />
+        fill={id === highlight ? '#80b798' : previewFloors?.[id]?.color ?? (id === visiblePose?.roomId ? '#aec3a1' : '#fffaf14d')} onClick={select && (() => select(id))} />
     })}
     {apartment.floorOpenings?.map(opening => <polygon key={opening.id} points={opening.polygon.map(p => p.join(',')).join(' ')}
       fill="#f3f5ed" stroke="#86927b" strokeWidth={.035} strokeDasharray=".1 .1" />)}
     {objects}
+    {slot && <rect data-fixture-id="bedroom-wardrobe" x={slot.west} y={slot.north} width={slot.depth} height={slot.width}
+      fill="#ddd1b9" stroke="#30463190" strokeWidth={.032} />}
     {walls}
     {windows}
     {world.blockers.map(leaf => {

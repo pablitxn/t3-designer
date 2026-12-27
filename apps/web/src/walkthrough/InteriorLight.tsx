@@ -1,7 +1,8 @@
 import { useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
 import { BoxGeometry, DataTexture, Group, LinearFilter, Matrix4, Mesh, MeshStandardMaterial, Vector2, Vector4 } from 'three'
 import type { ProjectSnapshot } from '@t3-designer/scene-schema'
-import { bakeInteriorLight } from './interior-light'
+import { bakeInteriorLight, type FixtureContacts } from './interior-light'
+import { useRenovations } from '../components/visit/context'
 import type { WalkDoorStates } from './navigation'
 
 /** One shared lookup per architectural surface fragment, with no additional
@@ -43,10 +44,11 @@ const shade = /* glsl */ `
   reflectedLight.indirectSpecular *= occlusion;
 `
 
-export function InteriorLight({ snapshot, doors, daylight, children }: {
-  snapshot: ProjectSnapshot; doors: WalkDoorStates; daylight: number; children: ReactNode
+export function InteriorLight({ snapshot, doors, daylight, children, contacts }: {
+  snapshot: ProjectSnapshot; doors: WalkDoorStates; daylight: number; children: ReactNode; contacts?: FixtureContacts
 }) {
   const group = useRef<Group>(null)
+  const renovations = useRenovations()
   // Keep the wrappers stable across edits: Three reuses compiled programs
   // when the geometry, material inputs or door positions change.
   const uniforms = useMemo(() => ({
@@ -58,7 +60,7 @@ export function InteriorLight({ snapshot, doors, daylight, children }: {
   }), [])
 
   useLayoutEffect(() => {
-    const { pixels, width, depth, left, top, scale } = bakeInteriorLight(snapshot, doors)
+    const { pixels, width, depth, left, top, scale } = bakeInteriorLight(snapshot, doors, contacts)
     const map = new DataTexture(pixels, width, depth)
     map.minFilter = map.magFilter = LinearFilter
     map.needsUpdate = true
@@ -66,7 +68,7 @@ export function InteriorLight({ snapshot, doors, daylight, children }: {
     uniforms.planBounds.value.set(left, top, scale / width, scale / depth)
     uniforms.planHeights.value.set(snapshot.geometry.floor.elevation, snapshot.geometry.ceiling.elevation)
     return () => map.dispose()
-  }, [snapshot, doors, uniforms])
+  }, [snapshot, doors, uniforms, contacts])
 
   useLayoutEffect(() => {
     const root = group.current!
@@ -116,6 +118,6 @@ export function InteriorLight({ snapshot, doors, daylight, children }: {
       }
       material.needsUpdate = true
     })
-  }, [uniforms, snapshot])
+  }, [uniforms, snapshot, renovations])
   return <group ref={group}>{children}</group>
 }

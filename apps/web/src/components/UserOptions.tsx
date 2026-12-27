@@ -63,8 +63,8 @@ export function UserOptions({ triggerRef, onOpenPrivacy, onResetViews }: {
   }
 
   return <div className="header-actions">
-    {accountPath && <a href={accountPath} className="account-login" aria-label={t('app.signIn')} title={t('app.signIn')}>
-      <StudioIcon name="login" size={21} />
+    {accountPath && <a href={accountPath} className="account-login">
+      {t('app.signIn')}
     </a>}
     <button ref={triggerRef} type="button" className="user-options-trigger" popoverTarget={id}
       aria-label={t('app.userOptions')} title={t('app.userOptions')}>

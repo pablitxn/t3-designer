@@ -67,7 +67,7 @@ async function fixture(t: TestContext, config: Pick<ApiOptions, 'generation' | '
     return fetch(base + path, { ...request, headers, signal: request.signal ?? AbortSignal.timeout(5000) })
   }
   const post = (path: string, user: string | null, body: unknown) => send(path, user, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-  async function seed(userId: string) {
+  async function seed(userId: string, model?: Pick<Asset, 'kind' | 'source' | 'dimensions'>) {
     const reference = await references.upload({ name: `${userId} private photo.png`, dataUrl: imageData })
     store.assignOwner('reference', reference.id, userId)
     const job = store.createJob({ ...input, notes: `${userId} private prompt`, referenceImageIds: [reference.id] }, { ownerUserId: userId })
@@ -85,6 +85,7 @@ async function fixture(t: TestContext, config: Pick<ApiOptions, 'generation' | '
       referenceImages: [reference],
       files: { model: file('model.glb'), preview: file('preview.png'), blend: file('source.blend'), manifest: file('manifest.json'), request: file('request.json') },
     }
+    if (model) Object.assign(asset, model)
     store.completeJob(job.id, asset, assetDirectory)
     return { job, asset, reference }
   }
@@ -97,6 +98,61 @@ async function status(response: Response, expected: number) {
   assert.match(response.headers.get('cache-control') ?? '', /no-store/)
   return body
 }
+
+test('only the owner can edit the library without running a job or changing a pinned model', async t => {
+  const f = await fixture(t, { production: true })
+  const { asset } = await f.seed('alice')
+  const path = `/api/assets/${asset.id}`
+  const patch = (user: string | null, fields: unknown, origin = f.base) => f.send(path, user, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json', Origin: origin }, body: JSON.stringify(fields),
+  })
+  const changes = { version: 0, name: ' Table by the window ', description: 'New description', comments: 'My private note', orientation: [Math.PI / 2, 0, -.5] }
+  await status(await patch(null, changes), 401)
+  await status(await patch('alice', changes, 'https://other.example.test'), 403)
+  await status(await patch('outsider', changes), 404)
+  await status(await patch('bob', changes), 404)
+  for (const fields of [{}, { name: '  ' }, { name: 'x'.repeat(201) }, { name: 'a\nb' }, { comments: 'X'.repeat(4001) },
+    { description: 'X'.repeat(12001) }, { prefer: true }, { dimensions: [1, 2, 3] }, { userId: 'bob' }, { files: {} },
+    { orientation: [0, 0] }, { orientation: [0, 0, 90] }, { orientation: [null, 1, 0] }]) {
+    await status(await patch('alice', { version: 0, ...fields }), 400)
+  }
+  const edited = { ...asset, library: { ...changes, name: changes.name.trim(), version: 1 } }
+  assert.deepEqual(JSON.parse(await status(await patch('alice', changes), 200)).asset, edited)
+  await status(await patch('alice', changes), 409)
+  assert.deepEqual(JSON.parse(await status(await f.send(path, 'alice'), 200)).asset, edited)
+  assert.deepEqual(JSON.parse(await status(await f.send('/api/assets', 'alice'), 200)).assets, [edited])
+  const route = `/api/projects/${f.projectId}/assets`
+  const pinned = JSON.parse(await status(await f.post(route, 'alice', { assetId: asset.id }), 201)).asset
+  assert.equal(pinned.label, edited.library.name)
+  assert.doesNotMatch(JSON.stringify(pinned), /My private note|New description|library/)
+  const cleared = JSON.parse(await status(await patch('alice', { version: 1, name: 'Changed again', comments: '' }), 200)).asset
+  assert.deepEqual(cleared.library, { ...edited.library, version: 2, name: 'Changed again', comments: '' })
+  assert.deepEqual(JSON.parse(await status(await f.send(route, 'bob'), 200)).assets, [pinned])
+  assert.equal(await status(await f.send(pinned.url, 'bob'), 200), 'alice model.glb test bytes')
+  assert.deepEqual(f.store.getAsset(asset.id)?.asset, asset)
+  assert.equal(f.store.listJobs().length, 1)
+  assert.equal(f.workerState.kicks, 0)
+})
+
+test('mounting preferences and notes follow the same Laia across models within one account', async t => {
+  const f = await fixture(t)
+  const model = { kind: 'wall-mirror', source: { url: 'https://www.atmosphera.com/fr/p/miroir-corde-organique--laia--87883.html', description: 'Wall mirror', dimensionalStatus: 'manufacturer-specified' } } as const
+  const vertical = await f.seed('alice', { ...model, dimensions: [.58, 1.14, .05] })
+  const horizontal = await f.seed('alice', { ...model, dimensions: [1.14, .58, .05] })
+  const other = await f.seed('bob', { ...model, dimensions: [1.14, .58, .05] })
+  const edit = (id: string, fields: unknown) => f.send(`/api/assets/${id}`, 'alice', {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(fields),
+  })
+  await status(await edit(vertical.asset.id, { version: 0, comments: 'For the hall' }), 200)
+  await status(await edit(horizontal.asset.id, { version: 1, prefer: true }), 200)
+  await status(await edit(vertical.asset.id, { version: 1, name: 'Older edit' }), 409)
+  for (const asset of f.store.userAssets('alice')) {
+    assert.deepEqual(asset.library, { version: 2, comments: 'For the hall', preferredMode: 'horizontal' })
+    assert.equal(f.store.getAsset(asset.id)?.asset.library, undefined)
+  }
+  assert.deepEqual(f.store.userAssets('bob'), [other.asset])
+  assert.equal(f.workerState.kicks, 0)
+})
 
 test('anonymous requests cannot reach any private resource, including files, actions and SSE', async t => {
   const f = await fixture(t)
@@ -155,6 +211,7 @@ test('uploads belong to the authenticated account and foreign references cannot 
   await status(await f.send(uploaded.reference.url, 'alice'), 404)
   await status(await f.send(uploaded.reference.url, 'bob'), 200)
   await status(await f.post('/api/jobs', 'bob', { ...input, referenceImageIds: [a.reference.id] }), 400)
+  await status(await f.post('/api/jobs', 'bob', { referenceImageIds: [a.reference.id] }), 400)
   await status(await f.post(`/api/assets/${b.asset.id}/revisions`, 'bob', { feedback: 'New shape', referenceImageIds: [a.reference.id] }), 400)
   const waiting = f.store.createJob(input, { ownerUserId: 'bob' })
   f.store.updateJob(waiting.id, { status: 'needs_input', questions: ['Show a photo'] })
@@ -202,6 +259,24 @@ test('storage capacity rejection returns 507 and releases the upload reservation
   f.references.upload = upload
   await status(await f.post('/api/references', 'alice', { name: 'recovered.png', dataUrl: imageData }), 201)
   assert.equal(f.store.referenceCount('alice'), 1)
+})
+
+test('project cleanup removes only the deleted project’s grants and preserves independent copies and originals', async t => {
+  const f = await fixture(t)
+  const { asset, reference } = await f.seed('alice')
+  const copy = randomUUID()
+  for (const id of [f.projectId, copy]) {
+    f.store.attachAsset(id, asset)
+    f.store.attachProjectReference(id, reference.id)
+  }
+  f.store.detachProject(f.projectId)
+  f.store.detachProject(f.projectId)
+  assert.deepEqual(f.store.projectAssets(f.projectId), [])
+  assert.equal(f.store.hasProjectReference(f.projectId, reference.id), false)
+  assert.equal(f.store.projectAssets(copy)[0].sourceAssetId, asset.id)
+  assert.equal(f.store.hasProjectReference(copy, reference.id), true)
+  assert.equal(f.store.getAsset(asset.id)?.asset.id, asset.id)
+  assert.ok(await f.references.file(reference.id))
 })
 
 test('project viewers receive an attached model without the source library, photos or private metadata', async t => {

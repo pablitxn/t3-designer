@@ -36,7 +36,8 @@ export function assetMock(): Planner {
   return async (input, options) => {
     options.onInference?.()
     await delay(input.notes.includes('[qa:slow]') ? 30_000 : 500, undefined, { signal: options.signal })
-    if (input.notes.includes('[qa:failed]') && !failed.has(input.url)) { failed.add(input.url); throw new Error('Synthetic first-attempt failure') }
+    const key = input.url ?? input.referenceImageIds?.join(',')
+    if (key && input.notes.includes('[qa:failed]') && !failed.has(key)) { failed.add(key); throw new Error('Synthetic first-attempt failure') }
     if (input.notes.includes('[qa:needs-input]') && !input.dimensions) return { status: 'needs_input', label: 'Mesa QA', summary: 'Fixture: faltan medidas.', questions: ['Indicá ancho, alto y profundidad.'], warnings: [], recipe: null }
     const recipe: AssetRequest = { schemaVersion: 1, id: 'qa-table', label: 'Mesa QA existente', kind: 'table', units: 'meters', dimensions: input.dimensions ?? [1.2, .75, .7],
       parameters: { topThickness: .04, legWidth: .06, legInset: .06 }, material: { baseColor: '#664422', roughness: .5 },

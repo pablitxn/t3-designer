@@ -1,20 +1,26 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { BufferGeometry, Float32BufferAttribute } from 'three'
-import { HomeSurveySchema, ProjectSnapshotSchema, type HomeSurvey } from '@t3-designer/scene-schema'
+import { defaultDesignCustomization, HomeSurveySchema, ProjectSnapshotSchema, type HomeSurvey } from '@t3-designer/scene-schema'
 import { buildProjectSnapshot } from '../../../scripts/scene/project-snapshot.ts'
 import { demoAssets, defaultDemoFixtures } from '../../../apps/web/src/data/demo-catalog.ts'
 import { previewLayout } from '../../../apps/web/src/data/demo-preview.ts'
-import { addPartition, duplicateLayout, getActiveArchitecture, removeFixture, selectArchitecture, selectLayout, tryModelInCopy, updateFixture } from '../../../apps/web/src/editor/model.ts'
-import { fixtureScale } from '../../../apps/web/src/lib/fixture-sizing.ts'
+import { addPartition, duplicateArchitecture, duplicateLayout, getActiveArchitecture, getActiveLayout, removeFixture, selectArchitecture, selectLayout, tryModelInCopy, updateCustomization, updateFixture } from '../../../apps/web/src/editor/model.ts'
+import { applyRenovation, availableRenovations } from '../../../apps/web/src/editor/renovations.ts'
+import { wardrobeSlot } from '../../../apps/web/src/lib/wardrobe-slot.ts'
+import { fixtureBounds, fixtureScale, showerLanding } from '../../../apps/web/src/lib/fixture-sizing.ts'
+import { fittedParts, slots } from '../../../apps/web/src/components/visit/fitted-parts.ts'
+import { beddingGeometry } from '../../../apps/web/src/components/visit/bedding.ts'
+import { bathroom, bathroomCounter, installedSlot, kitchenReturns, toilet } from '../../../apps/web/src/components/visit/services.ts'
+import { Parts } from '../../../apps/web/src/components/visit/parts.ts'
 import { fitInsert, worktopInset } from '../../../apps/web/src/lib/worktop.ts'
 import { roomEdges } from '../../../apps/web/src/private/survey/furnish.ts'
 import { areaComparisons, clearances, comparisons, confirmReading, estimated, fridgeGap, readings, revisedSurvey, roomReadings, type Spans } from '../../../apps/web/src/private/survey/measurements.ts'
 import { starterSurvey } from '../../../apps/web/src/private/survey/starter.ts'
 import { applySurvey, furnishedTemplate } from '../../../apps/web/src/private/survey/model.ts'
 import { checkedNote, remaining } from '../../../apps/web/src/private/survey/projections.ts'
-import { buildWalkWorld, findWalkSpawn, isWalkPositionFree } from '../../../apps/web/src/walkthrough/navigation.ts'
-import { demoServiceView, withShowerStep } from '../../../apps/web/src/walkthrough/demo-service-view.ts'
+import { buildWalkWorld, findWalkSpawn, frameWalkRoom, initialWalkDoorStates, isWalkPositionFree, openingHitsDoor } from '../../../apps/web/src/walkthrough/navigation.ts'
+import { demoServiceView, renovationView, withShowerStep } from '../../../apps/web/src/walkthrough/demo-service-view.ts'
 import { planWalkRoute } from '../../../apps/web/src/walkthrough/route.ts'
 
 // Synthetic clear dimensions. Keep private visit records out of the repository.
@@ -45,6 +51,173 @@ function template() {
   return furnishedTemplate(snapshot)
 }
 const close = (actual: number, expected: number) => assert.ok(Math.abs(actual - expected) < 1e-8, `${actual} vs ${expected}`)
+
+function visitTemplate() {
+  const measured = applySurvey(template(), survey())
+  const prior = duplicateLayout(selectLayout(measured, 'guest'), 'option', 'Guest study')
+  const copy = duplicateArchitecture(prior, 'visit', 'Field visit')
+  return { prior, scene: applySurvey(copy, survey(), 'visit') }
+}
+
+test('a visit is isolated from the measured plan, retains extra layouts and recalibrates without duplicating installations', () => {
+  const { prior, scene } = visitTemplate()
+  assert.equal(scene.apartment.id, 't3-visit')
+  assert.deepEqual(scene.editor.architectures.slice(0, -1), prior.editor.architectures)
+  assert.deepEqual(selectArchitecture(scene, 'measured-home').fixtures, prior.fixtures)
+  assert.deepEqual(getActiveArchitecture(scene).layouts.map(l => l.id), ['current', 'home', 'guest', 'option'])
+  const restored = applySurvey(ProjectSnapshotSchema.parse(JSON.parse(JSON.stringify(scene))), survey())
+  for (const layout of getActiveArchitecture(restored).layouts) {
+    assert.deepEqual(layout.fixtures, selectLayout(scene, layout.id).fixtures)
+    assert.equal(layout.fixtures.filter(f => f.roomId === 'closet').length, 2)
+    assert.equal(new Set(layout.fixtures.map(f => f.id)).size, layout.fixtures.length)
+  }
+  const corrected = applySurvey(restored, revisedSurvey(survey(), { smallRadiatorWidth: 84, closetWidth: 108 }))
+  assert.equal(corrected.apartment.id, 't3-visit')
+  close(corrected.fixtures.find(f => f.id === 'bedroom-2-radiator')!.dimensions![0], .84)
+  close(corrected.fixtures.find(f => f.id === 'closet-rack')!.dimensions![0], 1.08 - .048)
+  assert.deepEqual(corrected.editor.architectures.slice(0, -1), prior.editor.architectures)
+})
+
+test('a renovation refits a clear projection wall and keeps the original plumbing, lighting and layouts intact', () => {
+  const data = survey()
+  const projected = applySurvey(template(), { ...data, projections: [{
+    id: 'return', label: 'Corner return', roomId: 'bedroom-1', side: 'left', mounting: 'floor',
+    depth: 30, length: 95, offset: example.largeDepth - 95, height: null, source: 'Example',
+  }] }, 'visit')
+  // The furnished layout puts a headboard in the proposed cabinet volume.
+  assert.ok(!availableRenovations(projected).wardrobe)
+  const base = defaultDesignCustomization()
+  base.lighting.naturalEnabled = false
+  base.floors.living = { material: 'parquet', color: '#b7a283' }
+  const scene = updateCustomization(selectLayout(projected, 'current'), base)
+  const prior = structuredClone(scene)
+  const renovations = availableRenovations(scene)
+  assert.deepEqual(renovations, { backlitMirror: true, bathroomTerrazzo: true, kitchenTerrazzo: true, wardrobe: true })
+  const slot = wardrobeSlot(scene.apartment)!
+  close(slot.nicheWidth, .833)
+  close(slot.projectionDepth, .302)
+  const proposal = { renovations, floors: { kitchen: { material: 'ivory-tile', color: '#c4b38d' } } } as const
+  const copy = applyRenovation(scene, 'trial', 'Test', proposal)
+  const saved = ProjectSnapshotSchema.parse(JSON.parse(JSON.stringify(copy)))
+  assert.deepEqual(scene, prior)
+  assert.deepEqual(saved.fixtures, scene.fixtures)
+  assert.deepEqual(saved.apartment, scene.apartment)
+  assert.deepEqual(getActiveArchitecture(saved).layouts.slice(0, -1), getActiveArchitecture(scene).layouts)
+  assert.deepEqual(saved.customization, { ...base, floors: { ...base.floors, ...proposal.floors }, renovations })
+  const second = applyRenovation(saved, 'second', 'Test', { renovations: { ...renovations, wardrobe: false }, floors: {} })
+  assert.equal(getActiveLayout(second).name, 'Test 2')
+  assert.deepEqual(selectLayout(second, 'current').customization, base)
+  const world = buildWalkWorld(saved)
+  const point: [number, number] = [slot.east - .12, slot.north + 1.4]
+  assert.ok(isWalkPositionFree(buildWalkWorld(second), point))
+  assert.ok(!isWalkPositionFree(world, point))
+  assert.ok(!isWalkPositionFree(buildWalkWorld(scene, undefined, undefined, true), point))
+  for (const id of ['bedroom-1', 'bathroom', 'kitchen']) {
+    const view = renovationView(world, id, saved, 1.65)!
+    assert.ok(isWalkPositionFree(world, view.position))
+    assert.deepEqual(renovationView(buildWalkWorld(scene), id, scene, 1.65), view)
+  }
+})
+
+test('a visit compares furniture from a consistent view and reframes when a new object occupies it', () => {
+  const { scene } = visitTemplate()
+  for (const id of ['living', 'bedroom-1', 'bedroom-2']) {
+    const views = getActiveArchitecture(scene).layouts.map(layout => {
+      const design = selectLayout(scene, layout.id)
+      const world = buildWalkWorld(design)
+      const room = world.rooms.find(r => r.id === id)!
+      const view = frameWalkRoom(world, room, design, 1.65, findWalkSpawn(world, id)!)
+      assert.ok(isWalkPositionFree(world, view.position))
+      assert.ok(view.pitch! < -.22)
+      const box = { center: view.position, halfWidth: .16, halfDepth: .16, bottom: 0, top: 2, sin: 0, cos: 1 }
+      const occupied = { ...world, blockers: [...world.blockers, box] }
+      const other = frameWalkRoom(occupied, room, design, 1.65, findWalkSpawn(occupied, id)!)
+      assert.notDeepEqual(other.position, view.position)
+      assert.ok(isWalkPositionFree(occupied, other.position))
+      return view
+    })
+    for (const view of views) assert.deepEqual(view, views[0])
+  }
+})
+
+test('opposing doors share the hall clearance and become independent when the landing is deep enough', () => {
+  const { scene } = visitTemplate()
+  const data = revisedSurvey(survey(), { kitchenLength: 255, largeWidth: 306 })
+  const narrow = applySurvey(scene, data), world = buildWalkWorld(narrow)
+  assert.equal(narrow.apartment.doors.find(d => d.id === 'main-entry')?.wallId, 'exterior-entrance-north')
+  const states = { ...initialWalkDoorStates(narrow), 'main-entry': 0, 'wc-entry': 1 }
+  assert.ok(openingHitsDoor(world, states, 'main-entry'))
+  assert.ok(openingHitsDoor(world, { ...states, 'main-entry': 1, 'wc-entry': 0 }, 'wc-entry'))
+  assert.ok(!openingHitsDoor(world, { ...states, 'wc-entry': 0 }, 'main-entry'))
+  assert.ok(!openingHitsDoor(world, { ...states, 'bedroom-2-entry': 0 }, 'bedroom-2-entry'))
+  const deep = applySurvey(narrow, revisedSurvey(data, { hallDepth: 138, livingDepth: 596 }))
+  assert.ok(!openingHitsDoor(buildWalkWorld(deep), states, 'main-entry'))
+})
+
+test('the raised shower and its screen share an edge and the walk surface ends at the fitted rim', () => {
+  const { scene } = visitTemplate()
+  const tray = scene.fixtures.find(f => f.id === 'b-shower')!
+  const bounds = fixtureBounds(tray, tray.dimensions!)
+  const screen = installedSlot(scene.fixtures, 'b-glass', 'glass-block-screen')!
+  close(screen.east, bounds.east)
+  close(screen.south, bounds.north)
+  close(screen.top, scene.apartment.floorRegions!.find(r => r.id === 'bathroom')!.ceilingElevation)
+  const landing = showerLanding(scene.fixtures)!
+  close(landing.top, bounds.top)
+  const world = withShowerStep(buildWalkWorld(scene), scene.fixtures)
+  const step = world.blockers.at(-1)!
+  close(step.center[0] - step.halfWidth, bounds.west)
+  close(step.center[0] + step.halfWidth, bounds.east)
+  close(step.center[1] + step.halfDepth, bounds.south)
+  close(step.top, bounds.top)
+  const storage = demoServiceView(world, 'closet', 1.65, true, true)!
+  assert.ok(storage && isWalkPositionFree(world, storage.position))
+  assert.ok(storage.position[0] < roomEdges(scene.apartment, 'closet').west)
+  assert.equal(storage.yaw, -Math.PI / 2)
+})
+
+function checkMesh(geometry: BufferGeometry) {
+  const count = geometry.getAttribute('position').count
+  assert.ok(count > 0)
+  for (const name of ['position', 'normal', 'color', ...geometry.hasAttribute('uv') ? ['uv'] : []]) {
+    const attr = geometry.getAttribute(name)
+    assert.equal(attr.count, count)
+    assert.ok(attr.array.every(Number.isFinite), name)
+  }
+  geometry.computeBoundingBox()
+  assert.ok(!geometry.boundingBox!.isEmpty())
+  geometry.dispose()
+}
+
+test('all fitted models produce finite meshes in full and cutaway views and group draws by finish', () => {
+  const { scene } = visitTemplate()
+  for (const cutaway of [false, true]) {
+    for (const [id, model] of Object.entries(slots)) {
+      const fixture = scene.fixtures.find(f => f.id === id)!
+      const asset = scene.assets.find(a => a.id === fixture.assetId)!
+      assert.equal(asset.id, model)
+      const parts = fittedParts(fixture, asset, cutaway, worktopInset(scene, fixture))!
+      const batches = parts.finish()
+      assert.ok(batches.length > 0 && batches.length <= 6, id)
+      assert.equal(new Set(batches.map(b => b.surface)).size, batches.length)
+      assert.equal(parts.finish(), batches)
+      for (const batch of batches) checkMesh(batch.geometry)
+    }
+    const room = new Parts()
+    bathroom(room, scene.apartment, scene.fixtures, cutaway)
+    toilet(room, scene.apartment, scene.fixtures, cutaway)
+    kitchenReturns(room, scene.fixtures, cutaway)
+    for (const batch of room.finish()) checkMesh(batch.geometry)
+  }
+  const counter = bathroomCounter(scene.fixtures).finish()
+  assert.ok(counter.length > 0)
+  for (const batch of counter) checkMesh(batch.geometry)
+  const linen = beddingGeometry()
+  checkMesh(linen)
+  const { min, max } = linen.boundingBox!
+  assert.ok(min.x >= -.76 && max.x <= .76 && min.z >= -1.035 && max.z <= 1.035)
+  assert.ok(min.y > .32 && max.y < 1.01)
+})
 
 test('a private template retains the entire furnished walkthrough and pinned asset paths', () => {
   const source = template()

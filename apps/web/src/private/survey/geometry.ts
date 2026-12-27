@@ -14,7 +14,7 @@ const jambs = .056, header = .026, leafAllowance = .045
 /** Retain the T3 adjacency graph and courtyard anchor. Dimensions are clear
  * face-to-face spans, whereas polygons finish at the wall axes. Independent
  * bedroom depths produce a small step, never a stretched window. */
-export function measuredApartment(survey: HomeSurvey): Apartment {
+export function measuredApartment(survey: HomeSurvey, visit = false): Apartment {
   const m = metres(survey)
   const service = m.kitchenLength + end, wc = m.wcWidth + end
   const living = service + m.livingWidth + end, east = living + m.closetDepth + end
@@ -109,6 +109,16 @@ export function measuredApartment(survey: HomeSurvey): Apartment {
       width: m.closetLeaf + leafAllowance, height: Math.min(2.04, m.closetHeight - .07), hinge: 'end' },
     'kitchen-passage': { offset: .15, width: south - kitchen - .34 },
   }
+  if (visit) {
+    // Keep an entry on the end wall if a future correction leaves too little
+    // space for the leaf and both jambs on the short north return.
+    if (west >= 1.04) openings['main-entry'] = {
+      wallId: 'exterior-entrance-north', offset: .145, width: .80, hinge: 'start', opensToward: 1,
+    }
+    for (const id of ['bedroom-1-entry', 'bedroom-2-entry']) {
+      Object.assign(openings[id], { appearance: 'panel', hinge: 'start', opensToward: -1 })
+    }
+  }
   for (const size of ['large', 'small'] as const) {
     for (const axis of ['Width', 'Height'] as const) {
       const key = `${size}Clear${axis}` as const
@@ -123,9 +133,11 @@ export function measuredApartment(survey: HomeSurvey): Apartment {
   }
   const balconyEnd = living - outer - m.balconySide + (m.balconyWidth - m.balconyFrameWidth) / 2
   const apartment = ApartmentSchema.parse({
-    ...t3Apartment, id: 't3-measured', name: survey.title,
+    ...t3Apartment, id: visit ? 't3-visit' : 't3-measured', name: survey.title,
     rooms, floorRegions, perimeter, walls,
-    doors: t3Apartment.doors.map(door => ({ ...door, ...openings[door.id], evidence: 'Template swing and provisional offset. Clear span and leaf are distinct readings.' })),
+    doors: t3Apartment.doors.map(door => ({ ...door, ...openings[door.id], evidence: visit
+      ? 'Visit reconstruction. Door offsets and swing remain provisional.'
+      : 'Template swing and provisional offset. Clear span and leaf are distinct readings.' })),
     windows: t3Apartment.windows.map(window => ({ ...window, ...windows[window.id], evidence: 'Outside frame dimensions. See the architecture survey for offsets and residuals.' })),
     balcony: { ...t3Apartment.balcony, polygon: rectangle(balconyEnd - m.balconyWidth, south + outer, balconyEnd, south + outer + m.balconyDepth) },
     metadata: {

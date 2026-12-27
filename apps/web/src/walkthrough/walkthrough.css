@@ -125,6 +125,10 @@
 .walk-interaction .walk-button { display: flex; align-items: center; gap: 10px; background: var(--glass); border-color: #ffffff38; color: white; box-shadow: var(--lift); white-space: nowrap; min-height: 44px; }
 .walk-interaction kbd { background: var(--walk-primary); border-color: transparent; color: var(--studio-on-primary); font-size: 12px; padding: 2px 7px; }
 .walk-interaction > span { background: var(--glass); color: white; font-size: 13px; line-height: 1.5; text-align: center; padding: 6px 10px; border-radius: 6px; pointer-events: none; }
+.walk-fixture-action { top: auto; bottom: max(var(--edge), 6%); width: max-content; }
+.walk-fixture-action .walk-button { white-space: normal; }
+.walk-fixture-action [aria-disabled=true] { cursor: default; color: #d7d9de; }
+.walk-fixture-touch { bottom: auto; top: max(calc(var(--edge) + 52px), 20%); }
 .walk-fallback { display: grid; place-items: center; align-content: center; gap: 20px; height: 100%; padding: 64px 20px 18px; }
 .walk-fallback .walk-map { width: min(100%, 410px); height: min(38vh, 300px); background: #faf9f5; border-radius: 14px; }
 .walk-fallback p { max-width: 470px; margin: 0; color: var(--settings-muted); font-size: 14px; line-height: 1.6; text-align: center; }

@@ -25,7 +25,8 @@ export interface AppTables {
   t3_bootstrap: { id: string; invitationId: string }
   t3_recovery: { id: string; tokenHash: string; userId: string; expiresAt: string; usedAt: string | null }
   t3_rate_limit: { key: string; count: number; expiresAt: string }
-  t3_project: { id: string; ownerId: string; name: string; notes: string; scene: string; foundations: import('kysely').Generated<string | null>; foundationModels: import('kysely').Generated<string | null>; planning: import('kysely').Generated<string | null>; revision: number; createdAt: string; updatedAt: string }
+  t3_project: { id: string; ownerId: string; name: string; notes: string; scene: string; foundations: import('kysely').Generated<string | null>; foundationModels: import('kysely').Generated<string | null>; planning: import('kysely').Generated<string | null>; archivedAt: import('kysely').Generated<string | null>; revision: number; createdAt: string; updatedAt: string }
+  t3_project_cleanup: { projectId: string }
   t3_project_checkpoint: { id: string; projectId: string; revision: number; reason: string; document: string; createdAt: string }
   t3_project_member: { projectId: string; userId: string; role: string; createdAt: string }
 }
@@ -114,6 +115,7 @@ export class AppDatabase {
       await sql`ALTER TABLE t3_project ADD COLUMN IF NOT EXISTS "foundations" text`.execute(this.db)
       await sql`ALTER TABLE t3_project ADD COLUMN IF NOT EXISTS "foundationModels" text`.execute(this.db)
       await sql`ALTER TABLE t3_project ADD COLUMN IF NOT EXISTS "planning" text`.execute(this.db)
+      await sql`ALTER TABLE t3_project ADD COLUMN IF NOT EXISTS "archivedAt" text`.execute(this.db)
     } else {
       const projectColumns = (await this.db.introspection.getTables()).find(table => table.name === 't3_project')?.columns ?? []
       if (!projectColumns.some(column => column.name === 'foundations')) {
@@ -125,7 +127,13 @@ export class AppDatabase {
       if (!projectColumns.some(column => column.name === 'planning')) {
         await this.db.schema.alterTable('t3_project').addColumn('planning', 'text').execute()
       }
+      if (!projectColumns.some(column => column.name === 'archivedAt')) {
+        await this.db.schema.alterTable('t3_project').addColumn('archivedAt', 'text').execute()
+      }
     }
+    // The local library and agent history live outside this database.
+    await this.db.schema.createTable('t3_project_cleanup').ifNotExists()
+      .addColumn('projectId', 'text', c => c.primaryKey()).execute()
     await this.db.schema.createTable('t3_project_checkpoint').ifNotExists()
       .addColumn('id', 'text', c => c.primaryKey()).addColumn('projectId', 'text', c => c.notNull().references('t3_project.id').onDelete('cascade'))
       .addColumn('revision', 'integer', c => c.notNull()).addColumn('reason', 'text', c => c.notNull())

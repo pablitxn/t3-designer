@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "sostrene-grene-anna-pine-green",
+  "label": "Søstrene Grene ANNA · Pine Green",
+  "kind": "dining-chair",
+  "units": "meters",
+  "dimensions": [0.54, 0.81, 0.565],
+  "parameters": { "sku": "516394-005" },
+  "material": { "baseColor": "#334C3F", "roughness": 0.78 },
+  "source": {
+    "url": "https://sostrenegrene.com/fr/produits/mobilier/chaise-en-velours-p-621382e?variant=516394-005",
+    "references": ["https://atmosphaere.sostrenegrene.com/da/produkter/moebler/anna-spisebordsstol-i-velour-med-armlaen-p-621382e"],
+    "description": "Silla de comedor ANNA de Søstrene Grene, referencia 516394-005. Terciopelo verde pino, respaldo curvo con apoyabrazos integrados y cuatro patas finas con acabado de madera.",
+    "dimensionalStatus": "manufacturer-specified",
+    "notes": [
+      "Mide 54 cm de ancho, 81 cm de alto y 56,5 cm de fondo total. El asiento está a 48 cm del suelo y tiene 47 cm de profundidad.",
+      "Las curvas, las costuras, el brillo del terciopelo y los anclajes inferiores se estimaron a partir de las fotos.",
+      "La descripción menciona patas metálicas y la lista de materiales incluye madera. Se reproduce la veta visible sin asumir el material interior."
+    ]
+  }
+}

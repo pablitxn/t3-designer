@@ -1,3 +1,4 @@
+import { action, openLayouts, projectDetails } from './studio-helpers'
 import type { Object3D, Mesh } from 'three'
 import { expect, test, type Page } from '@playwright/test'
 
@@ -46,9 +47,16 @@ test('OWNER-WEBGL existing GLB and accepted fixture geometry render in the priva
   }
   const assetId = await seedLibraryModel(page, new URL(page.url()).origin)
   await page.reload()
+  await projectDetails(page)
   await page.getByRole('combobox', { name: 'Mis assets', exact: true }).selectOption(assetId)
   await page.getByRole('button', { name: 'Agregar al proyecto', exact: true }).click()
-  await page.getByRole('button', { name: /Colocar objeto$/ }).click()
+  await expect(page.getByRole('button', { name: 'Agregar al proyecto', exact: true })).toBeEnabled()
+  await page.keyboard.press('Escape')
+  await action(page, 'Muebles').click()
+  await action(page, 'Agregar de mi biblioteca').click()
+  await action(page, 'En el proyecto').click()
+  await page.locator('.studio-catalog .piece').first().click()
+  await page.getByRole('button', { name: /^Agregar a / }).click()
   await page.getByRole('button', { name: 'Guardar cambios', exact: true }).click()
   await expect(page.getByText('Cambios guardados.', { exact: true })).toBeVisible()
   const project = (await (await page.request.get(`/api/projects/${id}`)).json()).project
@@ -83,7 +91,7 @@ test('OWNER-WEBGL existing GLB and accepted fixture geometry render in the priva
   await canvas.screenshot({ path: test.info().outputPath('existing-glb-webgl.png') })
 })
 
-for (const source of ['catalog', 'library']) test(`OWNER-WEBGL planning compares a ${source} model at a stable camera and saves only the copy`, async ({ page, baseURL }) => {
+for (const source of ['catalog', 'library']) test(`OWNER-WEBGL planning previews a ${source} model at a stable camera and saves only the copy`, async ({ page, baseURL }) => {
   test.setTimeout(120_000)
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
@@ -100,9 +108,13 @@ for (const source of ['catalog', 'library']) test(`OWNER-WEBGL planning compares
   let width = .6
   const name = source === 'catalog' ? 'Cajonera' : 'Modelo de mi biblioteca'
   await page.goto(`/app/projects/${project.id}#planning`)
-  await page.getByRole('button', { name: 'Agregar', exact: true }).click()
+  await page.locator('.titleline').getByRole('button', { name: 'Añadir fila' }).click()
+  const concept = page.getByRole('textbox', { name: 'Concepto · 1' })
+  await concept.fill(name)
+  await concept.press('Enter')
+  await action(page, 'Detalles de ' + name).click()
   const modal = page.getByRole('dialog')
-  await modal.getByLabel('Concepto', { exact: true }).fill(name)
+  await modal.getByRole('combobox', { name: 'Estado', exact: true }).selectOption('wish')
   await modal.getByLabel('Precio unitario (EUR)').fill('129,50')
   const model = modal.getByRole('combobox', { name: 'Modelo 3D' })
   if (source === 'library') {
@@ -147,23 +159,27 @@ for (const source of ['catalog', 'library']) test(`OWNER-WEBGL planning compares
   expect(proposed.contextLost).toBe(false)
   expect(proposed.scale[0]).toBeCloseTo(.9 / width)
   await canvas.screenshot({ path: test.info().outputPath('proposal.png') })
-  await modal.getByRole('button', { name: 'Original' }).click()
+  await action(page, 'Ver planta').click()
+  await expect.poll(async () => (await inspect())?.camera).not.toEqual(proposed.camera)
+  const overview = (await inspect())!
+  await action(page, 'Quitar prueba').click()
   await expect.poll(async () => (await inspect())?.scale).toEqual([1, 1, 1])
   await expect.poll(async () => (await inspect())?.vertices ?? 0, { timeout: 30_000 }).toBeGreaterThan(100)
   const original = (await inspect())!
   expect(original.vertices).not.toBe(proposed.vertices)
   expect(original.position).toEqual(proposed.position)
   expect(original.rotation).toBe(proposed.rotation)
-  expect(original.camera).toEqual(proposed.camera)
+  expect(original.camera).toEqual(overview.camera)
   await canvas.screenshot({ path: test.info().outputPath('original.png') })
-  await modal.getByRole('button', { name: 'Propuesta' }).click()
+  await modal.getByRole('combobox', { name: 'Reemplazar' }).selectOption('replace:k-sink')
+  await expect.poll(async () => (await inspect())?.camera).toEqual(proposed.camera)
   await expect.poll(async () => (await inspect())?.vertices).toBe(proposed.vertices)
   await modal.getByRole('button', { name: 'Conservar copia' }).click()
   await page.getByRole('button', { name: 'Guardar cambios' }).click()
   await expect(page.getByText('Cambios guardados.', { exact: true })).toBeVisible()
   await page.reload()
-  const layouts = page.getByRole('combobox', { name: 'Distribuciones', exact: true })
-  await expect(layouts.locator('option')).toHaveCount(2)
+  await openLayouts(page)
+  await expect(page.locator('.layoutPick')).toHaveCount(2)
   const saved = (await (await page.request.get('/api/projects/' + project.id)).json()).project
   const [base, copy] = saved.scene.editor.architectures[0].layouts
   expect(base.fixtures.find((entry: { id: string }) => entry.id === 'k-sink').assetId).toBe('sink-cabinet')

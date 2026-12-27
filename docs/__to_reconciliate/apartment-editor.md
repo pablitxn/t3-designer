@@ -40,11 +40,16 @@ Undo and redo are a separate, temporary editing history.
    horizontal apartment plane is X/Z. Dragging preserves the object's height.
 3. Choose a grid step for dragging, or select **Free**. The **Floor plan** view
    keeps the camera overhead; **3D** enables orbiting the scene.
-4. Rotate, duplicate or remove the selected instance. A duplicate initially
-   overlaps its source, is selected, and can be moved immediately.
+4. Use **Rotation** to turn a movable object around Y. Under **Orientation**,
+   choose a preset or enter X and Z angles in degrees. The object keeps its
+   facing. A duplicate starts in the same position and orientation as its
+   source and can be moved independently.
 5. For a generated object, add its selected workshop asset to the project
    through **Add from my assets**. Then choose it in **Project library** and
    place it in a room. Its model becomes available to the project's members.
+   Each new placement starts with the orientation saved when you attached
+   the object. Attaching it again refreshes that default for future placements.
+   Existing placements keep their own angles in each layout.
 6. To propose a divider, enter its two X/Z endpoints, height and thickness, then
    choose **Add divider**. Only dividers created by this editor can be removed
    with **Remove divider**.
@@ -179,7 +184,7 @@ Do not replace them with arbitrary external model URLs.
 ## Current limits
 
 - Position validation keeps an object's origin inside the apartment perimeter
-  and its declared height below the ceiling. It does not test the full rotated
+  and its rotated bounding box below the ceiling. It does not test the full rotated
   footprint, furniture-to-furniture collisions, wall collisions or clearance.
 - Dividers must stay inside the apartment, be at least 20 cm long, have a
   thickness between 5 and 50 cm, and fit below the ceiling. They are proposed

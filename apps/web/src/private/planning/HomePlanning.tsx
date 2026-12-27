@@ -11,6 +11,7 @@ import { ModelTrial } from './ModelTrial'
 import { PlanIcon, Thumbnail } from './PlanControls'
 import { planningCopy } from './copy'
 import { decimalInput, emptyPlan, matchText, moneyFormatter, planningAsset } from './model'
+import { PlanSheet } from './PlanSheet'
 import { useCatalogLabels } from './useCatalogLabels'
 import './planning.css'
 
@@ -22,14 +23,36 @@ type Props = {
   onCatalogChange: (scene: ProjectSnapshot) => void
   onKeep: (scene: ProjectSnapshot, selection: TrialSelection) => void
   onDraftChange: (open: boolean) => void
+  onCellDraft: (editing: boolean) => void
 }
 
-export function HomePlanning({ project, ready, readOnly, initialTargetId, onChange, onCatalogChange, onKeep, onDraftChange }: Props) {
+export function HomePlanning({ project, ready, readOnly, initialTargetId, onChange: commit, onCatalogChange, onKeep, onDraftChange, onCellDraft }: Props) {
   const { locale } = useLocale()
   const c = useMemo(() => planningCopy(locale), [locale])
   const labels = useCatalogLabels(project.scene)
   const plan = project.planning ?? emptyPlan
   const { items } = plan
+  const studio = ready && !!project.scene
+  const [book, setBook] = useState<{ current: HomePlan; past: HomePlan[]; future: HomePlan[] }>({ current: plan, past: [], future: [] })
+  // Only replay history against the same budget, even after a membership refresh.
+  const history = book.current === plan || JSON.stringify(book.current) === JSON.stringify(plan) ? book : { past: [], future: [] }
+  function onChange(next: HomePlan) {
+    if (readOnly) return
+    if (studio) setBook({ current: next, past: [...history.past.slice(-49), plan], future: [] })
+    commit(next)
+  }
+  function undo() {
+    const current = history.past.at(-1)
+    if (!current || readOnly) return
+    setBook({ current, past: history.past.slice(0, -1), future: [plan, ...history.future] })
+    commit(current)
+  }
+  function redo() {
+    const current = history.future[0]
+    if (!current || readOnly) return
+    setBook({ current, past: [...history.past, plan], future: history.future.slice(1) })
+    commit(current)
+  }
   const [dialog, setDialog] = useState<Dialog | null>(() =>
     !readOnly && initialTargetId && items.length < maxPlanItems ? { kind: 'item', targetId: initialTargetId } : null)
   // The editor refreshes shared projects on focus. An open form is already
@@ -92,7 +115,12 @@ export function HomePlanning({ project, ready, readOnly, initialTargetId, onChan
     close()
   }
   const limitLabel = plan.limitCents === null ? c.limitAction : c.changeLimit
-  return <section className="planning" aria-label={c.title}>
+  return <>
+    {studio ? <PlanSheet onCellDraft={onCellDraft} plan={plan} project={project} readOnly={readOnly} change={onChange}
+      undo={history.past.length ? undo : undefined} redo={history.future.length ? redo : undefined}
+      limit={() => { if (!readOnly) setDialog({ kind: 'limit' }) }}
+      edit={id => setDialog({ kind: 'item', id })} trial={id => setDialog({ kind: 'trial', id })} />
+    : <section className="planning" aria-label={c.title}>
     <header className="planning-heading">
       <h2>{c.title}</h2>
       {!readOnly && <div>
@@ -169,13 +197,23 @@ export function HomePlanning({ project, ready, readOnly, initialTargetId, onChan
           <h3>{filter === 'wish' ? c.emptyWish : filter === 'budget' ? c.emptyBudget : c.empty}</h3>
           <p>{filter === 'all' ? c.intro : c.wishHint}</p></>}
     </div>}
+    </section>}
+    {dialog && <div className={studio ? 'native-ui paper sheet-dialogs' : 'planning-native'}>
     {dialog?.kind === 'limit' && !readOnly && <LimitDialog c={c} plan={plan} onClose={close} onChange={onChange} />}
     {dialog?.kind === 'item' && (selected || (!dialog.id && !readOnly)) &&
       <ItemDialog c={c} plan={plan} project={project} ready={ready} readOnly={readOnly} item={selected}
         target={project.scene?.fixtures.find(entry => entry.id === dialog.targetId)} initialCategory={category || (dialog.targetId ? 'furniture' : 'renovation')}
         initialRoom={room} initialStatus={filter === 'budget' ? 'planned' : 'wish'} money={money}
-        onClose={close} onApply={applyItem} onRemove={removeItem} onCatalogChange={onCatalogChange} />}
+        onClose={close} onApply={applyItem} onRemove={removeItem} onCatalogChange={onCatalogChange}
+        onDuplicate={studio && selected && !readOnly && items.length < maxPlanItems ? item => {
+          const duplicate: PlanItem = { ...item, id: crypto.randomUUID(), spentCents: null, status: item.status === 'wish' ? 'wish' : 'planned' }
+          const next = items.slice()
+          next.splice(items.indexOf(selected) + 1, 0, duplicate)
+          onChange({ ...plan, items: next })
+          close()
+        } : undefined} />}
     {dialog?.kind === 'trial' && !readOnly && ready && project.scene && selected && trialAsset && selected.model?.levelId === levelId &&
       <ModelTrial c={c} scene={project.scene} item={selected} asset={trialAsset} targetId={dialog.targetId} onKeep={onKeep} onClose={close} />}
-  </section>
+    </div>}
+  </>
 }

@@ -1,10 +1,15 @@
-import { DimensionsSchema, type AnswersInput, type Asset, type CreateJobInput, type Health, type Job, type JobEvent, type ReferenceImage, type RevisionInput } from '@t3-designer/asset-schema'
+import { DimensionsSchema, MonsteraDimensionsSchema, isMonsteraUrl, type AnswersInput, type Asset, type CreateJobInput, type Health, type Job, type JobEvent, type ReferenceImage, type RevisionInput } from '@t3-designer/asset-schema'
 
 /** The form displays centimetres; the API and all models use X/Y/Z metres. */
-export function dimensionsFromCentimetres(values: readonly string[]): [number, number, number] | undefined {
+export function dimensionsFromCentimetres(values: readonly string[], url?: string): [number, number, number] | undefined {
   if (values.every(value => !value.trim())) return undefined
   if (values.length !== 3 || values.some(value => !value.trim())) throw new Error('Incomplete dimensions')
-  return DimensionsSchema.parse(values.map(value => Number(value) / 100))
+  const metres = values.map(value => Number(value) / 100)
+  if (isMonsteraUrl(url) && metres[1] < .05) {
+    // Preserve the published metric values after display in fractional inches.
+    return MonsteraDimensionsSchema.parse(metres.map(value => Number(value.toFixed(7))))
+  }
+  return DimensionsSchema.parse(metres)
 }
 
 export class AssetApiError extends Error {

@@ -86,8 +86,8 @@
   .design-canvas { height: 440px; }
 }
 @container (max-width: 685px) {
-  .design-editor-history button:not(:first-child) span { display: none; }
-  .design-editor-history button:not(:first-child) { width: 39px; }
+  .design-editor-history button[aria-label] span { display: none; }
+  .design-editor-history button[aria-label] { width: 39px; }
   .design-variants { gap: 12px; }
   .design-variants > :is(label:nth-child(3), div) { grid-column: 1 / -1; }
   .design-variants > div button { flex: 1; align-self: stretch; }
@@ -99,4 +99,5 @@
   .design-editor-history, .design-modes { width: 100%; }
   .design-editor-history button:first-child, .design-modes button { flex: 1; }
   .design-editor-history button:first-child { min-width: 125px; }
+  .design-editor-history .design-renovations { order: 1; width: 100%; }
 }

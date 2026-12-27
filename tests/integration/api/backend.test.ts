@@ -177,7 +177,7 @@ test('cancelling during visual comparison preserves validated candidate without 
   await rm(directory, { recursive: true })
 })
 
-test('reference uploads and feedback revisions preserve immutable originals and reject duplicate active revisions', async () => {
+for (const withLink of [true, false]) test(`photo jobs ${withLink ? 'with' : 'without'} a link preserve immutable originals and reject duplicate active revisions`, async () => {
   const directory = await workspace()
   const store = new AssetStore(':memory:')
   const references = new ReferenceLibrary(directory)
@@ -215,10 +215,13 @@ test('reference uploads and feedback revisions preserve immutable originals and 
     const unavailableId = '11111111-1111-4111-8111-111111111111'
     assert.equal((await post('/api/jobs', { ...input, referenceImageIds: [unavailableId] })).status, 400)
     assert.equal((await post('/api/jobs', { ...input, notes: 'x'.repeat(70_000) })).status, 413)
-    const creation = await post('/api/jobs', { ...input, referenceImageIds: [reference.id] })
+    const creation = await post('/api/jobs', { ...(withLink ? input : {}), referenceImageIds: [reference.id] })
+    assert.equal(creation.status, 202)
     const { job } = await creation.json() as { job: Job }
     const completed = await waitFor(store, job.id, 'completed')
     const original = store.getAsset(completed.assetId!)!
+    assert.equal(original.asset.source.url, withLink ? input.url : undefined)
+    assert.equal(store.listEvents(job.id).some(event => event.kind === 'source'), withLink)
     const originalDocument = structuredClone(original.asset)
     const originalRequest = await readFile(join(original.directory, 'request.json'), 'utf8')
     assert.equal((await post(`/api/assets/${original.asset.id}/revisions`, { feedback: 'Lighter wood', referenceImageIds: [unavailableId] })).status, 400)
@@ -232,7 +235,9 @@ test('reference uploads and feedback revisions preserve immutable originals and 
     assert.match(previous.feedback, /lighter wood/)
     assert.match(previous.feedback, /prior shape is recognizable/)
     assert.match(previous.feedback, /wood grain is still approximate/)
-    assert.deepEqual(previous.recipe, recipe)
+    const expected = structuredClone(recipe)
+    if (!withLink) delete expected.source.url
+    assert.deepEqual(previous.recipe, expected)
     assert.equal(previous.renderPaths.length, 3)
     assert.equal((await post(`/api/assets/${original.asset.id}/revisions`, { feedback: 'Another revision' })).status, 409)
     releaseRevision()
@@ -242,6 +247,7 @@ test('reference uploads and feedback revisions preserve immutable originals and 
     assert.equal(asset.asset.revision, 2)
     assert.equal(asset.asset.parentAssetId, original.asset.id)
     assert.deepEqual(asset.asset.referenceImages, [reference])
+    assert.equal(asset.asset.source.url, withLink ? input.url : undefined)
     assert.equal(store.listAssets().length, 2)
     assert.deepEqual(store.getAsset(original.asset.id)!.asset, originalDocument)
     assert.equal(await readFile(join(original.directory, 'request.json'), 'utf8'), originalRequest)

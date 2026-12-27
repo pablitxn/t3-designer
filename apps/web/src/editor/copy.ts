@@ -1,7 +1,10 @@
 const en = {
   planChange: 'Plan replacement',
+  lampDetail: 'View lamp', roomView: 'View in room',
+  pendantDrop: 'Drop from ceiling', lampOn: 'Turn on lamp', lampOff: 'Turn off lamp', lampsDisabled: 'Artificial lights are off',
+  previewMirror: { horizontal: 'Preview horizontally', vertical: 'Preview vertically' },
   title: 'Arrange your apartment', subtitle: 'Explore a layout, keep what works, and try another idea.',
-  architecture: 'Apartment variants', layouts: 'Furniture layouts', original: 'Original apartment', initial: 'Initial layout',
+  architecture: 'Apartment variants', layouts: 'Layouts', original: 'Original apartment', initial: 'Initial layout',
   copyName: 'Copy name', copyPlaceholder: 'e.g. Dressing room · option B', duplicateArchitecture: 'Duplicate variant', duplicateLayout: 'Duplicate layout',
   variantHint: 'Walls belong to the variant. Each layout keeps its furniture, finishes, openings and lights.', layoutHint: 'Duplicate before trying a different arrangement.',
   three: '3D', top: 'Floor plan', undo: 'Undo', redo: 'Redo', snap: 'Grid snap', free: 'Free',
@@ -10,7 +13,7 @@ const en = {
   x: 'X (m)', y: 'Height (m)', z: 'Z (m)', rotation: 'Rotation (°)', rotate: 'Rotate 90°', duplicate: 'Duplicate object', remove: 'Remove object',
   catalog: 'Project library', asset: 'Object to place', room: 'Place in room', add: 'Place object',
   catalogHint: 'Add generated models from the project asset library. Each placement uses the exact model version attached to the project.',
-  partition: 'Try a divider', partitionHint: 'A proposed wall in this variant, shared by its furniture layouts. Existing room labels and areas stay unchanged.',
+  partition: 'Partitions', partitionHint: 'A proposed wall in this variant, shared by its furniture layouts. Existing room labels and areas stay unchanged.',
   fromX: 'Start X (m)', fromZ: 'Start Z (m)', toX: 'End X (m)', toZ: 'End Z (m)', height: 'Wall height (m)', thickness: 'Thickness (m)',
   addPartition: 'Add divider', removePartition: 'Remove divider', partitions: 'Proposed dividers',
   drag: 'Drag to move · ', shortcuts: 'Arrows: nudge · R: rotate · Delete: remove · ⌘/Ctrl Z: undo',
@@ -24,6 +27,9 @@ const en = {
 }
 const es: typeof en = {
   planChange: 'Planificar cambio',
+  lampDetail: 'Ver lámpara', roomView: 'Ver en ambiente',
+  pendantDrop: 'Caída desde el techo', lampOn: 'Encender lámpara', lampOff: 'Apagar lámpara', lampsDisabled: 'Iluminación artificial desactivada',
+  previewMirror: { horizontal: 'Probar en horizontal', vertical: 'Probar en vertical' },
   title: 'Diseñá tu departamento', subtitle: 'Probá una distribución, guardá lo que funciona y explorá otra idea.',
   architecture: 'Variantes del departamento', layouts: 'Distribuciones', original: 'Departamento original', initial: 'Distribución inicial',
   copyName: 'Nombre de la copia', copyPlaceholder: 'Ej. Cambiador · opción B', duplicateArchitecture: 'Duplicar variante', duplicateLayout: 'Duplicar distribución',
@@ -34,7 +40,7 @@ const es: typeof en = {
   x: 'X (m)', y: 'Altura (m)', z: 'Z (m)', rotation: 'Rotación (°)', rotate: 'Rotar 90°', duplicate: 'Duplicar objeto', remove: 'Quitar objeto',
   catalog: 'Biblioteca del proyecto', asset: 'Objeto para colocar', room: 'Colocar en ambiente', add: 'Colocar objeto',
   catalogHint: 'Añadí modelos generados desde la biblioteca de assets del proyecto. Cada colocación usa la versión exacta del modelo incorporado.',
-  partition: 'Probar un divisor', partitionHint: 'Una pared propuesta en esta variante, compartida por sus distribuciones. Los nombres y superficies de los ambientes se conservan.',
+  partition: 'Tabiques', partitionHint: 'Una pared propuesta en esta variante, compartida por sus distribuciones. Los nombres y superficies de los ambientes se conservan.',
   fromX: 'Inicio X (m)', fromZ: 'Inicio Z (m)', toX: 'Fin X (m)', toZ: 'Fin Z (m)', height: 'Altura del muro (m)', thickness: 'Espesor (m)',
   addPartition: 'Añadir divisor', removePartition: 'Quitar divisor', partitions: 'Divisores propuestos',
   drag: 'Arrastrá para mover · ', shortcuts: 'Flechas: ajustar · R: rotar · Supr: quitar · ⌘/Ctrl Z: deshacer',
@@ -48,6 +54,9 @@ const es: typeof en = {
 }
 const fr: typeof en = {
   planChange: 'Prévoir un remplacement',
+  lampDetail: 'Voir la lampe', roomView: 'Voir en situation',
+  pendantDrop: 'Suspension depuis le plafond', lampOn: 'Allumer la lampe', lampOff: 'Éteindre la lampe', lampsDisabled: 'Éclairage artificiel désactivé',
+  previewMirror: { horizontal: 'Essayer à l’horizontale', vertical: 'Essayer à la verticale' },
   title: 'Aménagez votre appartement', subtitle: 'Explorez un agencement, gardez ce qui fonctionne et essayez une autre idée.',
   architecture: 'Variantes de l’appartement', layouts: 'Agencements', original: 'Appartement original', initial: 'Agencement initial',
   copyName: 'Nom de la copie', copyPlaceholder: 'Ex. Dressing · option B', duplicateArchitecture: 'Dupliquer la variante', duplicateLayout: 'Dupliquer l’agencement',
@@ -58,7 +67,7 @@ const fr: typeof en = {
   x: 'X (m)', y: 'Hauteur (m)', z: 'Z (m)', rotation: 'Rotation (°)', rotate: 'Tourner de 90°', duplicate: 'Dupliquer l’objet', remove: 'Retirer l’objet',
   catalog: 'Bibliothèque du projet', asset: 'Objet à placer', room: 'Placer dans la pièce', add: 'Placer l’objet',
   catalogHint: 'Ajoutez des modèles générés depuis la bibliothèque du projet. Chaque placement utilise la version exacte du modèle associé.',
-  partition: 'Essayer une cloison', partitionHint: 'Un mur proposé dans cette variante, partagé par ses agencements. Les noms et surfaces des pièces sont conservés.',
+  partition: 'Cloisons', partitionHint: 'Un mur proposé dans cette variante, partagé par ses agencements. Les noms et surfaces des pièces sont conservés.',
   fromX: 'Début X (m)', fromZ: 'Début Z (m)', toX: 'Fin X (m)', toZ: 'Fin Z (m)', height: 'Hauteur du mur (m)', thickness: 'Épaisseur (m)',
   addPartition: 'Ajouter une cloison', removePartition: 'Retirer la cloison', partitions: 'Cloisons proposées',
   drag: 'Glisser pour déplacer · ', shortcuts: 'Flèches : ajuster · R : tourner · Suppr : retirer · ⌘/Ctrl Z : annuler',

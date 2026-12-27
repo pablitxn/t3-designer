@@ -8,16 +8,17 @@ import { ShadowOnly } from './ShadowOnly'
 import { Wall } from './Wall'
 import { surfaceGeometry } from './surface-geometry'
 
-export function LightEmitter({ source, position }: { source: Pick<LightSource, 'kelvin' | 'lumens' | 'enabled'>; position: [number, number, number] }) {
+export function LightEmitter({ source, position, showBulb = true }: { source: Pick<LightSource, 'kelvin' | 'lumens' | 'enabled'>; position: [number, number, number]; showBulb?: boolean }) {
   const active = source.enabled && source.lumens > 0
   const color = kelvinColor(source.kelvin)
   return <group position={position}>
-    <mesh raycast={() => {}}>
+    {showBulb && <mesh raycast={() => {}}>
       <sphereGeometry args={[.045, 12, 8]} />
       <meshStandardMaterial color={active ? color : '#a4a496'} emissive={color} emissiveIntensity={active ? 2 : 0} roughness={.5} />
-    </mesh>
+    </mesh>}
     {active && <pointLight color={color} intensity={lumensToCandela(source.lumens)} decay={2} distance={20} castShadow
-      shadow-mapSize={[512, 512]} shadow-camera-near={.03} shadow-camera-far={25} shadow-bias={-.0002} shadow-normalBias={.015} />}
+      shadow-mapSize={showBulb ? [512, 512] : [256, 256]} shadow-radius={showBulb ? 1 : 8}
+      shadow-camera-near={.03} shadow-camera-far={25} shadow-bias={-.0002} shadow-normalBias={showBulb ? .015 : .004} />}
   </group>
 }
 

@@ -11,7 +11,7 @@ import { createProjects, type ProjectDocument, type ProjectAssetReference } from
 import type { User } from '../../../apps/api/src/accounts.ts'
 import { createDefaultBuildingEnergy } from '../../../apps/web/src/energy/model.ts'
 
-interface TestResponse { user: User; token: string; project: ProjectDocument & { scene: ProjectSnapshot }; projects: ProjectDocument[]; error?: string; ok?: boolean }
+interface TestResponse { user: User; token: string; project: ProjectDocument & { scene: ProjectSnapshot }; projects: ProjectDocument[]; hasArchived?: boolean; error?: string; ok?: boolean }
 const proxyRequest = (remoteAddress: string, forwarded?: string): IncomingMessage => ({ socket: { remoteAddress }, headers: forwarded === undefined ? {} : { 'x-forwarded-for': forwarded } }) as IncomingMessage
 
 test('forwarded addresses require exact trusted hops and reject forged or malformed chains', () => {
@@ -48,7 +48,12 @@ for (const dialect of process.env.TEST_DATABASE_URL ? ['sqlite', 'postgres'] : [
     const database = openAppDatabase({ url })
     const accounts = await createAccounts({ database, baseURL: origin, secret: randomUUID() + randomUUID(), trustedProxyIPs: ['::ffff:127.0.0.1', '10.0.0.2'] })
     const attachments = new Map<string, ProjectAssetReference>()
+    const cleanupAttempts: string[] = []
     const projects = await createProjects({ database, accounts,
+      purgeProjectData: async projectId => {
+        cleanupAttempts.push(projectId)
+        return cleanupAttempts.length > 1
+      },
       validateAssetReference: async (_user, projectId, asset) => JSON.stringify(attachments.get(`${projectId}:${asset.id}`)) === JSON.stringify(asset),
       cloneAssetReferences: async (_sourceId, targetId, _user, scene, replacements) => {
         const copied = structuredClone(scene)
@@ -270,6 +275,7 @@ for (const dialect of process.env.TEST_DATABASE_URL ? ['sqlite', 'postgres'] : [
       design.customization.windows[design.apartment.windows[0].id] = { style: 'sliding', frameColor: '#303030', covering: 'blind', coveringColor: '#eeeedd', closure: .7 }
       design.customization.lighting.lights.push({ id: 'ceiling', name: 'Ceiling', roomId: fixture.roomId, enabled: true, kelvin: 4000, lumens: 1200, position: [fixture.position[0], 2, fixture.position[2]] })
       const evening = structuredClone(design.customization)
+      evening.renovations = { backlitMirror: true, bathroomTerrazzo: true, kitchenTerrazzo: false, wardrobe: true }
       evening.lighting.naturalEnabled = false
       evening.lighting.lights[0].kelvin = 2200
       design.editor = { schemaVersion: 1, activeArchitectureId: 'original', architectures: [{
@@ -323,6 +329,114 @@ for (const dialect of process.env.TEST_DATABASE_URL ? ['sqlite', 'postgres'] : [
       assert.deepEqual(cloned.body.project.scene.buildingEnergy, scene.buildingEnergy)
       assert.equal(cloned.body.project.revision, 1)
       assert.equal((await request(energyResource, { cookie: alice.cookie })).body.project.revision, 2)
+    })
+    await t.test('upgrading a database created before archiving leaves existing projects active and unchanged', async () => {
+      const current = await projects.get(alice.user, project.id)
+      await database.db.schema.alterTable('t3_project').dropColumn('archivedAt').execute()
+      await database.migrateApp()
+      await database.migrateApp()
+      assert.deepEqual(await projects.get(alice.user, current.id), current)
+      assert.ok((await projects.list(alice.user)).some(item => item.id === current.id))
+      assert.deepEqual((await request('/api/projects/archived', { cookie: alice.cookie })).body.projects, [])
+    })
+    await t.test('only owners can archive and restore, with grants and planning intact and stale saves rejected', async () => {
+      const owner = await addUser('archive@example.test', 'Archive owner')
+      const name = 'Estudio · Nº 2'
+      const original = await projects.create(owner.user, { name, notes: 'Keep my notes' })
+      await projects.save(owner.user, original.id, { revision: 1, planning })
+      const path = '/api/projects/' + original.id
+      const change = (cookie: string, action: 'archive' | 'restore', revision: number) =>
+        request(path + '/' + action, { cookie, method: 'POST', body: { revision } })
+      const archive = (cookie: string) => request('/api/projects/archived', { cookie })
+      const listed = async (cookie: string) => (await request('/api/projects', { cookie })).body.projects.some(item => item.id === original.id)
+      const remove = (cookie: string, revision: number, confirmName?: string) =>
+        request(path, { cookie, method: 'DELETE', body: { revision, confirmName } })
+      assert.equal((await archive('')).status, 401)
+      assert.equal((await change(adminCookie, 'archive', 2)).status, 404)
+      assert.equal((await remove(adminCookie, 2, name)).status, 404)
+      for (const role of ['viewer', 'editor']) {
+        assert.equal((await request(path + '/members', { cookie: owner.cookie, method: 'POST', body: { email: bob.user.email, role } })).status, 200)
+        assert.equal((await change(bob.cookie, 'archive', 2)).status, 403)
+        assert.equal((await remove(bob.cookie, 2, name)).status, 403)
+      }
+      const clone = (await request(path + '/clone', { method: 'POST', cookie: bob.cookie, body: {} })).body.project
+      assert.equal(await listed(bob.cookie), true)
+      assert.equal((await change(owner.cookie, 'archive', 1)).status, 409)
+      assert.equal((await change(owner.cookie, 'restore', 2)).status, 409)
+      assert.equal((await change(owner.cookie, 'archive', 2)).status, 200)
+      await database.migrateApp()
+      assert.equal(await listed(owner.cookie), false)
+      assert.equal(await listed(bob.cookie), false)
+      assert.equal((await request('/api/projects', { cookie: owner.cookie })).body.hasArchived, true)
+      assert.equal((await request('/api/projects', { cookie: bob.cookie })).body.hasArchived, undefined)
+      await projects.create(owner.user, { name: 'Another project' })
+      assert.equal((await request('/api/projects', { cookie: owner.cookie })).body.hasArchived, true)
+      const archived = (await archive(owner.cookie)).body.projects
+      assert.equal(archived.length, 1)
+      assert.deepEqual(Object.keys(archived[0]).sort(), ['archivedAt', 'id', 'name', 'revision'])
+      assert.equal(archived[0].name, name)
+      assert.equal(archived[0].revision, 3)
+      for (const cookie of [adminCookie, bob.cookie]) {
+        assert.deepEqual((await archive(cookie)).body.projects, [])
+        assert.equal((await change(cookie, 'restore', 3)).status, 404)
+        assert.equal((await remove(cookie, 3, name)).status, 404)
+      }
+      for (const cookie of [owner.cookie, bob.cookie]) {
+        for (const route of ['', '/members', '/checkpoints']) assert.equal((await request(path + route, { cookie })).status, 404)
+        assert.equal((await request(path, { cookie, method: 'PUT', body: { revision: 3, notes: 'Blocked' } })).status, 404)
+        assert.equal((await request(path + '/clone', { cookie, method: 'POST', body: {} })).status, 404)
+      }
+      assert.equal(await projects.access(owner.user, original.id), null)
+      assert.equal((await change(owner.cookie, 'restore', 2)).status, 409)
+      assert.equal((await change(owner.cookie, 'restore', 3)).status, 200)
+      assert.deepEqual((await archive(owner.cookie)).body.projects, [])
+      assert.equal((await request('/api/projects', { cookie: owner.cookie })).body.hasArchived, undefined)
+      assert.equal(await listed(owner.cookie), true)
+      assert.equal(await listed(bob.cookie), true)
+      const restored = await projects.get(bob.user, original.id)
+      assert.equal(restored.role, 'editor')
+      assert.equal(restored.notes, original.notes)
+      assert.deepEqual(restored.planning, planning)
+      assert.equal(restored.revision, 4)
+      assert.equal((await request(path, { cookie: bob.cookie, method: 'PUT', body: { revision: 2, notes: 'Stale' } })).status, 409)
+      await database.db.insertInto('t3_project_checkpoint').values({ id: randomUUID(), projectId: original.id, revision: 1,
+        reason: 'restore', document: JSON.stringify(original), createdAt: new Date().toISOString() }).execute()
+      assert.equal((await change(owner.cookie, 'archive', 4)).status, 200)
+      assert.equal((await remove(owner.cookie, 4, name)).status, 409)
+      assert.equal((await remove(owner.cookie, 5, name)).status, 200)
+      assert.equal((await remove(owner.cookie, 5, name)).status, 404)
+      assert.equal((await change(owner.cookie, 'restore', 5)).status, 404)
+      assert.deepEqual((await archive(owner.cookie)).body.projects, [])
+      for (const table of ['t3_project_member', 't3_project_checkpoint'] as const) {
+        assert.deepEqual(await database.db.selectFrom(table).select('projectId').where('projectId', '=', original.id).execute(), [])
+      }
+      assert.deepEqual(cleanupAttempts, [original.id])
+      await projects.flushProjectCleanup()
+      await projects.flushProjectCleanup()
+      assert.deepEqual(cleanupAttempts, [original.id, original.id])
+      assert.deepEqual((await projects.get(bob.user, clone.id)).planning, planning)
+    })
+    await t.test('permanent deletion requires the current revision, exact name and owner even when names repeat', async () => {
+      const name = 'Étage · 12'
+      const original = await projects.create(alice.user, { name })
+      const other = await projects.create(alice.user, { name })
+      const path = '/api/projects/' + original.id
+      const remove = (body: unknown) => request(path, { method: 'DELETE', cookie: alice.cookie, body })
+      const confirmation = { revision: 1, confirmName: name }
+      assert.equal((await request(path, { method: 'DELETE', body: confirmation })).status, 401)
+      assert.equal((await request(path, { method: 'DELETE', cookie: alice.cookie, origin: 'https://other.example', body: confirmation })).status, 403)
+      for (const body of [{ revision: 1 }, { confirmName: name }, { ...confirmation, force: true },
+        ...['', 'Etage · 12', name.toLowerCase(), name + ' ', ' ' + name].map(confirmName => ({ revision: 1, confirmName }))]) {
+        assert.equal((await remove(body)).status, 400)
+      }
+      await projects.save(alice.user, original.id, { revision: 1, notes: 'Newer save' })
+      assert.equal((await remove(confirmation)).status, 409)
+      assert.equal((await projects.get(alice.user, original.id)).notes, 'Newer save')
+      const responses = await Promise.all([1, 2].map(() => remove({ ...confirmation, revision: 2 })))
+      assert.equal(responses.filter(response => response.status === 200).length, 1)
+      assert.ok(responses.every(response => [200, 404, 409].includes(response.status)))
+      assert.equal((await request(path, { cookie: alice.cookie })).status, 404)
+      assert.equal((await projects.get(alice.user, other.id)).name, name)
     })
     await t.test('suspend and revoke immediately invalidate existing cookies', async () => {
       assert.equal((await request(`/api/account/users/${alice.user.id}/revoke-sessions`, { method: 'POST', cookie: adminCookie, body: {} })).status, 200)

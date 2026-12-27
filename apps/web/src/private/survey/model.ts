@@ -57,18 +57,24 @@ function recalibrate(previous: ArchitectureVariant, apartment: Apartment, survey
       const [x, y, z] = item.position
       return { ...item, position: [x + (to.west - from.west), y, z + (to.north - from.north)] }
     })
+    if (previous.apartment.id !== 't3-visit' && apartment.id === 't3-visit') {
+      for (const item of after.fixtures) {
+        if (item.roomId === 'closet' && !fixtures.some(f => f.id === item.id)) fixtures.push(item)
+      }
+    }
     return { ...layout, fixtures }
   })
   const partitions = previous.apartment.walls.filter(wall => previous.partitionWallIds.includes(wall.id))
   return { ...previous, apartment: { ...apartment, walls: [...apartment.walls, ...partitions] }, survey, layouts }
 }
 
-export function applySurvey(snapshot: ProjectSnapshot, input: unknown): EditorSnapshot {
+export function applySurvey(snapshot: ProjectSnapshot, input: unknown, profile?: 'visit'): EditorSnapshot {
   const current = furnishedTemplate(snapshot), active = getActiveArchitecture(current)
   const survey = HomeSurveySchema.parse(input)
-  const apartment = measuredApartment(survey)
+  const visit = active.apartment.id === 't3-visit'
+  const apartment = measuredApartment(survey, visit || profile === 'visit')
   const architectures = current.editor.architectures
-  const editing = active.apartment.id === 't3-measured' && active.survey
+  const editing = (active.apartment.id === 't3-measured' || visit) && active.survey
   if (!editing && (active.apartment.id !== 't3-demo-reference' || architectures.some(a => a.id === 'measured-home'))) {
     throw new Error('Select the surveyed architecture to revise its measurements')
   }

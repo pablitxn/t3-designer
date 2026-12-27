@@ -7,7 +7,9 @@ const surfaces = new Map<FloorFinish, Surface>()
 // One shared texture for every floor and visit. Keep the procedural finish
 // available during loading and on offline or unsupported clients.
 let oak: Promise<Texture> | undefined
-export function loadOak() {
+let stripOak: Promise<Texture> | undefined
+export function loadOak(narrow = false): Promise<Texture> {
+  if (narrow) return stripOak ??= loadOak().then(stripFloor).catch(error => { stripOak = undefined; throw error })
   return oak ??= new TextureLoader().loadAsync(new URL('./oak.webp', import.meta.url).href).then(map => {
     map.name = 'Oak floor'
     map.colorSpace = SRGBColorSpace
@@ -16,6 +18,38 @@ export function loadOak() {
     map.anisotropy = 8
     return map
   }).catch(error => { oak = undefined; throw error })
+}
+
+/** Re-lay the existing oak into staggered, short strips. Keep the two
+ * sections of a board crossing the texture seam in perfect registration. */
+function stripFloor(source: Texture) {
+  const { element, context } = canvas(1536, 2048)
+  const oak = source.image as HTMLImageElement
+  const rng = randomSequence(8129)
+  const strip = element.width / 32
+  context.fillStyle = '#513527'
+  context.fillRect(0, 0, element.width, element.height)
+  for (let x = 0; x < element.width; x += strip) {
+    let y = Math.floor(rng() * 320)
+    const end = y + element.height
+    while (y < end) {
+      const span = 275 + Math.floor(385 * rng())
+      const length = y + span + 180 >= end ? end - y : span
+      const height = length * 1.24
+      const u = (Math.floor(rng() * 15) + .13) * oak.width / 15
+      const v = rng() * (oak.height - height)
+      const tone = rng()
+      for (const z of y + length > element.height ? [y, y - element.height] : [y]) {
+        context.drawImage(oak, u, v, oak.width / 20, height, x + .56, z + .55, strip - 1.12, length - 1.1)
+        context.fillStyle = tone > .38 ? `rgba(82,40,19,${(tone - .38) * .48})` : `rgba(255,232,193,${(.38 - tone) * .52})`
+        context.fillRect(x + 1, z + 1, strip - 2, length - 2)
+      }
+      y += length
+    }
+  }
+  const map = texture(element, 1.76, 2.35, true)
+  map.name = 'Staggered oak strips'
+  return map
 }
 
 function randomSequence(seed: number) {

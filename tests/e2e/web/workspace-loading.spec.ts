@@ -57,6 +57,6 @@ test('late workspace imports cannot replace a newer route or mount a hidden scen
   await expect(page.locator('.public-asset-gallery')).toBeVisible()
   await expect(page.locator('.apartment-viewer')).toHaveCount(0)
   expect(requests.filter(url => url.endsWith('/ApartmentExplorer.tsx'))).toHaveLength(1)
-  expect(requests.some(url => url.startsWith('/api/'))).toBe(false)
+  expect(requests.filter(url => url.startsWith('/api/'))).toEqual(['/api/me'])
   expect(errors).toEqual([])
 })

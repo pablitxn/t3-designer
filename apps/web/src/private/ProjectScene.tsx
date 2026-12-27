@@ -1,6 +1,9 @@
+import { RenovationContext, VisitMode } from '../components/visit/context'
 import { FixtureModel } from '../components/FixtureModel'
 import { worktopInset } from '../lib/worktop'
-import { fittedT3, fixtureScale } from '../lib/fixture-sizing'
+import { fittedT3, fixturePose } from '../lib/fixture-sizing'
+import { pendantDrop } from '../lib/pendant-light'
+import { isRiceLamp } from '../lib/rice-paper-lamp'
 import { ArchitecturalDetails } from '../components/ArchitecturalDetails'
 import { ServiceDetails } from '../components/ServiceDetails'
 import { button, input } from './ui'
@@ -89,15 +92,20 @@ function PlacedObject({ inset, fitted, fixture, asset, projectId, selected, onSe
   const url = projectModelUrl(asset.url, projectId)
   const fallback = <ModelPlaceholder asset={asset} label={unavailable} />
   const light = fixtureLight(fixture)
-  return <group scale={fixtureScale(fixture, asset)} position={fixture.position} rotation={[0, fixture.rotation, 0]} onClick={event => { event.stopPropagation(); onSelect() }}>
-    {url ? <ModelBoundary key={url} fallback={fallback}>
-      <Suspense fallback={<ModelPlaceholder asset={asset} />}><FixtureModel url={url} inset={inset} fullHeight={fitted} /></Suspense>
-    </ModelBoundary> : fallback}
-    {light && <LightEmitter source={{ ...light, enabled: lightActive }} position={light.offset} />}
-    {selected && <mesh position={[0, asset.dimensions[1] / 2, 0]}>
-      <boxGeometry args={asset.dimensions.map(value => value + .025) as [number, number, number]} />
-      <meshBasicMaterial color="#65832a" wireframe depthTest={false} />
-    </mesh>}
+  const drop = pendantDrop(asset, fixture)
+  const size = drop && fixture.dimensions ? fixture.dimensions : asset.dimensions
+  const { anchorScale, model } = fixturePose(fixture, asset)
+  return <group scale={anchorScale} position={fixture.position} rotation={[0, fixture.rotation, 0]} onClick={event => { event.stopPropagation(); onSelect() }}>
+    <group {...model}>
+      {url ? <ModelBoundary key={url} fallback={fallback}>
+        <Suspense fallback={<ModelPlaceholder asset={asset} />}><FixtureModel url={url} fixture={fixture} asset={asset} lightActive={lightActive} inset={inset} fullHeight={fitted} /></Suspense>
+      </ModelBoundary> : fallback}
+      {light && <LightEmitter showBulb={!drop && !isRiceLamp(asset)} source={{ ...light, enabled: lightActive }} position={light.offset} />}
+      {selected && <mesh position={[0, size[1] / 2, 0]}>
+        <boxGeometry args={size.map(value => value + .025) as [number, number, number]} />
+        <meshBasicMaterial color="#65832a" wireframe depthTest={false} />
+      </mesh>}
+    </group>
   </group>
 }
 
@@ -193,6 +201,8 @@ export function ProjectScene({ snapshot, onChange, readOnly, foundationModels }:
                 <WalkSky sun={snapshot.solar.selected} rotationY={snapshot.placement.rotationY} />
                 <ProjectContext snapshot={snapshot} />
               </>}
+              <VisitMode.Provider value={snapshot.apartment.id === 't3-visit' ? lowWalls ? 'cutaway' : 'full' : null}>
+              <RenovationContext.Provider value={{ ...snapshot.customization?.renovations, artificialEnabled: snapshot.customization?.lighting.artificialEnabled !== false }}>
               {regional ? <ApartmentSurfaces apartment={snapshot.apartment} floor={snapshot.geometry.floor} ceiling={snapshot.geometry.ceiling} customization={snapshot.customization} /> : <Volume polygon={snapshot.geometry.floor.polygon} base={snapshot.geometry.floor.elevation - snapshot.geometry.floor.thickness} height={snapshot.geometry.floor.thickness} color="#c5c8b9" />}
               {dwelling?.target === 'dwelling' && dwelling.connections.filter(connection => connection.fromLevelId === foundationModels?.activeLevelId || connection.toLevelId === foundationModels?.activeLevelId).map((connection, index) => connection.geometry && <Staircase key={connection.id ?? index} geometry={connection.geometry} yOffset={-elevation} />)}
               {snapshot.apartment.rooms.map(room => {
@@ -213,6 +223,8 @@ export function ProjectScene({ snapshot, onChange, readOnly, foundationModels }:
                 const asset = assetMap.get(fixture.assetId)
                 return asset ? <PlacedObject inset={worktopInset(snapshot, fixture)} fitted={!lowWalls && fittedT3(snapshot.apartment)} key={fixture.id} fixture={fixture} asset={asset} projectId={snapshot.project.id} selected={selectedId === fixture.id} onSelect={() => setSelectedId(fixture.id)} unavailable={copy.modelUnavailable} lightActive={activeLights.has(fixture.id)} /> : null
               })}
+              </RenovationContext.Provider>
+              </VisitMode.Provider>
             </Canvas>
           </WebGLGuard>
           <p className="tw:pointer-events-none tw:absolute tw:bottom-3 tw:left-4 tw:right-4 tw:m-0 tw:text-center tw:rounded-lg tw:bg-[var(--settings-bg)] tw:px-2 tw:py-1 tw:text-xs tw:text-[color:var(--settings-muted)]">{copy.controls}</p>

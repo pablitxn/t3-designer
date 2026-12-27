@@ -1,7 +1,11 @@
 # Public demo: furniture placement and object history
 
-The public `/` application works without an account or workshop API. Open
-**Apartment → Rearrange furniture** to edit the demo layout. Select furniture in
+The standalone demo works without an account or API. In the full application,
+`/` and demo bookmarks check `GET /api/me` before loading a scene. Only a
+confirmed guest sees the demo. A signed-in visitor goes to **My projects**.
+An unavailable session service offers a retry without loading the demo.
+
+Open **Apartment → Rearrange furniture** to edit the demo layout. Select furniture in
 the scene or the floating catalog, then drag it or use the rotation buttons.
 To move with the keyboard, select an object and focus the viewer. Arrows move
 it and R rotates it. The catalog includes 21 apartment objects and 23 optional

@@ -1,0 +1,104 @@
+.archive-actions { display: flex; align-items: center; gap: 10px; }
+.project-options { position: relative; flex: none; margin-inline: -10px -8px; }
+.project-more, .project-menu button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--settings-text);
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  font-size: 14px;
+  font-weight: 500;
+  min-height: 42px;
+}
+.project-more { width: 40px; justify-content: center; color: var(--settings-muted); }
+@media (hover: hover) and (pointer: fine) {
+  .project-row:not(:hover) .project-more:not(:focus-visible, [aria-expanded=true]) { opacity: 0; }
+}
+.project-more:hover, .project-more[aria-expanded=true] { color: var(--settings-text); background: var(--ui-hover); }
+.project-menu {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 4px);
+  left: 0;
+  min-width: 205px;
+  padding: 6px;
+  border-radius: 14px;
+  background: var(--settings-bg);
+  border: 1px solid var(--settings-border);
+  box-shadow: var(--studio-float);
+}
+.project-menu.above { top: auto; bottom: calc(100% + 4px); }
+.project-menu button { width: 100%; padding: 10px 12px; }
+.project-menu button:hover, .project-menu button:focus-visible { background: var(--settings-surface); }
+.project-menu .project-destructive, .project-archive .project-destructive, .project-delete .project-destructive {
+  color: light-dark(#b32631, #ff9292);
+}
+.project-menu .project-destructive:hover, .project-menu .project-destructive:focus-visible, .archive-actions .project-destructive:hover {
+  background: light-dark(#ffeded, #48292f);
+}
+.project-delete {
+  width: min(460px, calc(100vw - 28px));
+  max-width: none;
+  max-height: calc(100dvh - 28px);
+  margin: auto;
+  padding: clamp(18px, 4vw, 26px);
+  border-radius: 18px;
+  border: 1px solid var(--settings-border);
+  color: var(--settings-text);
+  background: var(--settings-bg);
+  box-shadow: var(--settings-shadow);
+  font-size: 14px;
+  line-height: 1.55;
+  overscroll-behavior: contain;
+}
+.project-delete::backdrop { background: var(--settings-overlay); }
+.project-delete header { display: flex; align-items: center; gap: 12px; }
+.project-delete header span { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: light-dark(#ffeded, #48292f); }
+.project-delete h2 { font-size: 20px; font-weight: 640; letter-spacing: -.025em; margin: 0; }
+.project-delete p { margin: 16px 0; color: var(--settings-muted); }
+.project-delete strong {
+  display: block;
+  padding: 12px 14px;
+  border: 1px solid var(--settings-border);
+  border-radius: 10px;
+  background: var(--settings-surface);
+  font-size: 16px;
+  font-weight: 610;
+  white-space: break-spaces;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.project-delete label { display: block; margin: 18px 0 8px; }
+.project-delete .account-input { font-size: 16px; }
+.project-delete [role=status] { min-height: 28px; padding-top: 5px; font-size: 13px; }
+.project-delete footer { display: flex; justify-content: end; gap: 10px; margin-top: 8px; }
+.project-delete .confirm-delete { background: #b32631; color: white; border-color: transparent; }
+.project-delete .confirm-delete:hover:enabled { background: #96212a; }
+.project-archive, .account-projects > [role] { overflow-wrap: anywhere; }
+.project-archive article {
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  align-items: center;
+  padding: 16px 0;
+  border-top: 1px solid var(--settings-border);
+  flex-wrap: wrap;
+}
+.project-archive article > div:first-child { flex: 1 1 165px; min-width: 0; }
+.project-archive h4 { margin: 0 0 6px; font-size: 15px; font-weight: 610; }
+.project-archive time, .archive-empty { font-size: 13px; color: var(--settings-muted); }
+.archive-empty { display: grid; justify-items: center; gap: 12px; padding: 40px 0; border-top: 1px solid var(--settings-border); }
+.archive-actions .project-destructive { padding-inline: 12px; }
+@container (max-width: 685px) {
+  .project-row:has(.project-more) .project-info { padding-left: 98px; }
+}
+@container (max-width: 495px) {
+  .project-row:has(.project-more) .project-info { padding-left: 0; }
+  .project-row:has(.project-more) .project-symbol { display: none; }
+}
+@media (max-width: 410px) {
+  .project-delete footer { flex-direction: column; }
+  .project-delete footer button { width: 100%; min-height: 44px; }
+}

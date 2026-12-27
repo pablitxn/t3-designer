@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ReferenceImage } from '@t3-designer/asset-schema'
 import { assetApi, AssetApiError } from '../lib/asset-api'
+import { WorkspaceIcon } from '../private/WorkspaceIcon'
 
 function fileDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -12,17 +13,26 @@ function fileDataUrl(file: File): Promise<string> {
   })
 }
 
-export function ReferenceImagePicker({ id, values, onChange, onUploading, disabled = false }: {
+export interface ReferencePickerHandle {
+  upload: (files: File[]) => Promise<void>
+  clearError: () => void
+}
+
+export function ReferenceImagePicker({ id, values, onChange, onUploading, disabled = false, ref }: {
   id: string; values: ReferenceImage[]; onChange: (images: ReferenceImage[]) => void; onUploading: (value: boolean) => void; disabled?: boolean;
+  ref?: Ref<ReferencePickerHandle>
 }) {
   const { t } = useTranslation('assets')
   const [uploading, setUploading] = useState(false)
+  const [dragging, setDragging] = useState(false)
   const [error, setError] = useState('')
+  const unavailable = disabled || uploading || values.length >= 4
   const operation = useRef<AbortController | null>(null)
-  const input = useRef<HTMLInputElement>(null)
   const callbacks = useRef({ onChange, onUploading })
   useEffect(() => { callbacks.current = { onChange, onUploading } }, [onChange, onUploading])
   useEffect(() => () => { operation.current?.abort() }, [])
+  // The main source field accepts pasted and dropped photos through this same uploader.
+  useImperativeHandle(ref, () => ({ upload, clearError: () => setError('') }))
   async function upload(files: File[]) {
     if (!files.length || operation.current || disabled) return
     if (files.length + values.length > 4) { setError(t('references.tooMany')); return }
@@ -51,17 +61,41 @@ export function ReferenceImagePicker({ id, values, onChange, onUploading, disabl
         operation.current = null
         setUploading(false)
         callbacks.current.onUploading(false)
-        if (input.current) input.current.value = ''
       }
     }
   }
   return <div className="workshop-reference-picker">
-    <label htmlFor={id}>{t('references.title')}</label>
-    <p>{t('references.help')}</p>
-    <input ref={input} id={id} type="file" accept="image/png,image/jpeg,image/webp" multiple disabled={disabled || uploading || values.length >= 4} onChange={event => { void upload(Array.from(event.target.files ?? [])) }} />
+    <label className="workshop-file-target" htmlFor={id} data-dragging={dragging || undefined}
+      onDragOver={event => {
+        event.preventDefault()
+        event.dataTransfer.dropEffect = unavailable ? 'none' : 'copy'
+        setDragging(!unavailable)
+      }}
+      onDragLeave={() => setDragging(false)}
+      onDrop={event => {
+        event.preventDefault()
+        setDragging(false)
+        if (!unavailable) void upload(Array.from(event.dataTransfer.files))
+      }}>
+      <WorkspaceIcon name="photo" size={22} />
+      <span>{t('workshop.upload')}</span>
+      <small id={`${id}-help`}>{t('workshop.fileTypes')}</small>
+      <input id={id} type="file" aria-label={t('references.title')} aria-describedby={`${id}-help`}
+        accept="image/png,image/jpeg,image/webp" multiple disabled={unavailable} onChange={event => {
+          const files = Array.from(event.target.files ?? [])
+          event.target.value = ''
+          void upload(files)
+        }} />
+    </label>
     {uploading && <p role="status">{t('references.uploading')}</p>}
     {error && <p className="workshop-error" role="alert">{error}</p>}
-    {values.length > 0 && <ul className="workshop-reference-thumbnails">{values.map(reference => <li key={reference.id}><img src={reference.url} alt={reference.name} /><span title={reference.name}>{reference.name}</span><button type="button" disabled={disabled || uploading} aria-label={t('references.remove', { name: reference.name })} onClick={() => onChange(values.filter(value => value.id !== reference.id))}>×</button></li>)}</ul>}
+    {values.length > 0 && <ul className="workshop-reference-thumbnails">{values.map(reference => <li key={reference.id}>
+      <img src={reference.url} alt={reference.name} /><span title={reference.name}>{reference.name}</span>
+      <button type="button" disabled={disabled || uploading} aria-label={t('references.remove', { name: reference.name })} onClick={() => {
+        setError('')
+        onChange(values.filter(value => value.id !== reference.id))
+      }}>×</button>
+    </li>)}</ul>}
   </div>
 }
 

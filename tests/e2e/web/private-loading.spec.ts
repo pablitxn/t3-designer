@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { action } from './studio-helpers'
 import { foundationAgentFixture, projectPath } from './foundation-agent-fixture'
 
 test.use({ locale: 'es-AR' })
@@ -21,8 +22,10 @@ test('the project list loads editor code on intent and requests private data onl
   expect(paths.some(path => path.startsWith('/api/projects/'))).toBe(false)
   await project.click()
   await expect(page).toHaveURL(projectPath)
-  await expect(page.getByLabel('Variantes del departamento')).toBeVisible()
+  await expect(page.locator('.studioGrid')).toBeVisible()
   expect(paths.some(path => /\/foundation-agent$|\/references\/|\/FoundationAgentWorkshop[.-]/.test(path))).toBe(false)
+  await action(page, 'Más herramientas').click()
+  await action(page, 'Herramientas del proyecto').click()
   await page.locator('summary').filter({ hasText: 'Planos y fuentes originales' }).click()
   await expect(page.getByRole('link', { name: /planta-baja.png/ })).toBeVisible()
   expect(paths.some(path => path.endsWith('/foundation-agent'))).toBe(false)

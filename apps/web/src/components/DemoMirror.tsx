@@ -1,24 +1,24 @@
 import { useEffect, useMemo } from 'react'
 import { useFrame } from '@react-three/fiber'
-import { PlaneGeometry } from 'three'
-import { Reflector } from 'three/addons/objects/Reflector.js'
+import { PlaneGeometry, ShapeGeometry } from 'three'
 import type { Fixture } from '@t3-designer/scene-schema'
+import { backendEnabled } from '../lib/build-mode'
+import { walkMirror } from '../lib/walk-mirror'
+import { mirrorCentre, mirrorOutline, mirrorSegments } from './visit/backlit-mirror'
+import { useRenovations } from './visit/context'
 
 // The reflective surface sits just in front of the GLB's silvered pane.
 // Only the nearby walkthrough camera needs a second pass. Keep the existing
 // material for distant rooms, the floor plan and the building.
 export function DemoMirror({ fixture }: { fixture: Fixture }) {
-  const mirror = useMemo(() => {
-    const pane = new Reflector(new PlaneGeometry(1.109, .909), {
-      color: 0xb5b7b2, textureWidth: 768, textureHeight: 768, multisample: 0,
-    })
-    const reflect = pane.onBeforeRender
-    pane.onBeforeRender = function (renderer, scene, camera, ...args) {
-      if (renderer.getRenderTarget() || scene.overrideMaterial) return
-      reflect.call(this, renderer, scene, camera, ...args)
-    }
-    return pane
-  }, [])
+  const [width, height, depth] = fixture.dimensions ?? [1.2, 1, .035]
+  const fitted = !!fixture.dimensions
+  const { backlitMirror } = useRenovations()
+  const organic = backendEnabled && fitted && backlitMirror
+  const mirror = useMemo(() => walkMirror(organic
+    ? new ShapeGeometry(mirrorOutline(width, height), mirrorSegments)
+    : new PlaneGeometry(fitted ? width - .012 : 1.109, fitted ? height - .012 : .909)),
+  [fitted, width, height, organic])
   useFrame(({ camera }) => {
     const [x, , z] = fixture.position
     const dx = camera.position.x - x, dz = camera.position.z - z
@@ -26,6 +26,7 @@ export function DemoMirror({ fixture }: { fixture: Fixture }) {
   })
   useEffect(() => () => { mirror.geometry.dispose(); mirror.dispose() }, [mirror])
   return <group position={fixture.position} rotation-y={fixture.rotation}>
-    <primitive object={mirror} name="Bathroom mirror reflection" position={[0, .50, .010]} raycast={() => null} />
+    <primitive object={mirror} name="Bathroom mirror reflection"
+      position={[0, organic ? mirrorCentre(height) : height / 2, fitted ? depth / 2 + .001 : .010]} />
   </group>
 }

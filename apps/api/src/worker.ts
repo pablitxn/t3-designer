@@ -7,6 +7,7 @@ import { copyFile, mkdir, readFile, realpath, rm, stat, writeFile } from 'node:f
 import { join } from 'node:path'
 import { AssetRequestSchema, VisualReviewSchema, type Asset, type AssetRequest, type Job, type JobEventInput, type VisualReview } from '@t3-designer/asset-schema'
 import type { planAsset, reviewAsset } from './codex.ts'
+import { submittedSource } from './asset-source.ts'
 import type { ReferenceLibrary } from './references.ts'
 import { runProcess } from './process.ts'
 import { activityText, AssetStore } from './store.ts'
@@ -216,9 +217,8 @@ export class AssetWorker {
           this.store.appendEvent(job.id, { kind: 'question', message: 'Necesito algunos detalles', detail: plan.questions.join('\n\n') })
           continue
         }
-        let request = AssetRequestSchema.parse(plan.recipe)
-        // The submitted URL is provenance, never an agent-controlled file or redirect target.
-        request.source.url = input.url
+        const source = submittedSource(plan.recipe?.source, input.url)
+        let request = AssetRequestSchema.parse({ ...plan.recipe, source })
         if (input.dimensions && request.dimensions.some((value, index) => Math.abs(value - input.dimensions![index]) > .00001)) {
           throw new Error('Codex no respetó las medidas indicadas. Reintentá aclarando las dimensiones.')
         }

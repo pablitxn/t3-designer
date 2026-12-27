@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "selje-white",
+  "label": "SELJE · IKEA · Blanco",
+  "kind": "nightstand",
+  "units": "meters",
+  "dimensions": [0.46, 0.555, 0.37],
+  "parameters": { "model": "selje-white" },
+  "material": { "baseColor": "#efefec", "roughness": 0.34 },
+  "source": {
+    "url": "https://www.etsy.com/es/listing/4512025014/mesita-de-noche-retro-de-metal-selje-de",
+    "description": "Mesita de noche SELJE de IKEA, diseño de Monika Mulder. Acero lacado en blanco, patas inclinadas, cajón con tirador diagonal a la izquierda y paso posterior para cables.",
+    "dimensionalStatus": "estimated",
+    "references": [
+      "https://device.report/m/ab23ff90567c8808ba3b1dfc327c4517250e4621517a4c14ff764d8dd0347d8e.pdf#page=21",
+      "https://www.ikeaddict.com/ikeapedia/preview-pdf/?file=%2Fproducts%2Fs%2Fselje-nightstand__AA-694184-1_pub%2Fselje-nightstand__AA-694184-1_pub.pdf",
+      "https://www.aptdeco.com/product/ikea-selje-nightstand-in-white"
+    ],
+    "notes": [
+      "La publicación indica 46 × 37 cm y unos 55 cm de alto. Se adoptó la altura de 55,5 cm del catálogo IKEA 2015 para la SELJE azul de la misma serie.",
+      "Los 46 cm corresponden al ancho entre los extremos de las patas. La tapa de 34 × 37 cm, el corte, el acabado, las guías, el paso de cables y la apertura de 22 cm son aproximaciones visuales."
+    ]
+  }
+}

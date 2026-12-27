@@ -15,7 +15,7 @@ type DoorFinish = Customization['doors'][string]
 type WindowFinish = Customization['windows'][string]
 type LightSource = NonNullable<Fixture['light']>
 type LightValues = Pick<LightSource, 'enabled' | 'kelvin' | 'lumens'>
-type Props = { scene: ProjectSnapshot; readOnly: boolean; selectedFixtureId: string | null; onApply: (change: (current: ProjectSnapshot) => ProjectSnapshot) => boolean }
+type Props = { section?: 'finish' | 'light' | 'openings'; roomId?: string; scene: ProjectSnapshot; readOnly: boolean; selectedFixtureId: string | null; onApply: (change: (current: ProjectSnapshot) => ProjectSnapshot) => boolean }
 
 const label = 'tw:grid tw:gap-1.5 tw:text-xs tw:font-medium'
 const muted = 'tw:text-[color:var(--settings-muted)] tw:text-xs tw:leading-5'
@@ -57,12 +57,14 @@ function Toggle({ name, checked, disabled, onChange }: { name: string; checked: 
   return <label className="tw:flex tw:items-center tw:gap-2 tw:text-xs tw:font-medium"><input className="tw:m-0 tw:h-4 tw:w-4 tw:accent-[var(--settings-text)]" type="checkbox" checked={checked} disabled={disabled} onChange={event => onChange(event.target.checked)} />{name}</label>
 }
 
-function LightFields({ value, readOnly, onChange, c }: { value: LightValues; readOnly: boolean; onChange: (value: Partial<LightValues>) => void; c: CustomizationCopy }) {
+function LightFields({ value, readOnly, onChange, c, brightnessStep = 25 }: {
+  value: LightValues; readOnly: boolean; onChange: (value: Partial<LightValues>) => void; c: CustomizationCopy; brightnessStep?: number
+}) {
   return <>
     <Toggle name={c.enabled} checked={value.enabled} disabled={readOnly} onChange={enabled => onChange({ enabled })} />
     <div className="tw:flex tw:flex-wrap tw:gap-2" role="group" aria-label={c.temperature}>{([[c.warm, 2700], [c.neutral, 4000], [c.cool, 6500]] as const).map(([name, kelvin]) => <button type="button" key={kelvin} className={`${button} ${value.kelvin === kelvin ? 'tw:bg-[var(--settings-accent-soft)]!' : ''}`} disabled={readOnly} aria-pressed={value.kelvin === kelvin} onClick={() => onChange({ kelvin })}>{name} · {kelvin} K</button>)}</div>
     <RangeField name={c.temperature} value={value.kelvin} min={1800} max={6500} step={100} unit=" K" readOnly={readOnly} onChange={kelvin => onChange({ kelvin })} />
-    <RangeField name={c.brightness} value={value.lumens} max={3000} step={25} unit=" lm" readOnly={readOnly} onChange={lumens => onChange({ lumens })} />
+    <RangeField name={c.brightness} value={value.lumens} max={3000} step={brightnessStep} unit=" lm" readOnly={readOnly} onChange={lumens => onChange({ lumens })} />
   </>
 }
 
@@ -76,11 +78,11 @@ function adjacentRooms(wall: Wall, scene: ProjectSnapshot) {
   ], room.polygon))))
 }
 
-export function CustomizationPanel({ scene, readOnly, selectedFixtureId, onApply }: Props) {
+export function CustomizationPanel({ scene, readOnly, selectedFixtureId, onApply, section, roomId }: Props) {
   const { locale } = useLocale(), { t } = useTranslation('workspace'), c = customizationCopy[locale]
-  const [wallId, setWallId] = useState(''), [floorRoomId, setFloorRoomId] = useState('')
+  const [wallId, setWallId] = useState(''), [floorRoomId, setFloorRoomId] = useState(roomId ?? '')
   const [doorId, setDoorId] = useState(''), [windowId, setWindowId] = useState('')
-  const [lightId, setLightId] = useState(''), [lightRoomId, setLightRoomId] = useState('')
+  const [lightId, setLightId] = useState(''), [lightRoomId, setLightRoomId] = useState(roomId ?? '')
   const customization = scene.customization ?? defaultDesignCustomization()
   const roomName = (id: string) => knownRoomIds.has(id) ? roomLabel(t, id) : scene.apartment.rooms.find(room => room.id === id)?.name ?? id
   const wallName = (wall: Wall, index: number) => `${c.wall} ${index + 1} · ${adjacentRooms(wall, scene).map(room => roomName(room.id)).join(' / ') || c[wall.kind]}`
@@ -125,9 +127,9 @@ export function CustomizationPanel({ scene, readOnly, selectedFixtureId, onApply
     if (onApply(current => updateFixedLight(addFixedLight(current, lightRoom.id, id), id, { name: `${c.fixedLight} ${customization.lighting.lights.length + 1} · ${roomName(lightRoom.id)}`.slice(0, 80) }))) setLightId(id)
   }
 
-  return <section aria-label={c.title}>
-    <header className="tw:border-0 tw:border-t tw:border-solid tw:border-[var(--settings-border)] tw:px-4 tw:py-3"><h3 className={heading}>{c.title}</h3><p className={`${muted} tw:mb-0 tw:mt-1`}>{c.subtitle}</p></header>
-    <details className={detail} open>
+  return <section aria-label={c.title} className={section ? 'studio-adjustments' : undefined}>
+    {!section && <header className="tw:border-0 tw:border-t tw:border-solid tw:border-[var(--settings-border)] tw:px-4 tw:py-3"><h3 className={heading}>{c.title}</h3><p className={`${muted} tw:mb-0 tw:mt-1`}>{c.subtitle}</p></header>}
+    {(!section || section === 'finish') && <details className={detail} open>
       <summary className="tw:cursor-pointer tw:text-sm tw:font-medium">{c.materials}</summary>
       <div className={twoColumns}>
         <div className={card}>
@@ -144,8 +146,8 @@ export function CustomizationPanel({ scene, readOnly, selectedFixtureId, onApply
           <button type="button" className={`${button} tw:justify-self-start`} disabled={readOnly || !rooms.some(room => customization.floors[room.id])} onClick={() => reset('floors', rooms.map(room => room.id))}>{c.reset}</button>
         </div>
       </div>
-    </details>
-    <details className={detail}>
+    </details>}
+    {(!section || section === 'openings') && <details className={detail} open={!!section}>
       <summary className="tw:cursor-pointer tw:text-sm tw:font-medium">{c.openings}</summary>
       <p className={`${muted} tw:mb-0`}>{c.openingHint}</p>
       <div className={twoColumns}>
@@ -164,10 +166,10 @@ export function CustomizationPanel({ scene, readOnly, selectedFixtureId, onApply
           <button type="button" className={`${button} tw:justify-self-start`} disabled={readOnly || !customization.windows[window.id]} onClick={() => reset('windows', [window.id])}>{c.reset}</button>
         </> : <p className={`${muted} tw:m-0`}>{c.noWindows}</p>}</div>
       </div>
-    </details>
-    <details className={detail} open>
+    </details>}
+    {(!section || section === 'light') && <details className={detail} open>
       <summary className="tw:cursor-pointer tw:text-sm tw:font-medium">{c.lighting} <span className={muted}>· {lightCount}/{MAX_DESIGN_LIGHTS}</span></summary>
-      <div className="tw:mt-4 tw:flex tw:flex-wrap tw:gap-5"><Toggle name={c.naturalEnabled} checked={customization.lighting.naturalEnabled} disabled={readOnly} onChange={naturalEnabled => change(current => ({ ...current, lighting: { ...current.lighting, naturalEnabled } }))} /><Toggle name={c.artificialEnabled} checked={customization.lighting.artificialEnabled} disabled={readOnly} onChange={artificialEnabled => change(current => ({ ...current, lighting: { ...current.lighting, artificialEnabled } }))} /></div>
+      {!section && <div className="tw:mt-4 tw:flex tw:flex-wrap tw:gap-5"><Toggle name={c.naturalEnabled} checked={customization.lighting.naturalEnabled} disabled={readOnly} onChange={naturalEnabled => change(current => ({ ...current, lighting: { ...current.lighting, naturalEnabled } }))} /><Toggle name={c.artificialEnabled} checked={customization.lighting.artificialEnabled} disabled={readOnly} onChange={artificialEnabled => change(current => ({ ...current, lighting: { ...current.lighting, artificialEnabled } }))} /></div>}
       <div className={twoColumns}>
         <div className={card}><h4 className={heading}>{c.fixedLights}</h4>
           <div className="tw:grid tw:gap-2 tw:sm:grid-cols-[minmax(0,1fr)_auto]"><label className={label}>{c.lightRoom}<select className={input} value={lightRoom.id} onChange={event => setLightRoomId(event.target.value)}>{scene.apartment.rooms.map(room => <option key={room.id} value={room.id}>{roomName(room.id)}</option>)}</select></label><button type="button" className={`${button} tw:self-end`} disabled={readOnly || lightCount >= MAX_DESIGN_LIGHTS} onClick={addLight}>+ {c.addLight}</button></div>
@@ -181,14 +183,14 @@ export function CustomizationPanel({ scene, readOnly, selectedFixtureId, onApply
         </div>
         <div className={card}><h4 className={heading}>{c.fixtureLight}{fixture ? ` · ${fixture.label}` : ''}</h4>
           {fixture ? <>
-            <Toggle name={c.emitLight} checked={!!fixture.light} disabled={readOnly || !fixture.light && lightCount >= MAX_DESIGN_LIGHTS} onChange={enabled => onApply(current => setFixtureLight(current, fixture.id, enabled ? { enabled: true, kelvin: 2700, lumens: 800, offset: [0, Math.max(0, Math.min((fixtureAsset?.dimensions[1] ?? 1) + .08, scene.geometry.ceiling.elevation - fixture.position[1] - .08, 10)), 0] } : undefined))} />
-            {fixture.light && <><LightFields c={c} value={fixture.light} readOnly={readOnly} onChange={changeFixtureLight} /><div className="tw:grid tw:grid-cols-3 tw:gap-2">{[c.offsetX, c.offsetY, c.offsetZ].map((name, axis) => <NumberField key={`${fixture.id}-${axis}`} name={name} value={fixture.light!.offset[axis]} readOnly={readOnly} min={-10} max={10} onChange={value => { const offset = [...fixture.light!.offset] as [number, number, number]; offset[axis] = value; changeFixtureLight({ offset }) }} />)}</div><p className={`${muted} tw:m-0`}>{c.fixtureHint}</p></>}
+            <Toggle name={c.emitLight} checked={!!fixture.light} disabled={readOnly || !fixture.light && lightCount >= MAX_DESIGN_LIGHTS} onChange={enabled => onApply(current => setFixtureLight(current, fixture.id, enabled ? fixtureAsset?.light ?? { enabled: true, kelvin: 2700, lumens: 800, offset: [0, Math.max(0, Math.min((fixtureAsset?.dimensions[1] ?? 1) + .08, scene.geometry.ceiling.elevation - fixture.position[1] - .08, 10)), 0] } : undefined))} />
+            {fixture.light && <><LightFields c={c} value={fixture.light} brightnessStep={fixtureAsset?.light ? 1 : 25} readOnly={readOnly} onChange={changeFixtureLight} /><div className="tw:grid tw:grid-cols-3 tw:gap-2">{[c.offsetX, c.offsetY, c.offsetZ].map((name, axis) => <NumberField key={`${fixture.id}-${axis}`} name={name} value={fixture.light!.offset[axis]} readOnly={readOnly} min={-10} max={10} onChange={value => { const offset = [...fixture.light!.offset] as [number, number, number]; offset[axis] = value; changeFixtureLight({ offset }) }} />)}</div><p className={`${muted} tw:m-0`}>{c.fixtureHint}</p></>}
           </> : <p className={`${muted} tw:m-0`}>{c.selectFixture}</p>}
           <p className={`${muted} tw:m-0`}>{c.lightLimit}</p>
         </div>
       </div>
       <p className={`${muted} tw:mb-0 tw:mt-3`}>{c.lightingHint}</p>
-    </details>
+    </details>}
     <p className={`${muted} tw:m-0 tw:px-4 tw:pb-4`}>{c.saveHint}</p>
   </section>
 }

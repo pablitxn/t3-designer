@@ -3,6 +3,7 @@ import { Shape, type Texture } from 'three'
 import type { Point2D } from '@t3-designer/scene-schema'
 import { floorSurface, loadOak, type FloorFinish } from '../materials/surfaces'
 import { surfaceGeometry } from './surface-geometry'
+import { useVisitMode } from './visit/context'
 
 type FloorProps = {
   polygon: Point2D[]
@@ -17,14 +18,15 @@ type FloorProps = {
 }
 
 export function Floor({ polygon, color, elevation = 0, thickness = 0, finish, tint, holes, clipPolygon }: FloorProps) {
+  const narrow = !!useVisitMode()
   const surface = useMemo(() => finish ? floorSurface(finish) : undefined, [finish])
   const [loaded, setLoaded] = useState<Texture | null>(null)
   useEffect(() => {
     if (finish !== 'parquet') return
     let current = true
-    void loadOak().then(texture => { if (current) setLoaded(texture) }, () => { /* Keep the procedural material. */ })
+    void loadOak(narrow).then(texture => { if (current) setLoaded(texture) }, () => { /* Keep the procedural material. */ })
     return () => { current = false }
-  }, [finish])
+  }, [finish, narrow])
   const oak = finish === 'parquet' ? loaded : null
   const shape = useMemo(() => {
     const outline = new Shape()
@@ -50,8 +52,8 @@ export function Floor({ polygon, color, elevation = 0, thickness = 0, finish, ti
         color={tint ?? (oak ? '#ebdacc' : surface ? '#ffffff' : color)}
         map={oak ?? surface?.color ?? null}
         bumpMap={oak ?? surface?.relief ?? null}
-        bumpScale={finish === 'parquet' ? 0.008 : 0.012}
-        roughness={oak ? .43 : surface?.roughness ?? 0.95}
+        bumpScale={finish === 'parquet' ? (narrow ? .003 : .008) : .012}
+        roughness={oak ? (narrow ? .36 : .43) : surface?.roughness ?? 0.95}
       />
     </mesh>
   )

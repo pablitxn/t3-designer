@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "orane-78",
+  "label": "Orane · Atmosphera · Ø 78 cm",
+  "kind": "pendant-light",
+  "units": "meters",
+  "dimensions": [0.78, 0.85, 0.78],
+  "parameters": { "sku": "202688" },
+  "material": { "baseColor": "#d9b786", "roughness": 0.81 },
+  "source": {
+    "url": "https://www.atmosphera.com/fr/p/suspension--orane--92365.html",
+    "description": "Lámpara colgante Orane de rafia natural beige sobre estructura de acero, con cable blanco regulable y portalámparas E27.",
+    "dimensionalStatus": "estimated",
+    "notes": [
+      "Atmosphera · ref. 202688. Pantalla de Ø 78 × 12 cm, florón de Ø 12 × 2,5 cm, portalámparas de Ø 5,7 × 7,1 cm y cable útil de 80 cm.",
+      "La caída incluye una bombilla de filamento de Ø 9,5 cm de ejemplo. Se vende por separado. La forma de las ondas, el tejido, el tono y la posición son aproximaciones a partir de las fotos."
+    ]
+  }
+}

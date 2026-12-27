@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "hm-1277534002",
+  "label": "H&M HOME · Lámpara de pie de papel de arroz",
+  "kind": "floor-lamp",
+  "units": "meters",
+  "dimensions": [0.369, 1.214, 0.369],
+  "parameters": { "sku": "1277534002" },
+  "material": { "baseColor": "#f0e5cf", "roughness": 0.88 },
+  "source": {
+    "url": "https://www2.hm.com/fr_fr/productpage.1277534002.html",
+    "description": "Lámpara de pie H&M HOME de papel de arroz beige claro sobre tres patas de acero negro, con interruptor de pie.",
+    "dimensionalStatus": "manufacturer-specified",
+    "notes": [
+      "Ref. 1277534002. Altura 121,4 cm, diámetro 36,9 cm y cable de 160 cm. Tres casquillos E14 para LED de hasta 6 W cada uno. Las bombillas se venden por separado.",
+      "Perfil, pliegues, tono y estructura interior estimados a partir de las fotos. El cable está recogido bajo la lámpara para poder moverla en el plano. Las bombillas y la luz cálida son ilustrativas."
+    ]
+  }
+}

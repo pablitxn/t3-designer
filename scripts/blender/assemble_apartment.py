@@ -10,7 +10,7 @@ import bpy
 import json
 import math
 import random
-from mathutils import Vector
+from mathutils import Matrix, Vector
 ROOT=Path(__file__).resolve().parents[2]
 OWNER='t3.current-assembly.v1'
 SOURCE=ROOT/'assets/blender/t3-current-state.blend'
@@ -202,7 +202,26 @@ def openings(data):
             box('Balcony baluster',(.018,.97,.018),(x,.5,z),'iron','Openings and trim',bevel=.001);x+=.14
 
 
+def place_fixture(parent, fixture, natural):
+    """Match the web editor's YXZ transform after converting to Z-up."""
+    location = Vector(xyz(fixture['position']))
+    pitch, roll = fixture.get('pitch', 0), fixture.get('roll', 0)
+    if not pitch and not roll:
+        parent.location = location
+        parent.rotation_euler.z = fixture['rotation']
+        return
+    rotation = (Matrix.Rotation(fixture['rotation'], 3, 'Z')
+                @ Matrix.Rotation(pitch, 3, 'X')
+                @ Matrix.Rotation(-roll, 3, 'Y'))
+    width, height, depth = fixture.get('dimensions', natural)
+    parent.scale = (width / natural[0], depth / natural[2], height / natural[1])
+    projected = sum(abs(axis) * size for axis, size in zip(rotation[2], (width, depth, height)))
+    parent.rotation_euler = rotation.to_euler()
+    parent.location = location + Vector((0, 0, projected / 2)) - rotation @ Vector((0, 0, height / 2))
+
+
 def fixtures(data, asset_paths=None):
+    sizes = {asset['id']: asset['dimensions'] for asset in data['assets']}
     for f in data['fixtures']:
         p=asset_paths[f['assetId']] if asset_paths is not None else ROOT/'apps/web/public/models/current'/(f['assetId']+'.glb')
         previous=set(scene.objects)
@@ -214,7 +233,7 @@ def fixtures(data, asset_paths=None):
             for c in list(o.users_collection):c.objects.unlink(o)
             collections['Current fixtures'].objects.link(o);o['owner']=OWNER
             if not o.parent:o.parent=parent
-        parent.location=xyz(f['position']);parent.rotation_euler.z=f['rotation']
+        place_fixture(parent, f, sizes[f['assetId']])
     # Existing continuous timber counter continues over the washer.
     washer=next((f for f in data['fixtures'] if f['id']=='b-washer'),None)
     if washer:

@@ -1,6 +1,8 @@
 # Application settings
 
-The header's Settings button opens one native modal for global preferences.
+The signed-in header's avatar opens **Settings**. The dialog shows the account
+name, email and balance. Select the pencil to edit the browser's avatar. The
+account initial is the default when no avatar has been selected.
 The layout and interaction pattern are adapted from the sibling
 `denicheur-breizh/packages/design-system/src/SettingsDialog.tsx`: a section sidebar
 on desktop, horizontal section navigation on small screens, and automatic changes.
@@ -13,16 +15,21 @@ Changes take effect immediately, persist locally, and synchronize across tabs on
 the same origin. If storage is blocked, changes still apply to the current page
 and the modal reports that they could not be saved.
 
-`ApplicationSettings` owns the entry point and preference adapters.
+`SettingsTrigger` and `ApplicationSettingsDialog` are shared by the guest and
+account entry points. `AccountSettings` adds the signed-in profile and sections.
 `SettingsDialog` accepts `SettingsSection[]` with stable IDs, localized titles,
 optional descriptions/icons, and React content; use its `sections` prop to add
 future groups. Visited sections remain mounted until the dialog closes.
 `SettingsRow` connects each native control to its label and description.
-Authenticated private workspaces also supply a **Usage** section, reusing the
-usage report with a compact layout inside the dialog. The report loads only when
-that section is visited, so checking credits and model tokens preserves the
-open project and unsaved edits. Public/demo and signed-out settings do not show
-account usage. See [generation consumption](credits-billing.md#consumo-privado-de-generaciones).
+**Archived projects**, the wallet, usage report, invitation controls and
+**Sign out** live in **Settings**. Owners can restore or permanently delete a
+project from [the archive](private-projects.md#archive-and-permanent-deletion).
+Escape in a nested deletion dialog cancels only that confirmation. Opening
+the dialog preserves the project URL and unsaved edits. The profile, wallet and
+invitation terms share a credit summary. The report loads on the first visit
+to **Usage**. Direct links to `/app/archive`, `/app/credits`, `/app/usage` and `/app/users` open
+the corresponding section when the account has access. Guest settings omit
+account data. See [generation consumption](credits-billing.md#consumo-privado-de-generaciones).
 Escape, the close button, and backdrop clicks dismiss the dialog; keyboard focus
 stays inside while open and returns to the entry button on close.
 

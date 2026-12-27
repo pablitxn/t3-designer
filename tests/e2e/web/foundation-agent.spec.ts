@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { foundationAgentFixture as fixture, projectPath } from './foundation-agent-fixture'
+import { action, projectDetails, projectTools } from './studio-helpers'
 import { creditFixture } from './credit-fixture'
 
 test.use({ locale: 'es-AR' })
@@ -170,13 +171,23 @@ test('project recovery points restore a full saved project using the current rev
   const server = await fixture(page)
   server.makeReady()
   await page.goto(projectPath)
+  await projectTools(page)
   await page.getByText('Puntos de recuperación del proyecto', { exact: true }).click()
   await expect(page.getByText('Revisión 1 · Antes de reemplazar la vivienda', { exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await projectDetails(page)
   await page.getByRole('textbox', { name: 'Notas del proyecto', exact: true }).fill('Cambio sin guardar.')
+  await page.keyboard.press('Escape')
+  await projectTools(page)
   await expect(page.getByRole('button', { name: 'Restaurar este proyecto', exact: true })).toBeDisabled()
-  await page.getByRole('button', { name: 'Guardar cambios', exact: true }).click()
+  await page.keyboard.press('Escape')
+  await action(page, 'Guardar cambios').click()
   await expect(page.getByText('Cambios guardados.', { exact: true })).toBeVisible()
-  await page.getByRole('button', { name: 'Restaurar este proyecto', exact: true }).click()
+  await projectTools(page)
+  await action(page, 'Restaurar este proyecto').click()
+  await expect.poll(() => server.restores.length).toBe(1)
+  await page.keyboard.press('Escape')
+  await projectDetails(page)
   await expect(page.getByRole('textbox', { name: 'Notas del proyecto', exact: true })).toHaveValue('Distribución anterior recuperada.')
   expect(server.restores).toEqual([{ checkpointId: server.checkpoints[0].id, revision: 2 }])
   expect(server.confirmations[0]).toContain('Primero se conserva el proyecto actual')
@@ -189,6 +200,7 @@ test('a ready project keeps original plans inspectable and sends a new source th
   server.makeReady(true)
   const before = server.saved()
   await page.goto(projectPath)
+  await projectTools(page)
   await page.locator('summary').filter({ hasText: /^Planos y fuentes originales$/ }).click()
   await expect(page.getByRole('heading', { name: 'Planos y fuentes originales', exact: true })).toBeVisible()
   await expect(page.getByLabel('Dirección de la propiedad', { exact: true })).toHaveValue('Calle del Parque 100, Córdoba')
@@ -224,8 +236,12 @@ test('both independently generated and accepted foundations unlock the ready mul
     }
   }
   await expect(page.getByRole('region', { name: 'Diseñá tu departamento', exact: true })).toBeVisible()
+  await action(page, 'Más herramientas').click()
   await expect(page.getByRole('combobox', { name: 'Planta', exact: true }).locator('option')).toHaveCount(2)
-  await expect(page.getByRole('combobox', { name: /^Objetos colocados/ })).toHaveText('—')
+  await page.keyboard.press('Escape')
+  await action(page, 'Muebles').click()
+  await expect(page.locator('.furniturePanel .smallover')).toContainText('Todo el departamento · 0')
+  await expect(page.locator('.furniturePanel button.row')).toHaveCount(0)
   await expect(page.getByRole('heading', { name: 'Las bases de tu proyecto', exact: true })).toHaveCount(0)
   expect(server.saved().foundations?.dwelling.status).toBe('ready')
   expect(server.saved().foundations?.building.status).toBe('ready')
@@ -234,5 +250,6 @@ test('both independently generated and accepted foundations unlock the ready mul
   expect(server.confirmations).toHaveLength(2)
   await page.reload()
   await expect(page.getByRole('region', { name: 'Diseñá tu departamento', exact: true })).toBeVisible()
+  await action(page, 'Más herramientas').click()
   await expect(page.getByRole('combobox', { name: 'Planta', exact: true }).locator('option')).toHaveCount(2)
 })

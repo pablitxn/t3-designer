@@ -52,8 +52,22 @@
 !scripts/ci/smoke-blender-runtime.mjs
 !scripts/blender/
 !scripts/blender/generate_asset.py
+!scripts/blender/monstera_recipe.py
+!scripts/blender/selje_recipe.py
+!scripts/blender/twins_recipe.py
+!scripts/blender/gaia_recipe.py
+!scripts/blender/anna_recipe.py
+!scripts/blender/kana_recipe.py
 !scripts/blender/procedural_recipe.py
 !scripts/blender/strandmon_recipe.py
+!scripts/blender/couchie_recipe.py
+!scripts/blender/cameron_recipe.py
+!scripts/blender/brimnes_recipe.py
+!scripts/blender/laia_recipe.py
+!scripts/blender/hm_rice_lamp_recipe.py
+!scripts/blender/orane_recipe.py
+!scripts/blender/current/
+!scripts/blender/current/finishes.py
 !scripts/blender/upholstery.py
 !scripts/blender/validate_assets.py
 

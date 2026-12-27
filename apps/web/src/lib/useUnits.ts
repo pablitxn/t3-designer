@@ -60,7 +60,15 @@ export function useUnits() {
       toMeters: (value: number) => toMeters(value, system),
       formatLength: (meters: number, digits = 2) => `${formatNumber(toDisplayLength(meters, system), digits)} ${lengthUnit}`,
       formatArea: (squareMeters: number, digits = 2) => `${formatNumber(toDisplayArea(squareMeters, system), digits)} ${areaUnit}`,
-      formatDimensions: (meters: readonly number[], digits = 0) => `${meters.map(value => formatNumber(system === 'imperial' ? toDisplayLength(value, system) * 12 : value * 100, digits)).join(' × ')} ${system === 'imperial' ? 'in' : 'cm'}`,
+      formatDimensions: (meters: readonly number[], digits: number | 'compact' = 0) => {
+        const parts = meters.map(value => {
+          const length = system === 'imperial' ? toDisplayLength(value, system) * 12 : value * 100
+          if (digits !== 'compact') return formatNumber(length, digits)
+          const rounded = Math.round(length * 10) / 10
+          return formatNumber(rounded, Number.isInteger(rounded) ? 0 : 1)
+        })
+        return `${parts.join(' × ')} ${system === 'imperial' ? 'in' : 'cm'}`
+      },
     }
   }, [formatNumber, system])
 }

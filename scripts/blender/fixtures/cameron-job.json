@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "cameron-140-nude",
+  "label": "Cameron · sweeek · 140 × 190",
+  "kind": "storage-bed",
+  "units": "meters",
+  "dimensions": [1.535, 1.02, 2.06],
+  "parameters": { "sku": "IBEDCAM140BCND" },
+  "material": { "baseColor": "#cfaf93", "roughness": 0.88 },
+  "source": {
+    "url": "https://www.sweeek.fr/product/lit-coffre-sommier-a-lattes-et-tete-de-lit-nude-1",
+    "description": "Cama con arcón y respaldo curvo en bouclé nude. Somier elevable de 24 lamas para colchón de 140 × 190 cm. El colchón y la ropa de cama se muestran solo en el departamento.",
+    "dimensionalStatus": "manufacturer-specified",
+    "notes": [
+      "sweeek · IBEDCAM140BCND · 26/12/2026. Exterior de 153,5 × 206 cm, altura de 102 cm y respaldo de 8 cm de espesor. Interior del arcón de 141,5 × 193 × 20 cm.",
+      "El color, la curva, las costuras, la cara posterior y el recorrido de los herrajes se estimaron a partir de las fotos. La apertura es ilustrativa."
+    ]
+  }
+}

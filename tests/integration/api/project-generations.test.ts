@@ -69,7 +69,7 @@ for (const dialect of process.env.TEST_DATABASE_URL ? ['sqlite', 'postgres'] : [
       assert.equal((await f.credits.summary(f.alice.id)).balance, 50)
       await assert.rejects(f.generations.create(f.alice, { ...input, name: 'Different' }, key), error => error instanceof AccountError && error.status === 409)
       assert.throws(() => f.generations.get(f.bob.id, jobs[0].id), error => error instanceof AccountError && error.status === 404)
-      assert.deepEqual(f.generations.list(f.bob.id), [])
+      assert.deepEqual(await f.generations.list(f.bob.id), [])
       await assert.rejects(f.generations.cancel(f.bob.id, jobs[0].id), error => error instanceof AccountError && error.status === 404)
       blocked.release()
       await until(async () => (await f.credits.reservation(`architecture:${jobs[0].id}`))?.state === 'committed')
@@ -79,6 +79,23 @@ for (const dialect of process.env.TEST_DATABASE_URL ? ['sqlite', 'postgres'] : [
       assert.equal((await f.generations.create(f.alice, input, key)).id, jobs[0].id)
       assert.equal((await f.credits.summary(f.alice.id)).balance, 50)
       assert.equal(calls, 1)
+    })
+
+    await t.test('the generation history only links to projects that are still active', async t => {
+      const f = await fixture(t, dialect)
+      const job = await f.generations.create(f.alice, input, randomUUID())
+      await until(() => f.generations.get(f.alice.id, job.id).status === 'completed')
+      const link = async () => (await f.generations.list(f.alice.id))[0].projectId
+      assert.equal(await link(), job.id)
+      const change = (archivedAt: string | null) => f.database.db.updateTable('t3_project')
+        .set({ archivedAt }).where('id', '=', job.id).execute()
+      await change(new Date().toISOString())
+      assert.equal(await link(), null)
+      await change(null)
+      assert.equal(await link(), job.id)
+      await f.database.db.deleteFrom('t3_project').where('id', '=', job.id).execute()
+      assert.equal(await link(), null)
+      assert.equal((await f.generations.list(f.alice.id))[0].status, 'completed')
     })
 
     await t.test('concurrent spending, queued cancellation and new attempts cannot overspend or lose credits', async t => {

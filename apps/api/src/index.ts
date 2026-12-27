@@ -54,6 +54,10 @@ async function main() {
   const references = new ReferenceLibrary(directory, { beforeSave: bytes => ensureLibraryCapacity(directory, config.libraryMaxBytes, capacityReserve + bytes) })
   const projects = await createProjects({
     database, accounts, bundledScenePath: resolve(root, 'assets/scenes/t3-project.json'),
+    purgeProjectData: async (projectId): Promise<boolean> => {
+      store.detachProject(projectId)
+      return foundationAgent.purgeProject(projectId)
+    },
     validatePlanReference: async (_user, projectId, referenceId) => store.hasProjectReference(projectId, referenceId)
       && !!await references.get(referenceId) && !!await references.file(referenceId),
     clonePlanReferences: async (sourceId, targetId, _user, foundations) => {
@@ -98,6 +102,7 @@ async function main() {
     generate: createFoundationGenerator({ references }),
   })
   await foundationAgent.recover()
+  await projects.flushProjectCleanup().catch(() => console.error('Project cleanup deferred until reconciliation'))
   const worker = new AssetWorker({ usage,
     store, directory, planner: planAsset, renderer: createRenderer(root), reviewer: reviewAsset, referenceLoader: references.prepare.bind(references),
     beforeRender: () => ensureLibraryCapacity(directory, config.libraryMaxBytes),
@@ -131,6 +136,7 @@ async function main() {
   const server = createApi({ usage: { report: (userId, query) => usage.report(database, userId, query) }, store, worker, health, references, access: accounts, projects, publicOrigin: config.publicURL, production: config.production, generation: config.generation, credits, metering, projectGenerations, foundationAgent, billing, billingWebhookSecret: config.billing.webhookSecret })
   const reconciliation = setInterval(() => {
     void metering.exclusive(async () => { await metering.recover(); await projectGenerations.reconcile(); await foundationAgent.reconcile() }).catch(() => console.error('Credit reconciliation temporarily unavailable'))
+    void projects.flushProjectCleanup().catch(() => console.error('Project cleanup deferred until reconciliation'))
   }, 30000)
   reconciliation.unref()
   let closing = false

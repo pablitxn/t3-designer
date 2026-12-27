@@ -1,4 +1,4 @@
-import type { Apartment, HomeSurvey, Point2D, ProjectSnapshot, SurveyKey } from '@t3-designer/scene-schema'
+import { fixtureDimensions, type Apartment, type HomeSurvey, type Point2D, type ProjectSnapshot, type SurveyKey } from '@t3-designer/scene-schema'
 import { useLocale } from '../../i18n/useLocale'
 import { type Group, roomName, surveyCopy } from './copy'
 import { estimated, planDimensions, readings } from './measurements'
@@ -67,7 +67,8 @@ export function SurveyPlan({ scene, survey, group, onSelect }: {
     })}
     <g pointerEvents="none" stroke="#506358" strokeWidth="1.6" fill="#faf7ec" opacity=".8">
       {scene.fixtures.map(item => {
-        const size = item.dimensions ?? assets.get(item.assetId)?.dimensions
+        const natural = assets.get(item.assetId)?.dimensions ?? item.dimensions
+        const size = natural && fixtureDimensions(item, natural)
         if (!size || item.position[1] > .3 || size[1] < .05) return null
         const w = size[0] * 100, d = size[2] * 100
         const round = /^(marius|gladom|monstera|sansevieria)/.test(item.assetId)

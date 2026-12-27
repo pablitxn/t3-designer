@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
 import { apartmentBounds } from '@t3-designer/geometry'
 import { ProjectSnapshotSchema } from '@t3-designer/scene-schema'
-import { PerspectiveCamera, Vector3 } from 'three'
+import { action, dismissTools, inspectItem, openCustomizationSection } from './studio-helpers'
 import type { Project } from '../../../apps/web/src/private/api'
 
 // This suite deliberately exercises a real software WebGL context. Other browser
@@ -52,7 +52,10 @@ async function frames(page: Page) {
 async function openScene(page: Page, mode: '3d' | 'top') {
   const model = page.waitForResponse(response => response.url().endsWith('/models/current/fridge-freezer.glb') && response.ok())
   await page.goto(`/app/projects/${projectId}`)
-  await expect(page.getByLabel('Variantes del departamento')).toBeVisible({ timeout: 30_000 })
+  await action(page, 'Opciones de vista').click()
+  await page.getByLabel('Ajuste al mover').selectOption('0.1')
+  await dismissTools(page)
+  await inspectItem(page, source.fixtures[0].id)
   if (mode === 'top') await page.getByRole('button', { name: 'Plano', exact: true }).click()
   const canvas = page.locator('.editor-scene canvas')
   await expect(canvas).toBeVisible({ timeout: 30_000 })
@@ -61,14 +64,8 @@ async function openScene(page: Page, mode: '3d' | 'top') {
   await model
   await frames(page)
   const rect = (await canvas.boundingBox())!
-  const span = Math.max(bounds.depth, bounds.width / (rect.width / rect.height), 2)
-  const camera = new PerspectiveCamera(42, rect.width / rect.height, .05, 500)
-  camera.position.set(bounds.center[0] + (mode === 'top' ? 0 : span * .65), span * (mode === 'top' ? 1.6 : 1.2), bounds.center[1] + (mode === 'top' ? .01 : span * .85))
-  camera.lookAt(bounds.center[0], source.geometry.floor.elevation, bounds.center[1])
-  camera.updateMatrixWorld()
-  const asset = source.assets.find(asset => asset.id === source.fixtures[0].assetId)!
-  const projected = new Vector3(initial[0], initial[1] + asset.dimensions[1] / 2, initial[2]).project(camera)
-  const point = { x: rect.x + (projected.x + 1) * rect.width / 2, y: rect.y + (1 - projected.y) * rect.height / 2 }
+  // The only fixture occupies the center of the test apartment.
+  const point = { x: rect.x + rect.width / 2, y: rect.y + rect.height * (mode === 'top' ? .5 : .37) }
   await page.mouse.click(point.x, point.y)
   await expect(page.getByLabel('X (m)', { exact: true })).toHaveValue(String(Number(initial[0].toFixed(3))))
   await frames(page)
@@ -103,7 +100,7 @@ test('a real WebGL drag previews without history, commits once, snaps and persis
   expect(server.writes()).toBe(1)
   expect(server.saved().scene.fixtures[0].position).toEqual([movedX, .015, movedZ])
   await page.reload()
-  await page.getByRole('combobox', { name: /Objetos colocados/ }).selectOption(source.fixtures[0].id)
+  await inspectItem(page, source.fixtures[0].id)
   await expect(page.getByLabel('X (m)', { exact: true })).toHaveValue(String(movedX))
   await expect(page.getByLabel('Z (m)', { exact: true })).toHaveValue(String(movedZ))
 })
@@ -162,10 +159,7 @@ test('WebGL shows warm/cool room lighting, finish changes and window coverings',
   const canvas = page.locator('.editor-scene canvas')
   await expect(canvas).toBeVisible({ timeout: 30_000 })
   await page.waitForLoadState('networkidle')
-  const section = async (title: string) => {
-    const summary = page.locator('summary').filter({ hasText: title })
-    if (!await summary.evaluate(element => element.parentElement?.hasAttribute('open'))) await summary.click()
-  }
+  const section = (title: string) => openCustomizationSection(page, title)
   const capture = async (name: string) => {
     await canvas.scrollIntoViewIfNeeded()
     await frames(page)
@@ -175,7 +169,7 @@ test('WebGL shows warm/cool room lighting, finish changes and window coverings',
     return pixels
   }
   await section('Iluminación')
-  await page.getByLabel('Luz natural', { exact: true }).uncheck()
+  await page.getByRole('switch', { name: 'Luz natural' }).click()
   const unlit = await capture('unlit')
   await page.getByRole('combobox', { name: 'Ambiente para la nueva luz', exact: true }).selectOption('living')
   await page.getByRole('button', { name: /Añadir punto de luz$/ }).click()
@@ -184,16 +178,18 @@ test('WebGL shows warm/cool room lighting, finish changes and window coverings',
   await page.getByRole('button', { name: /^Blanca fría/ }).click()
   const cool = await capture('cool')
   expect(cool.equals(warm)).toBe(false)
-  await page.getByLabel('Luces artificiales', { exact: true }).uncheck()
+  await page.getByRole('switch', { name: 'Luces del departamento' }).click()
   const off = await capture('off')
   expect(off.equals(cool)).toBe(false)
-  await page.getByLabel('Luz natural', { exact: true }).check()
+  await page.getByRole('switch', { name: 'Luz natural' }).click()
   await section('Paredes y pisos')
   await page.getByRole('combobox', { name: 'Terminación del piso', exact: true }).selectOption('concrete')
   await capture('concrete')
   await page.getByRole('button', { name: 'Color de pared: Salvia', exact: true }).first().click()
   await page.getByRole('combobox', { name: 'Terminación del piso', exact: true }).selectOption('parquet')
-  await page.getByLabel('Mostrar paredes completas', { exact: true }).check()
+  await dismissTools(page)
+  await action(page, 'Opciones de vista').click()
+  await page.getByRole('switch', { name: 'Mostrar paredes completas' }).click()
   await section('Puertas y ventanas')
   const beforeCover = await capture('finishes')
   await page.getByRole('combobox', { name: 'Cortina o persiana', exact: true }).selectOption('curtain')
@@ -205,4 +201,41 @@ test('WebGL shows warm/cool room lighting, finish changes and window coverings',
   await frames(page)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   expect(errors).toEqual([])
+})
+
+test('the hand and live rulers navigate the same scene without changing fixtures', { tag: '@webgl' }, async ({ page }) => {
+  const server = await projectServer(page)
+  const { canvas } = await openScene(page, '3d')
+  await page.keyboard.press('m')
+  const rulers = page.locator('.rulers')
+  await expect(rulers.locator('.local:visible').first()).toBeVisible()
+  await page.keyboard.press('h')
+  await expect(page.getByRole('button', { name: /Mover cámara sin mover muebles/ })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.editing')).toHaveCount(0)
+  await expect(rulers.locator('text:visible').first()).toBeVisible()
+  await frames(page)
+  const rect = (await canvas.boundingBox())!
+  const before = await canvas.screenshot()
+  await page.mouse.move(rect.x + rect.width * .5, rect.y + rect.height * .37)
+  await page.mouse.down()
+  await page.mouse.move(rect.x + rect.width * .64, rect.y + rect.height * .33, { steps: 6 })
+  await page.mouse.up()
+  await frames(page)
+  expect((await canvas.screenshot()).equals(before)).toBe(false)
+  await action(page, 'Acercar').click()
+  await expect(action(page, 'Restablecer zoom')).toHaveText('120%')
+  await expect(rulers.locator('text:visible').first()).toBeVisible()
+  await action(page, 'Encuadrar').click()
+  await expect(action(page, 'Restablecer zoom')).toHaveText('100%')
+  await action(page, 'Todo el departamento').click()
+  await page.locator('.roompop .row').nth(1).click()
+  await expect(page.locator('.roomButton')).not.toHaveAttribute('aria-label', 'Todo el departamento')
+  await expect(rulers.locator('text:visible').first()).toBeVisible()
+  await page.keyboard.press('v')
+  await expect(page.locator('.locknotice')).toHaveCount(0)
+  await page.keyboard.press('m')
+  await expect(rulers).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /Deshacer/ })).toBeDisabled()
+  await expect(action(page, 'Guardar cambios')).toBeDisabled()
+  expect(server.writes()).toBe(0)
 })

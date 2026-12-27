@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import type { Apartment, DesignCustomization, Point2D } from '@t3-designer/scene-schema'
 import { roomFinish } from '../materials/surfaces'
+import { floorFinishOffset } from '../lib/fixture-sizing'
 import { Floor } from './Floor'
 
 type Surface = { polygon: Point2D[]; elevation: number; thickness: number }
@@ -16,7 +17,7 @@ export function ApartmentSurfaces({ apartment, floor, ceiling, customization, in
     <Floor polygon={region.polygon} holes={floorHoles} color="#c5c6b9" elevation={region.floorElevation} thickness={floor.thickness} />
     {apartment.rooms.map(room => {
       const finish = customization?.floors[room.id]
-      return <Floor key={room.id} polygon={room.polygon} clipPolygon={apartment.floorRegions?.length ? region.polygon : undefined} holes={floorHoles} color={room.color} elevation={region.floorElevation + .006}
+      return <Floor key={room.id} polygon={room.polygon} clipPolygon={apartment.floorRegions?.length ? region.polygon : undefined} holes={floorHoles} color={room.color} elevation={region.floorElevation + floorFinishOffset}
         finish={finish ? (finish.material === 'concrete' ? undefined : finish.material) : roomFinish(room.id)} tint={finish?.color} />
     })}
     {includeCeiling && ceiling && <Floor polygon={region.polygon} holes={ceilingHoles} color="#ecebe2" elevation={region.ceilingElevation + ceiling.thickness} thickness={ceiling.thickness} />}

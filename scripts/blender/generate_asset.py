@@ -14,10 +14,19 @@ import math
 from pathlib import Path
 import re
 import sys
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 ROOT = Path(__file__).resolve().parents[2]
 RECIPE_VERSION = 1
+MONSTERA_PAGE = 'https://www.vertbaudet.fr/tapis-xl-coton-lavable-feuille-monstera-vert.htm'
+TWINS_URL = 'https://www.maisonsdumonde.com/FR/fr/p/tables-gigognes-en-marbre-et-chene-twins-166089.htm'
+TWINS_DIMENSIONS = {'large': [.50, .45, .50], 'small': [.40, .40, .40]}
+KANA_PAGE = 'https://www.sklum.com/fr/acheter-lot-de-4-chaises/219117-pack-de-4-chaises-de-salle-a-manger-rembourrees-et-en-acier-kana.html'
+LAIA_DIMENSIONS = {'vertical': [.58, 1.14, .05], 'horizontal': [1.14, .58, .05]}
+COUCHIE_DIMENSIONS = {
+    'sofa': [2, .72, 1], 'lounge': [2, .54, 2],
+    'single': [2, .36, 1], 'double': [2, .18, 2],
+}
 
 
 def emit_event(kind, message, detail=None):
@@ -40,8 +49,8 @@ def validate_request(data):
         raise ValueError('Asset request must be an object')
     if type(data.get('schemaVersion')) is not int or data['schemaVersion'] != 1:
         raise ValueError('Unsupported asset request schemaVersion')
-    if data.get('kind') not in ('table', 'wingback-chair', 'procedural') or data.get('units') != 'meters':
-        raise ValueError('Supported recipes are table/wingback-chair/procedural with units=meters')
+    if data.get('kind') not in ('table', 'nightstand', 'nesting-table', 'dining-table', 'dining-chair', 'wingback-chair', 'storage-bed', 'modular-sofa', 'wall-mirror', 'pendant-light', 'floor-lamp', 'rug', 'procedural') or data.get('units') != 'meters':
+        raise ValueError('Supported recipes are table/nightstand/nesting-table/dining-table/dining-chair/wingback-chair/storage-bed/modular-sofa/wall-mirror/pendant-light/floor-lamp/rug/procedural with units=meters')
     if not isinstance(data.get('id'), str) or not re.fullmatch(r'[a-z][a-z0-9-]{0,63}', data['id']):
         raise ValueError('Asset id must be a safe lowercase identifier')
     if not isinstance(data.get('label'), str) or not data['label'].strip():
@@ -49,8 +58,8 @@ def validate_request(data):
     dimensions = data.get('dimensions')
     if not isinstance(dimensions, list) or len(dimensions) != 3:
         raise ValueError('dimensions must contain width, height, depth in metres')
-    for value in dimensions:
-        finite_number(value, 'dimensions', .05, 20)
+    for axis, value in enumerate(dimensions):
+        finite_number(value, 'dimensions', .015 if axis == 1 and data['kind'] == 'rug' else .05, 20)
     width, height, depth = dimensions
     parameters = data.get('parameters')
     if not isinstance(parameters, dict):
@@ -63,12 +72,90 @@ def validate_request(data):
             raise ValueError('Legs overlap; reduce legInset or legWidth')
         if height - top < .02:
             raise ValueError('Table legs must have positive usable height')
+    elif data['kind'] == 'rug':
+        link = data['source'].get('url') if isinstance(data.get('source'), dict) else None
+        if not isinstance(link, str) or not link.startswith(MONSTERA_PAGE + '?'):
+            raise ValueError('The Monstera Leaf rug requires its Vertbaudet reference')
+        query = parse_qs(urlparse(link).query, keep_blank_values=True)
+        if (parameters != {'sku': 'C-MONSTERA'} or dimensions != [1.2, .015, 1.6]
+                or query.get('ProductId') != ['341003745'] or query.get('FiltreCouleur') != ['1321']
+                or query.get('FiltreTaille', ['TU']) != ['TU']):
+            raise ValueError('The green Monstera Leaf rug must match product 341003745 at its published size')
+    elif data['kind'] == 'nesting-table':
+        size = parameters.get('size')
+        link = data['source'].get('url') if isinstance(data.get('source'), dict) else None
+        if (not isinstance(size, str) or dimensions != TWINS_DIMENSIONS.get(size)
+                or parameters != {'sku': '166089', 'size': size}
+                or not isinstance(link, str) or re.split('[?#]', link, maxsplit=1)[0] != TWINS_URL):
+            raise ValueError('The Twins table must match reference 166089 and its selected size')
+    elif data['kind'] == 'nightstand':
+        link = data['source'].get('url') if isinstance(data.get('source'), dict) else None
+        if (parameters != {'model': 'selje-white'} or dimensions != [.46, .555, .37]
+                or not isinstance(link, str) or not re.fullmatch(
+                    r'https://(?:www\.)?etsy\.com/(?:[a-z]{2}(?:-[a-z]{2})?/)?listing/4512025014(?:/[a-zA-Z0-9-]+)?/?(?:[?#].*)?', link)):
+            raise ValueError('The white SELJE nightstand must match listing 4512025014 and its footprint')
+    elif data['kind'] == 'dining-chair':
+        link = data['source'].get('url') if isinstance(data.get('source'), dict) else None
+        if parameters.get('sku') == '219117-616528':
+            if (parameters != {'sku': '219117-616528'} or dimensions != [.49, .79, .51]
+                    or not isinstance(link, str) or not link.startswith(KANA_PAGE + '?')
+                    or parse_qs(urlparse(link).query, keep_blank_values=True).get('id_c') != ['616528']):
+                raise ValueError('The SKLUM Kana chair must match variant 219117-616528 and its individual dimensions')
+        elif (parameters != {'sku': '516394-005'} or dimensions != [.54, .81, .565]
+              or not isinstance(link, str)
+              or not link.startswith('https://sostrenegrene.com/fr/produits/mobilier/chaise-en-velours-p-621382e?')
+              or parse_qs(urlparse(link).query, keep_blank_values=True).get('variant') != ['516394-005']):
+            raise ValueError('ANNA requires the Pine Green variant 516394-005 and the full 56.5 cm depth')
+    elif data['kind'] == 'dining-table':
+        link = data['source'].get('url') if isinstance(data.get('source'), dict) else None
+        if (parameters != {'sku': '16481'} or dimensions != [1.1, .75, 1]
+                or not isinstance(link, str) or not re.fullmatch(
+                    r'https://www\.amazon\.fr/(?:IDMarket-Table-Manger-Personnes-Plateau/)?dp/B0DSR63V1T(?:/ref=[^?#]*)?/?(?:[?#].*)?', link)):
+            raise ValueError('This dining table recipe requires the IDMarket GAIA 110 cm in white')
+    elif data['kind'] == 'pendant-light':
+        source = data.get('source')
+        url = source.get('url') if isinstance(source, dict) else None
+        if (parameters != {'sku': '202688'} or width != .78 or depth != .78 or not .30 <= height <= 1
+                or not isinstance(url, str)
+                or re.split('[?#]', url, maxsplit=1)[0] != 'https://www.atmosphera.com/fr/p/suspension--orane--92365.html'):
+            raise ValueError('The Orane pendant needs a 78 cm shade and a total drop of 30 to 100 cm')
     elif data['kind'] == 'wingback-chair':
         seat = parameters.get('seatDimensions')
         if not isinstance(seat, list) or len(seat) != 3:
             raise ValueError('seatDimensions must contain nominal width, top height, depth')
         for value, limit in zip(seat, dimensions):
             finite_number(value, 'seatDimensions', .10, limit)
+    elif data['kind'] == 'modular-sofa':
+        mode = parameters.get('mode')
+        source = data.get('source')
+        link = source.get('url') if isinstance(source, dict) else None
+        if (not isinstance(mode, str) or dimensions != COUCHIE_DIMENSIONS.get(mode)
+                or parameters != {'variant': '52495204876626', 'mode': mode}
+                or not isinstance(link, str) or not link.startswith('https://couchies.eu/products/couchie?')
+                or parse_qs(urlparse(link).query, keep_blank_values=True).get('variant') != ['52495204876626']):
+            raise ValueError('The Couchie Wine configuration must match its variant and dimensions')
+    elif data['kind'] == 'storage-bed':
+        link = data['source'].get('url') if isinstance(data.get('source'), dict) else None
+        if parameters == {'sku': '199.282.88'}:
+            if (dimensions != [1.86, .47, 2.06] or not isinstance(link, str)
+                    or re.split('[?#]', link, maxsplit=1)[0].removesuffix('/') != 'https://www.ikea.com/fr/fr/p/brimnes-cadre-lit-avec-rangement-blanc-luroey-s19928288'):
+                raise ValueError('The BRIMNES frame requires the white 180 x 200 LURÖY combination')
+        elif (parameters != {'sku': 'IBEDCAM140BCND'} or dimensions != [1.535, 1.02, 2.06]
+              or link != 'https://www.sweeek.fr/product/lit-coffre-sommier-a-lattes-et-tete-de-lit-nude-1'):
+            raise ValueError('This storage bed recipe is specific to the Cameron 140 x 190 in nude')
+    elif data['kind'] == 'floor-lamp':
+        if (parameters != {'sku': '1277534002'} or dimensions != [.369, 1.214, .369]
+                or not isinstance(data.get('source'), dict)
+                or data['source'].get('url') != 'https://www2.hm.com/fr_fr/productpage.1277534002.html'):
+            raise ValueError('The H&M HOME rice paper floor lamp requires article 1277534002 at its published size')
+    elif data['kind'] == 'wall-mirror':
+        orientation = parameters.get('orientation')
+        link = data['source'].get('url') if isinstance(data.get('source'), dict) else None
+        if (not isinstance(orientation, str) or dimensions != LAIA_DIMENSIONS.get(orientation)
+                or parameters != {'model': 'laia', 'orientation': orientation}
+                or not isinstance(link, str) or not re.fullmatch(
+                    r'https://www\.atmosphera\.com/fr/p/miroir-corde-organique--laia--87883\.html(?:[?&]queryID=[a-fA-F0-9]{32})?', link)):
+            raise ValueError('The Laia mirror must match the product and mounting orientation')
     else:
         parts = parameters.get('parts')
         if not isinstance(parts, list) or not 1 <= len(parts) <= 128:
@@ -128,15 +215,33 @@ def output_path(path):
     return resolved
 
 
+def load_recipe(name):
+    spec = importlib.util.spec_from_file_location(name, Path(__file__).with_name(name + '.py'))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def support_surfaces(request):
-    if request['kind'] != 'table':
+    if request['kind'] not in ('table', 'nightstand', 'nesting-table', 'dining-table'):
         return []
     width, height, depth = request['dimensions']
-    # Bevelled edges are excluded from the usable planar support area.
-    margin = min(.004, request['parameters']['topThickness'] / 4)
-    x, z = width / 2 - margin, depth / 2 - margin
+    if request['kind'] == 'nesting-table':
+        # Inscribe the usable area inside the eased marble edge.
+        radius = width / 2 - .003
+        polygon = [[radius * math.cos(i * math.tau / 64), radius * math.sin(i * math.tau / 64)]
+                   for i in range(64)]
+    elif request['kind'] == 'nightstand':
+        polygon = load_recipe('selje_recipe').support_polygon()
+    elif request['kind'] == 'dining-table':
+        polygon = load_recipe('gaia_recipe').support_polygon()
+    else:
+        # Bevelled edges are excluded from the usable planar support area.
+        margin = min(.004, request['parameters']['topThickness'] / 4)
+        x, z = width / 2 - margin, depth / 2 - margin
+        polygon = [[-x, -z], [x, -z], [x, z], [-x, z]]
     return [{'id': 'tabletop', 'position': [0, height, 0], 'normal': [0, 1, 0],
-             'polygon': [[-x, -z], [x, -z], [x, z], [-x, z]],
+             'polygon': polygon,
              'usage': 'placement-only; no load-bearing claim'}]
 
 
@@ -206,22 +311,36 @@ def generate(request, output, resolution, samples, preview):
                     (x * (width / 2 - inset - leg / 2), (height - top) / 2,
                      z * (depth / 2 - inset - leg / 2)), min(.002, leg / 4))
     else:
-        recipe_name = 'strandmon_recipe' if request['kind'] == 'wingback-chair' else 'procedural_recipe'
-        recipe_path = Path(__file__).with_name(recipe_name + '.py')
-        spec = importlib.util.spec_from_file_location(recipe_name, recipe_path)
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
+        recipe_name = {'wingback-chair': 'strandmon_recipe',
+                       'rug': 'monstera_recipe',
+                       'nightstand': 'selje_recipe',
+                       'storage-bed': 'brimnes_recipe' if request['parameters'].get('sku') == '199.282.88' else 'cameron_recipe',
+                       'nesting-table': 'twins_recipe',
+                       'pendant-light': 'orane_recipe',
+                       'dining-table': 'gaia_recipe',
+                       'dining-chair': 'kana_recipe' if request['parameters'].get('sku') == '219117-616528' else 'anna_recipe',
+                       'wall-mirror': 'laia_recipe',
+                       'floor-lamp': 'hm_rice_lamp_recipe',
+                       'modular-sofa': 'couchie_recipe', 'procedural': 'procedural_recipe'}[request['kind']]
+        module = load_recipe(recipe_name)
         parts, recipe = module.build(request, material)
-        recipe['recipeSha256'] = sha256(recipe_path)
+        recipe['recipeSha256'] = sha256(Path(module.__file__))
     bpy.ops.object.select_all(action='DESELECT')
     for obj in parts:
         obj.select_set(True)
     bpy.context.view_layer.objects.active = parts[0]
-    emit_event('modeling', 'Geometría creada', f'{len(parts)} piezas; exportando model.glb')
+    piece_count = len(parts)
+    if request['kind'] == 'modular-sofa':
+        piece_count = recipe['mattresses'] + recipe['cornerCushions'] + recipe['retainers']
+    emit_event('modeling', 'Geometría creada', f'{piece_count} piezas; exportando model.glb')
     glb = output / 'model.glb'
+    articulated = request['kind'] in ('storage-bed', 'nightstand')
+    animation = dict(export_animation_mode='SCENE', export_anim_scene_split_object=False,
+                     export_frame_range=True, export_current_frame=True) if articulated else {}
     bpy.ops.export_scene.gltf(filepath=str(glb), export_format='GLB', use_selection=True,
-                              use_active_scene=True, export_yup=True, export_apply=True,
-                              export_materials='EXPORT', export_cameras=False, export_lights=False)
+                              use_active_scene=True, export_yup=True, export_apply=not articulated,
+                              export_extras=articulated or request['kind'] in ('wall-mirror', 'pendant-light', 'floor-lamp'),
+                              export_materials='EXPORT', export_cameras=False, export_lights=False, **animation)
     emit_event('validation', 'Comprobando el modelo exportado', 'Dimensiones, origen y recursos del GLB')
     validation = audit_export(glb, request['dimensions'])
     emit_event('validation', 'Dimensiones y estructura verificadas',
@@ -242,8 +361,100 @@ def generate(request, output, resolution, samples, preview):
     camera.rotation_euler = (target - camera.location).to_track_quat('-Z', 'Y').to_euler()
     camera_data.type = 'ORTHO'
     camera_data.ortho_scale = size * 1.8
+    lights = [('Key', (1, -2, 3), 350), ('Fill', (-2, -1, 1.5), 150)]
+    if request['kind'] == 'rug':
+        # A steep oblique preserves the leaf shape while showing the rolled pile.
+        camera.location = target + Vector((1.36, -1.84, 3.32))
+        camera.rotation_euler = (target - camera.location).to_track_quat('-Z', 'Y').to_euler()
+        camera_data.ortho_scale = size * 1.08
+        lights = [('Window', (-1.65, -.8, 1.15), 64), ('Return', (1.4, .75, 2.1), 23)]
+        world.node_tree.nodes['Background'].inputs[1].default_value = .38
+        scene.view_settings.view_transform = 'Standard'
+    if request['kind'] == 'nesting-table':
+        # Opposite viewpoints keep the three tapered legs apart in each thumbnail.
+        side = -1 if request['parameters']['size'] == 'large' else 1
+        camera.location = target + Vector((.55*side, -3.2, 1.39)) * size
+        camera.rotation_euler = (target - camera.location).to_track_quat('-Z', 'Y').to_euler()
+        camera_data.ortho_scale = size * (1.42 if side < 0 else 1.52)
+        lights = [('Key', (-1.6, -2, 2.8), 155), ('Fill', (2, -1, 1.4), 65), ('Rim', (1, 2, 2), 95)]
+    if request['kind'] == 'pendant-light':
+        # A low view reveals the underside while keeping the entire cord in frame.
+        world.node_tree.nodes['Background'].inputs[1].default_value = .58
+        lights = [('Window', (-1.6, -2, 1.3), 98), ('Return', (1.7, -1, -.6), 38), ('Rim', (1, 2, 1.5), 86)]
+        camera.location = target + Vector((0, -3.2, -.095)) * size
+        camera.rotation_euler = (target - camera.location).to_track_quat('-Z', 'Y').to_euler()
+        camera_data.ortho_scale = size * 1.15
+        module.studio()
+    if request['kind'] == 'floor-lamp':
+        camera.location = target + Vector((.72, -3.4, .38))
+        camera.rotation_euler = (target - camera.location).to_track_quat('-Z', 'Y').to_euler()
+        camera_data.ortho_scale = size * 1.14
+        lights = [('Window', (-1.6, -1.5, 1.1), 105), ('Bounce', (1.7, -1, .2), 34), ('Rim', (1, 1.5, 1.5), 74)]
+    if request['kind'] == 'wall-mirror':
+        camera.location = target + Vector((1.05, -3.4, .49))
+        camera.rotation_euler = (target - camera.location).to_track_quat('-Z', 'Y').to_euler()
+        camera_data.ortho_scale = size * 1.16
+        lights = [('Key', (-1.9, -1.6, 1.7), 120), ('Fill', (2, -1, 1.1), 46), ('Rim', (-1, 2, 2), 80)]
+        module.studio(target)
+    if request['kind'] == 'dining-chair' and request['parameters']['sku'] == '219117-616528':
+        camera.location = target + Vector((-1.52, -2.62, .76)) * size
+        camera.rotation_euler = (target - camera.location).to_track_quat('-Z', 'Y').to_euler()
+        camera_data.ortho_scale = size * 1.28
+        scene.view_settings.look = 'AgX - Medium High Contrast'
+        world.node_tree.nodes['Background'].inputs[1].default_value = .32
+        lights = [('Key', (1.9, -1.7, 1.3), 130), ('Fill', (-2, -1, 1.4), 24), ('Rim', (-1, 2, 2), 78)]
+    elif request['kind'] == 'dining-chair':
+        # A long lens keeps the open seat and all four glides visible.
+        scene.view_settings.look = 'AgX - Medium High Contrast'
+        scene.view_settings.exposure = .17
+        offset = Vector((1.49, -2.99, .65))
+        camera.location = target + offset
+        camera.rotation_euler = (-offset).to_track_quat('-Z', 'Y').to_euler()
+        camera_data.type = 'PERSP'
+        camera_data.lens = camera_data.sensor_width * offset.length / 1.04
+        lights = [('Window', (-1.6, -2, 1.23), 144), ('Return', (1.8, -1.6, .52), 43), ('Rim', (.5, 1.6, 2), 88)]
+    if request['kind'] == 'dining-table':
+        camera.location = target + Vector((.72, -3.1, 1.06))
+        camera.rotation_euler = (target - camera.location).to_track_quat('-Z', 'Y').to_euler()
+        camera_data.ortho_scale = 1.37
+        camera_data.shift_x = -.049
+        lights = [('Key', (-1, -2, 2.6), 174), ('Fill', (2, -1, 1.4), 74), ('Rim', (-1, 2, 2), 95)]
+    if request['kind'] == 'modular-sofa':
+        # A low key across the wales and a narrow highlight on the rails.
+        world.node_tree.nodes['Background'].inputs[1].default_value = .38
+        lights = [('Key', (-1, -2, 2.4), 108), ('Fill', (2, -1, 1.5), 44), ('Rim', (-1, 2, 2.5), 60)]
+        camera.location = target + Vector((-1.55, -3, .79) if depth == 1 else (1.95, -3, 1.76)) * size
+        camera.rotation_euler = (target - camera.location).to_track_quat('-Z', 'Y').to_euler()
+        camera_data.ortho_scale = size * (1.29 if depth == 1 else 1.56)
+    if request['kind'] == 'nightstand':
+        # Match the closed three-quarter photograph and keep the opening readable.
+        scene.frame_set(scene.frame_start)
+        scene.view_settings.look = 'AgX - Medium High Contrast'
+        scene.view_settings.exposure = .34
+        target.z = .255
+        offset = Vector((1.12, -2.72, .79))
+        camera.location = target + offset
+        camera.rotation_euler = (-offset).to_track_quat('-Z', 'Y').to_euler()
+        camera_data.type = 'PERSP'
+        camera_data.lens = camera_data.sensor_width * offset.length / .768
+        world.node_tree.nodes['Background'].inputs[1].default_value = .38
+        lights = [('Window', (-1.6, -2.2, 2.45), 184), ('Bounce', (2, -.8, 1.15), 23), ('Rim', (.6, 2, 2.1), 91)]
+    if request['kind'] == 'storage-bed':
+        drawers = recipe['sku'] == '199.282.88'
+        if drawers:
+            scene.view_settings.look = 'AgX - Medium High Contrast'
+            scene.view_settings.exposure = .31
+            lights = [('Window', (-1.9, -1.3, 2.1), 135), ('Bounce', (1.6, -.7, .8), 36), ('Rim', (.4, 1.8, 2), 86)]
+            target.z = .21
+        else:
+            target.z = .65
+        offset = Vector((-3.65, -5.2, 2.82) if drawers else (-3.25, -4.95, .98))
+        camera.location = target + offset
+        camera.rotation_euler = (target - camera.location).to_track_quat('-Z', 'Y').to_euler()
+        camera_data.type = 'PERSP'
+        camera_data.lens = camera_data.sensor_width * offset.length / (size * (1.81 if drawers else 1.47))
     scene.camera = camera
-    for name, offset, power in [('Key', (1, -2, 3), 350), ('Fill', (-2, -1, 1.5), 150)]:
+    for name, offset, power in lights:
         light_data = bpy.data.lights.new(name, 'AREA')
         light_data.energy = power * size * size
         light_data.size = size * 2
@@ -254,7 +465,7 @@ def generate(request, output, resolution, samples, preview):
     scene.render.engine = 'CYCLES'
     scene.cycles.device = 'CPU'
     scene.cycles.samples = samples
-    scene.cycles.use_denoising = True
+    scene.cycles.use_denoising = request['kind'] != 'rug'
     scene.render.resolution_x = resolution
     scene.render.resolution_y = resolution
     scene.render.resolution_percentage = 100
@@ -270,13 +481,31 @@ def generate(request, output, resolution, samples, preview):
     views = []
     if preview:
         emit_event('render', 'Renderizando la vista principal', f'Cycles CPU · {resolution} px · {samples} muestras')
+        if request['kind'] == 'storage-bed':
+            scene.frame_set(scene.frame_end)
         bpy.ops.render.render(write_still=True)
+        if articulated or request['kind'] == 'dining-chair':
+            scene.frame_set(scene.frame_start)
+            target.z = height / 2
+            camera_data.type = 'ORTHO'
         emit_event('render', 'Vista principal lista', 'preview.png')
         if preview:
-            for name, position in [('front', (0, -3*size, height / 2)), ('side', (3*size, 0, height / 2))]:
+            camera_data.shift_x = 0
+            front = (0, 0, 3*size) if request['kind'] == 'rug' else (0, -3*size, height / 2)
+            for name, position in [('front', front), ('side', (3*size, 0, height / 2))]:
                 camera.location = position
                 camera.rotation_euler = (target - camera.location).to_track_quat('-Z', 'Y').to_euler()
                 camera_data.ortho_scale = size * 1.3
+                if request['kind'] == 'rug':
+                    if name == 'front':
+                        camera.rotation_euler = (0, 0, 0)
+                    else:
+                        # A full 15 mm profile is only a few pixels high. Inspect a
+                        # return and the exposed weave under shallow raking light.
+                        target = Vector((.405, -.28, .007))
+                        camera.location = target + Vector((1, -.28, .39))
+                        camera.rotation_euler = (target - camera.location).to_track_quat('-Z', 'Y').to_euler()
+                        camera_data.ortho_scale = .39
                 scene.render.filepath = str(output / f'{name}.png')
                 emit_event('render', 'Renderizando otra vista', 'Frontal' if name == 'front' else 'Lateral')
                 bpy.ops.render.render(write_still=True)

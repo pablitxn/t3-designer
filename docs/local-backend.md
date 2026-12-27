@@ -103,6 +103,11 @@ pnpm --filter @t3-designer/web dev:full --host 127.0.0.1 --port 5173
 Open the activation link in `artifacts/accounts/bootstrap-link.txt` if this is a
 new account, then sign in at `http://127.0.0.1:5173`. This mode uses local SQLite
 unless `T3_DATABASE_URL` is set.
+
+Use the same hostname when returning. The browser keeps separate sessions and
+preferences for `127.0.0.1` and `localhost`. In the full application, signing in
+turns the home page into **My projects**. Only signed-out visitors see the demo.
+
 Install Blender only if you want to generate assets, and set `BLENDER_BIN` if it is
 not found on PATH or in the standard macOS application location. Demo browsing
 never launches Blender.
@@ -119,9 +124,10 @@ reviews can finish; individual hosted calls still have thirty-minute timeouts.
 This override is rejected in production or with a non-loopback browser origin.
 
 For a manual object check, sign in at `/app/assets`, create an object with the
-required references, and inspect both the generated preview and
-the recorded activity. `/app/usage` shows T3 attempts, provider models and tokens.
-`/app/credits` shows application credits, which are separate from OpenAI billing.
+required references, and inspect both the generated preview and the recorded
+activity. Select the avatar to open **Settings**. The `/app/usage` link opens
+the section with T3 attempts, provider models and tokens. The `/app/credits`
+link opens application credits, which are separate from OpenAI billing.
 
 ## API funding and costs
 

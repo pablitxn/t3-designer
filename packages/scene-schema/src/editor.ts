@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { HomeSurveySchema } from './survey.ts'
+import { fixtureDimensions } from './orientation.ts'
 import { ApartmentSchema, FixtureSchema, type Apartment, type Fixture, type Point2D } from './apartment.ts'
 import { DesignCustomizationSchema, MAX_DESIGN_LIGHTS, fixtureLightPosition, type DesignCustomization } from './customization.ts'
 
@@ -75,7 +76,7 @@ function verticalBounds(apartment: Apartment, point: Point2D, floor: number, cei
   return regions?.length ? { floor: Math.max(...regions.map(region => region.floorElevation)), ceiling: Math.min(...regions.map(region => region.ceilingElevation)) } : { floor, ceiling }
 }
 
-function validateCustomizationScene(apartment: Apartment, fixtures: Fixture[], customization: DesignCustomization | undefined, floor: number, ceiling: number, context: z.RefinementCtx, path: (string | number)[]) {
+function validateCustomizationScene(apartment: Apartment, fixtures: Fixture[], assets: ReadonlyMap<string, { dimensions: [number, number, number] }>, customization: DesignCustomization | undefined, floor: number, ceiling: number, context: z.RefinementCtx, path: (string | number)[]) {
   const issue = (message: string, suffix: (string | number)[]) => context.addIssue({ code: 'custom', message, path: [...path, ...suffix] })
   const inside = ([x, y, z]: [number, number, number]) => {
     const bounds = verticalBounds(apartment, [x, z], floor, ceiling)
@@ -84,7 +85,7 @@ function validateCustomizationScene(apartment: Apartment, fixtures: Fixture[], c
   const lights = customization?.lighting.lights ?? []
   if (lights.length + fixtures.filter(fixture => fixture.light).length > MAX_DESIGN_LIGHTS) issue(`A layout supports at most ${MAX_DESIGN_LIGHTS} light sources`, ['customization', 'lighting', 'lights'])
   fixtures.forEach((fixture, index) => {
-    const position = fixtureLightPosition(fixture)
+    const position = fixtureLightPosition(fixture, assets.get(fixture.assetId)?.dimensions)
     if (position && !inside(position)) issue('Fixture light must stay inside the apartment and below its ceiling', ['fixtures', index, 'light', 'offset'])
   })
   if (!customization) return
@@ -107,8 +108,8 @@ function validateCustomizationScene(apartment: Apartment, fixtures: Fixture[], c
 
 export function validateEditorScene(snapshot: { apartment: Apartment; fixtures: Fixture[]; customization?: DesignCustomization; assets: { id: string; dimensions: [number, number, number] }[]; geometry: { floor?: { elevation: number }; ceiling: { elevation: number } }; editor?: ProjectEditor }, context: z.RefinementCtx) {
   const floor = snapshot.geometry.floor?.elevation ?? 0, ceiling = snapshot.geometry.ceiling.elevation
-  validateCustomizationScene(snapshot.apartment, snapshot.fixtures, snapshot.customization, floor, ceiling, context, [])
   const assets = new Map(snapshot.assets.map(asset => [asset.id, asset]))
+  validateCustomizationScene(snapshot.apartment, snapshot.fixtures, assets, snapshot.customization, floor, ceiling, context, [])
   const validateFixture = (fixture: Fixture, apartment: Apartment, path: (string | number)[]) => {
     const asset = assets.get(fixture.assetId), point: Point2D = [fixture.position[0], fixture.position[2]]
     const bounds = verticalBounds(apartment, point, floor, ceiling)
@@ -116,7 +117,7 @@ export function validateEditorScene(snapshot: { apartment: Apartment; fixtures: 
     if (!pointInEditorPolygon(point, apartment.perimeter)) context.addIssue({ code: 'custom', message: 'Object origin must stay inside its apartment', path: [...path, 'position'] })
     if (apartment.floorOpenings?.some(opening => pointInEditorPolygon(point, opening.polygon))) context.addIssue({ code: 'custom', message: 'Object origin must stay outside floor openings', path: [...path, 'position'] })
     if (fixture.position[1] < bounds.floor - 1e-8) context.addIssue({ code: 'custom', message: 'Object extends below the local floor', path: [...path, 'position'] })
-    if (asset && fixture.position[1] + (fixture.dimensions ?? asset.dimensions)[1] > bounds.ceiling + 1e-8) context.addIssue({ code: 'custom', message: 'Object extends above the ceiling', path: [...path, 'position'] })
+    if (asset && fixture.position[1] + fixtureDimensions(fixture, asset.dimensions)[1] > bounds.ceiling + 1e-8) context.addIssue({ code: 'custom', message: 'Object extends above the ceiling', path: [...path, 'position'] })
   }
   snapshot.fixtures.forEach((fixture, index) => {
     // Stored v1 scenes without an editor predate spatial fixture validation.
@@ -128,7 +129,7 @@ export function validateEditorScene(snapshot: { apartment: Apartment; fixtures: 
   if (!editor) return
   editor.architectures.forEach((architecture, architectureIndex) => {
     architecture.layouts.forEach((layout, layoutIndex) => {
-      validateCustomizationScene(architecture.apartment, layout.fixtures, layout.customization, floor, ceiling, context, ['editor', 'architectures', architectureIndex, 'layouts', layoutIndex])
+      validateCustomizationScene(architecture.apartment, layout.fixtures, assets, layout.customization, floor, ceiling, context, ['editor', 'architectures', architectureIndex, 'layouts', layoutIndex])
       layout.fixtures.forEach((fixture, fixtureIndex) => {
         const path = ['editor', 'architectures', architectureIndex, 'layouts', layoutIndex, 'fixtures', fixtureIndex]
         validateFixture(fixture, architecture.apartment, path)

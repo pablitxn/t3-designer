@@ -1,7 +1,10 @@
 import { polygonBounds, polygonCentroid, segmentWall, wallLength, wallRotation } from '@t3-designer/geometry'
-import { pointInEditorPolygon, type FoundationCandidate, type Point2D, type ProjectSnapshot, type Room } from '@t3-designer/scene-schema'
+import { fixtureDimensions, isFixtureMovable, pointInEditorPolygon, type FoundationCandidate, type Point2D, type ProjectSnapshot, type Room } from '@t3-designer/scene-schema'
 import { stairGuardSegments } from './stair-guards.ts'
 import { publicAssets } from '../data/public-assets.ts'
+import { isMonsteraRug } from '../lib/monstera-rug.ts'
+import { floorFinishOffset } from '../lib/fixture-sizing.ts'
+import { wardrobeSlot } from '../lib/wardrobe-slot.ts'
 
 const demoRugs = new Set<string>(publicAssets.filter(item => item.category === 'rugs').map(item => item.revisions[0].id))
 
@@ -35,7 +38,7 @@ export type WalkRoom = Room & { levelId?: string; levelName?: string; floorEleva
 type WalkSurface = { polygon: Point2D[]; holes: Point2D[][]; elevation: number; thickness: number; levelId?: string; landing?: boolean }
 type WalkRamp = { from: [number, number, number]; to: [number, number, number]; width: number; levelId: string; toLevelId: string }
 
-type WalkBlocker = {
+export type WalkBlocker = {
   center: Point2D
   halfWidth: number
   halfDepth: number
@@ -44,6 +47,10 @@ type WalkBlocker = {
   bottom: number
   top: number
   doorId?: string
+  fixtureId?: string
+  pendant?: boolean
+  extension?: boolean
+  resting?: WalkBlocker
   threshold?: boolean
 }
 type WalkDoorLeaf = { hinge: Point2D; rotation: number; direction: number; swingSign: number; width: number; bottom: number; top: number; initialOpenness: number }
@@ -55,6 +62,8 @@ export type WalkWorld = {
   ceilingElevation: number
   blockers: WalkBlocker[]
   staticBlockers: WalkBlocker[]
+  /** Walkable rugs still need an aim target, even under a table. */
+  floorFixtures?: WalkBlocker[]
   doors: WalkDoor[]
   floors?: WalkSurface[]
   ceilings?: WalkSurface[]
@@ -85,7 +94,8 @@ export function initialWalkDoorStates(snapshot: ProjectSnapshot, context?: WalkF
 /** Collision is an upright body in the same local metre coordinates as the scene.
  * Models use their authored rotated bounds; leaves follow saved or visiting states.
  * Window openings remain barriers, including balcony glazing at the perimeter. */
-export function buildWalkWorld(snapshot: ProjectSnapshot, doorStates = initialWalkDoorStates(snapshot), context?: WalkFoundationContext): WalkWorld {
+export function buildWalkWorld(snapshot: ProjectSnapshot, doorStates = initialWalkDoorStates(snapshot), context?: WalkFoundationContext,
+  wardrobe = snapshot.customization?.renovations?.wardrobe): WalkWorld {
   if (context?.levels.length) return buildMultiLevelWorld(snapshot, doorStates, context)
   const blockers: WalkBlocker[] = []
   const doors: WalkDoor[] = []
@@ -122,13 +132,30 @@ export function buildWalkWorld(snapshot: ProjectSnapshot, doorStates = initialWa
         } }) })
     }
   }
+  const floorFixtures: WalkBlocker[] = []
+  const slot = wardrobe && wardrobeSlot(snapshot.apartment)
+  if (slot) blockers.push({
+    center: [(slot.west + slot.east) / 2, (slot.north + slot.south) / 2],
+    halfWidth: slot.depth / 2, halfDepth: slot.width / 2, cos: 1, sin: 0,
+    bottom: slot.bottom, top: slot.bottom + slot.height,
+  })
   const assets = new Map(snapshot.assets.map(asset => [asset.id, asset]))
   for (const fixture of snapshot.fixtures) {
     const asset = assets.get(fixture.assetId)
     if (!asset) continue
-    if (demoRugs.has(asset.id) && asset.url === `/demo-assets/${asset.id}/model.glb` && fixture.id === `demo-${asset.id}`) continue
-    const dimensions = fixture.dimensions ?? asset.dimensions
-    blockers.push({ center: [fixture.position[0], fixture.position[2]],
+    let walkable = demoRugs.has(asset.id) && asset.url === `/demo-assets/${asset.id}/model.glb` && fixture.id === `demo-${asset.id}`
+    if (isMonsteraRug(asset, fixture) && isFixtureMovable(fixture, asset)) {
+      // Only a floor-level rug is walkable. A lifted or fitted object
+      // remains an obstacle, even if it shares a catalogue reference.
+      const [x, y, z] = fixture.position
+      const region = snapshot.apartment.floorRegions?.find(area => pointInEditorPolygon([x, z], area.polygon))
+      const floor = region?.floorElevation ?? snapshot.geometry.floor.elevation
+      walkable = y >= floor - epsilon && y <= floor + floorFinishOffset + epsilon
+    }
+    const dimensions = fixtureDimensions(fixture, asset.dimensions)
+    if (dimensions[1] > (fixture.dimensions ?? asset.dimensions)[1] + epsilon) walkable = false
+    const targets = walkable ? floorFixtures : blockers
+    targets.push({ fixtureId: fixture.id, center: [fixture.position[0], fixture.position[2]],
       halfWidth: dimensions[0] / 2, halfDepth: dimensions[2] / 2,
       cos: Math.cos(fixture.rotation), sin: Math.sin(fixture.rotation),
       bottom: fixture.position[1], top: fixture.position[1] + dimensions[1] })
@@ -140,7 +167,7 @@ export function buildWalkWorld(snapshot: ProjectSnapshot, doorStates = initialWa
     : [{ polygon: snapshot.apartment.perimeter, holes: floorHoles, elevation: snapshot.geometry.floor.elevation, thickness: snapshot.geometry.floor.thickness }]
   const ceilings: WalkSurface[] = regions?.length ? regions.map(region => ({ polygon: region.polygon, holes: ceilingHoles, elevation: region.ceilingElevation, thickness: snapshot.geometry.ceiling.thickness }))
     : [{ polygon: snapshot.apartment.perimeter, holes: ceilingHoles, elevation: snapshot.geometry.ceiling.elevation, thickness: snapshot.geometry.ceiling.thickness }]
-  const world: WalkWorld = { blockers, staticBlockers: blockers, doors, floors, ceilings,
+  const world: WalkWorld = { blockers, staticBlockers: blockers, floorFixtures, doors, floors, ceilings,
     perimeter: snapshot.apartment.perimeter.map(point => [...point]),
     rooms: snapshot.apartment.rooms.map(room => ({ ...room, polygon: room.polygon.map(point => [...point]) })),
     floorElevation: Math.min(...floors.map(floor => floor.elevation)),
@@ -156,6 +183,7 @@ function buildMultiLevelWorld(snapshot: ProjectSnapshot, doorStates: WalkDoorSta
   const base = snapshot.placement.position, rotation = snapshot.placement.rotationY
   const cos = Math.cos(rotation), sin = Math.sin(rotation)
   const floors: WalkSurface[] = [], ceilings: WalkSurface[] = [], blockers: WalkBlocker[] = [], rooms: WalkRoom[] = [], doors: WalkDoor[] = []
+  const floorFixtures: WalkBlocker[] = []
   const boundaries: NonNullable<WalkWorld['boundaries']> = []
   for (const level of context.levels) {
     const scene = level.id === context.activeLevelId ? snapshot : level.scene
@@ -167,7 +195,11 @@ function buildMultiLevelWorld(snapshot: ProjectSnapshot, doorStates: WalkDoorSta
     const local = buildWalkWorld(scene)
     floors.push(...local.floors!.map(surface => ({ ...surface, polygon: polygon(surface.polygon), holes: surface.holes.map(polygon), elevation: surface.elevation + ty, levelId: level.id })))
     ceilings.push(...local.ceilings!.map(surface => ({ ...surface, polygon: polygon(surface.polygon), holes: surface.holes.map(polygon), elevation: surface.elevation + ty, levelId: level.id })))
-    blockers.push(...local.staticBlockers.map(blocker => ({ ...blocker, center: point(blocker.center), cos: Math.cos(Math.atan2(blocker.sin, blocker.cos) + angle), sin: Math.sin(Math.atan2(blocker.sin, blocker.cos) + angle), bottom: blocker.bottom + ty, top: blocker.top + ty })))
+    const transform = (blocker: WalkBlocker) => ({ ...blocker, center: point(blocker.center),
+      ...(blocker.fixtureId && { fixtureId: walkEntityId(level.id, blocker.fixtureId) }),
+      cos: Math.cos(Math.atan2(blocker.sin, blocker.cos) + angle), sin: Math.sin(Math.atan2(blocker.sin, blocker.cos) + angle), bottom: blocker.bottom + ty, top: blocker.top + ty })
+    blockers.push(...local.staticBlockers.map(transform))
+    floorFixtures.push(...(local.floorFixtures ?? []).map(transform))
     rooms.push(...local.rooms.map(room => ({ ...room, id: `${level.id}:${room.id}`, polygon: polygon(room.polygon), levelId: level.id, levelName: level.name, floorElevation: ty + local.floorElevation })))
     doors.push(...local.doors.map(door => ({ ...door, id: `${level.id}:${door.id}`, center: point(door.center), normal: [c * door.normal[0] + s * door.normal[1], -s * door.normal[0] + c * door.normal[1]] as Point2D,
       levelId: level.id, elevation: ty + (door.elevation ?? local.floorElevation), ...(door.leaf ? { leaf: { ...door.leaf, hinge: point(door.leaf.hinge), rotation: door.leaf.rotation + angle, bottom: door.leaf.bottom + ty, top: door.leaf.top + ty } } : {}) })))
@@ -196,7 +228,7 @@ function buildMultiLevelWorld(snapshot: ProjectSnapshot, doorStates: WalkDoorSta
   }
   return withWalkDoorStates({ perimeter: snapshot.apartment.perimeter, floors, ceilings, ramps, boundaries, activeLevelId: context.activeLevelId,
     floorElevation: Math.min(...floors.map(floor => floor.elevation)), ceilingElevation: Math.max(...ceilings.map(ceiling => ceiling.elevation)),
-    rooms, doors, blockers, staticBlockers: blockers }, doorStates)
+    rooms, doors, blockers, staticBlockers: blockers, floorFixtures }, doorStates)
 }
 
 function finitePoint(point: Point2D) { return point.every(Number.isFinite) }
@@ -223,7 +255,7 @@ export function roomAtPosition(world: WalkWorld, point: Point2D, feetOffset = 0)
     .sort((a, b) => (b.floorElevation ?? world.floorElevation) - (a.floorElevation ?? world.floorElevation))[0]
 }
 
-function overlapsFootprint(blocker: WalkBlocker, point: Point2D, radius = WALK_RADIUS): boolean {
+export function overlapsFootprint(blocker: WalkBlocker, point: Point2D, radius = WALK_RADIUS): boolean {
   const dx = point[0] - blocker.center[0], dz = point[1] - blocker.center[1]
   // Inverse of Three's rotation around +Y; the same convention as fixture.rotation.
   const localX = blocker.cos * dx - blocker.sin * dz
@@ -353,24 +385,57 @@ export function findWalkDoorTarget(world: WalkWorld, states: WalkDoorStates, pos
   return nearest ? { id: nearest.id, open: nearest.open } : null
 }
 
-/** Reject a toggle whose entire leaf arc would sweep through the visitor.
- * Bounds at successive angles are conservatively inflated by the maximum
- * vertex travel between samples, covering the unsampled part of the arc. */
+/** Inflate each sample by the maximum travel of the tip between samples. */
+function sweepLeaf(door: WalkDoor, from: number, to: number, hits: (leaf: WalkBlocker, padding: number) => boolean) {
+  const width = door.leaf!.width
+  const angle = Math.abs(to - from) * Math.PI / 2
+  const steps = Math.max(1, Math.min(180, Math.ceil(angle * width / .025)))
+  const padding = 2 * Math.hypot(width, .035 / 2) * Math.sin(angle / steps / 4)
+  for (let step = 0; step <= steps; step++) {
+    if (hits(walkDoorLeaf(door, from + (to - from) * step / steps)!, padding)) return true
+  }
+  return false
+}
+
+// Separating axes of two oriented leaves in the horizontal plane.
+function separated(a: WalkBlocker, b: WalkBlocker, padding: number) {
+  const dx = a.center[0] - b.center[0], dz = a.center[1] - b.center[1]
+  const c = Math.abs(a.cos * b.cos + a.sin * b.sin), s = Math.abs(a.sin * b.cos - a.cos * b.sin)
+  return Math.abs(dx * a.cos - dz * a.sin) > a.halfWidth + c * b.halfWidth + s * b.halfDepth + padding
+    || Math.abs(dx * a.sin + dz * a.cos) > a.halfDepth + s * b.halfWidth + c * b.halfDepth + padding
+}
+
+export function blockersOverlap(a: WalkBlocker, b: WalkBlocker, padding = 0) {
+  return a.top > b.bottom && a.bottom < b.top && !separated(a, b, padding) && !separated(b, a, padding)
+}
+
+/** An open door across a narrow landing can obstruct a second door.
+ * The visitor can still close either leaf if a saved design starts overlapped. */
+export function openingHitsDoor(world: WalkWorld, states: WalkDoorStates, id: string) {
+  const door = world.doors.find(d => d.id === id)
+  if (!door?.leaf) return false
+  const from = resolveWalkDoorOpenness(states, id, door.leaf.initialOpenness)
+  const others = world.doors.flatMap(other => {
+    if (!other.leaf || other.id === id || other.leaf.top <= door.leaf!.bottom || other.leaf.bottom >= door.leaf!.top) return []
+    const leaf = walkDoorLeaf(other, resolveWalkDoorOpenness(states, other.id, other.leaf.initialOpenness))!
+    return [leaf]
+  })
+  return sweepLeaf(door, from, 1, (moving, pad) => others.some(fixed => blockersOverlap(moving, fixed, pad)))
+}
+
+/** Reject a toggle whose leaf would sweep through the visitor. */
 export function canSetWalkDoorOpenness(world: WalkWorld, states: WalkDoorStates, id: string, nextOpenness: number, pose: WalkDoorPose): boolean {
   if (!validDoorPose(pose) || !Number.isFinite(nextOpenness) || nextOpenness < 0 || nextOpenness > 1) return false
   const door = world.doors.find(item => item.id === id)
   if (!door?.leaf) return false
   const feet = world.floorElevation + pose.feetOffset, head = feet + pose.eyeHeight + headClearance
-  if (door.leaf.top <= feet + epsilon || door.leaf.bottom >= head - epsilon) return true
+  const beside = door.leaf.top > feet + epsilon && door.leaf.bottom < head - epsilon
+  const extensions = world.blockers.filter(blocker => blocker.extension)
+  if (!beside && !extensions.length) return true
   const current = resolveWalkDoorOpenness(states, id, door.leaf.initialOpenness)
-  const angle = Math.abs(nextOpenness - current) * Math.PI / 2
-  const steps = Math.max(1, Math.min(180, Math.ceil(angle * door.leaf.width / .025)))
-  const arcPadding = 2 * Math.hypot(door.leaf.width, .035 / 2) * Math.sin(angle / steps / 4)
-  for (let step = 0; step <= steps; step++) {
-    const leaf = walkDoorLeaf(door, current + (nextOpenness - current) * step / steps)!
-    if (overlapsFootprint(leaf, [pose.x, pose.z], WALK_RADIUS + arcPadding)) return false
-  }
-  return true
+  return !sweepLeaf(door, current, nextOpenness, (leaf, padding) =>
+    (beside && overlapsFootprint(leaf, [pose.x, pose.z], WALK_RADIUS + padding))
+    || extensions.some(blocker => blockersOverlap(leaf, blocker, padding)))
 }
 
 export function isWalkPositionFree(world: WalkWorld, point: Point2D, eyeHeight = WALK_EYE_HEIGHT, feetOffset = 0): boolean {
@@ -612,11 +677,35 @@ export function findWalkSpawn(world: WalkWorld, roomId?: string, eyeHeight = WAL
   return null
 }
 
+// Relative camera and aim points keep the furniture and the window in frame
+// across layout comparisons, including rooms resized in the worksheet.
+const visitViews = new Map<string, [number, number, number, number]>([
+  ['living', [.12, .08, .68, .54]],
+  ['bedroom-1', [.90, .85, .29, .40]],
+  ['bedroom-2', [.25, .90, .61, .37]],
+])
+
 /** Frame a room across its longest clear sightline, biased towards real glazing.
  * A blocked view or a small room keeps its regular clearance-checked start. */
 export function frameWalkRoom(world: WalkWorld, room: WalkRoom, snapshot: ProjectSnapshot, height: number, fallback: WalkSpawn): WalkSpawn {
   const { min, width, depth } = polygonBounds(room.polygon)
   if (Math.min(width, depth) < 1.6) return fallback
+  const viewPoints = snapshot.apartment.id === 't3-visit' && visitViews.get(room.id)
+  if (viewPoints) {
+    const [fx, fz, tx, tz] = viewPoints
+    const position: Point2D = [min[0] + fx * width, min[1] + fz * depth]
+    const toward: Point2D = [min[0] + tx * width, min[1] + tz * depth]
+    const feetOffset = spawnFeet(world, position, room.levelId)
+    if (feetOffset !== null && pointInEditorPolygon(position, room.polygon)
+      && pointInEditorPolygon(toward, room.polygon) && isWalkPositionFree(world, position, height, feetOffset)) {
+      const dx = toward[0] - position[0], dz = toward[1] - position[1], distance = Math.hypot(dx, dz)
+      const eye: Vector3 = [position[0], world.floorElevation + feetOffset + height, position[1]]
+      const ray: Vector3 = [dx / distance, 0, dz / distance]
+      if (!world.blockers.some(b => rayBlockerDistance(eye, ray, b, distance, .075) !== null)) {
+        return { position, yaw: facing(position, toward), pitch: Math.atan2(.69 - height, distance), feetOffset, levelId: room.levelId }
+      }
+    }
+  }
   const center = polygonCentroid(room.polygon)
   const windows: { point: Point2D; along: Point2D }[] = []
   for (const opening of snapshot.apartment.windows) {

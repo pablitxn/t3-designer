@@ -1,5 +1,7 @@
 import { polygonBounds, wallRotation } from '@t3-designer/geometry'
 import type { Apartment } from '@t3-designer/scene-schema'
+import { backendEnabled } from '../lib/build-mode'
+import { Rails } from './visit/Rails'
 
 function Guard({ length, height = 1.03, simple = false }: { length: number; height?: number; simple?: boolean }) {
   const bars = Math.max(2, Math.round(length / (simple ? 0.42 : 0.12)))
@@ -22,6 +24,7 @@ function Guard({ length, height = 1.03, simple = false }: { length: number; heig
 }
 
 export function ArchitecturalDetails({ apartment, cutaway }: { apartment: Apartment; cutaway: boolean }) {
+  if (backendEnabled && apartment.id === 't3-visit') return <Rails apartment={apartment} />
   const balcony = apartment.balcony ? polygonBounds(apartment.balcony.polygon) : undefined
   return (
     <group name="observed-architectural-details">

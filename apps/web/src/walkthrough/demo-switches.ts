@@ -6,7 +6,7 @@ export function withDemoPendant(world: WalkWorld): WalkWorld {
   const { x, z, radius, drop, halfHeight, ceiling } = pendant
   const shade: WalkWorld['blockers'][number] = {
     center: [x, z], halfWidth: radius, halfDepth: radius, cos: 1, sin: 0,
-    bottom: ceiling - drop - halfHeight, top: ceiling - drop + halfHeight,
+    bottom: ceiling - drop - halfHeight, top: ceiling - drop + halfHeight, pendant: true,
   }
   return { ...world, staticBlockers: [...world.staticBlockers, shade], blockers: [...world.blockers, shade] }
 }
@@ -16,6 +16,12 @@ export function withDemoPendant(world: WalkWorld): WalkWorld {
 export function aimsAtDemoSwitch(world: WalkWorld, pose: WalkDoorPose) {
   const origin: [number, number, number] = [pose.x, world.floorElevation + pose.feetOffset + pose.eyeHeight, pose.z]
   const horizontal = Math.cos(pose.pitch)
+  const ray: [number, number, number] = [-horizontal * Math.sin(pose.yaw), Math.sin(pose.pitch), -horizontal * Math.cos(pose.yaw)]
+  const shade = world.blockers.find(item => item.pendant)
+  if (shade) {
+    const distance = rayBlockerDistance(origin, ray, shade, 2.25)
+    if (distance !== null && !world.blockers.some(other => other !== shade && rayBlockerDistance(origin, ray, other, distance) !== null)) return true
+  }
   return demoSwitches.some(plate => {
     const dx = plate.x - origin[0], dy = plate.y - origin[1], dz = plate.z - origin[2]
     if (dx * Math.sin(plate.yaw) + dz * Math.cos(plate.yaw) >= 0) return false

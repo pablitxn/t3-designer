@@ -12,7 +12,7 @@ import { checkedNote, remaining } from './projections'
 import { SurveyPlan } from './SurveyPlan'
 import './survey.css'
 
-type Props = { scene: ProjectSnapshot; readOnly: boolean; onApply: (next: ProjectSnapshot) => boolean; onDraftChange?: (draft: boolean) => void }
+type Props = { initialGroup?: Group; expanded?: boolean; scene: ProjectSnapshot; readOnly: boolean; onApply: (next: ProjectSnapshot) => boolean; onDraftChange?: (draft: boolean) => void }
 type Tab = 'dimensions' | 'review' | 'log' | 'open' | 'projections'
 const groups = Object.keys(fields) as Group[]
 const groupFor = (key: SurveyKey) => groups.find(group => fields[group].includes(key))!
@@ -114,10 +114,10 @@ function SurveyLog({ survey, pending, readOnly, onChange, notes, update }: {
   </section>
 }
 
-function Measured({ scene, readOnly, onApply, onDraftChange, survey }: Props & { survey: HomeSurvey }) {
+function Measured({ scene, readOnly, onApply, onDraftChange, survey, expanded, initialGroup }: Props & { survey: HomeSurvey }) {
   const { locale } = useLocale(), c = surveyCopy(locale)
   const [tab, setTab] = useState<Tab>('dimensions')
-  const [group, setGroup] = useState<Group>('living')
+  const [group, setGroup] = useState<Group>(initialGroup ?? 'living')
   const [edits, setEdits] = useState<Partial<Record<SurveyKey, string>>>({})
   const [notes, setNotes] = useState<Record<number, string>>({})
   const [projections, setProjections] = useState<Record<string, ProjectionDraft>>({})
@@ -171,7 +171,7 @@ function Measured({ scene, readOnly, onApply, onDraftChange, survey }: Props & {
       setInvalid(c.invalid + (key ? ' · ' + roomName(groupFor(key), locale) + ' · ' + fieldName(key, locale) : ''))
     }
   }
-  return <details className="survey-card">
+  return <details className="survey-card" open={expanded}>
     <summary><span>{c.title}</span><small>{Object.keys(survey.inputs).length} {c.spans} · {survey.records.length} {c.records} · {c.open} {pending}</small>{hasDraft && <small>{c.applyHint}</small>}</summary>
     <div className="survey-tabs">
       {(['dimensions', 'review', 'log', 'open', ...(survey.projections?.length ? ['projections'] : [])] as Tab[]).map(id => <button key={id} type="button" aria-pressed={tab === id}

@@ -20,7 +20,9 @@ async function settledPosition(label: Locator) {
 
 async function solarMeshes(page: Page) {
   return page.evaluate(async () => {
-    const modulePath = '/node_modules/.vite/deps/@react-three_fiber.js'
+    // Each isolated Vite server optimizes dependencies in its own directory.
+    const modulePath = performance.getEntriesByType('resource').find(entry => entry.name.includes('/@react-three_fiber.js'))?.name
+    if (!modulePath) throw new Error('The active React Three Fiber module was not loaded')
     const { _roots } = await import(modulePath) as typeof import('@react-three/fiber')
     const canvas = document.querySelector<HTMLCanvasElement>('.building-scene-surface canvas')!
     const group = _roots.get(canvas)?.store.getState().scene.getObjectByName('building-rooftop-solar')
@@ -35,12 +37,15 @@ test('solar panel visibility preserves the orbited camera and energy study', { t
   test.setTimeout(120_000)
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
+  await page.addInitScript(() => performance.setResourceTimingBufferSize(4000))
   await page.goto('/#building')
   const canvas = page.locator('.building-scene-surface canvas')
   await expect(canvas).toBeVisible({ timeout: 30_000 })
   expect(await canvas.evaluate(element => !!(element as HTMLCanvasElement).getContext('webgl2'))).toBe(true)
   await page.evaluate(async () => {
-    const modulePath = '/node_modules/.vite/deps/@react-three_fiber.js'
+    // Each isolated Vite server optimizes dependencies in its own directory.
+    const modulePath = performance.getEntriesByType('resource').find(entry => entry.name.includes('/@react-three_fiber.js'))?.name
+    if (!modulePath) throw new Error('The active React Three Fiber module was not loaded')
     const { _roots } = await import(modulePath) as typeof import('@react-three/fiber')
     const canvas = document.querySelector<HTMLCanvasElement>('.building-scene-surface canvas')!
     const state = _roots.get(canvas)!.store.getState()

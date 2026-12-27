@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { Fixture } from './apartment.ts'
+import { fixturePoint } from './orientation.ts'
 
 export const MAX_DESIGN_LIGHTS = 8
 const id = z.string().min(1).max(128).refine(value => value.trim().length > 0, 'ID must not be blank')
@@ -29,6 +30,13 @@ export const FixedLightSchema = z.object({
 export type FixedLight = z.infer<typeof FixedLightSchema>
 
 export const DesignCustomizationSchema = z.object({
+  // Fitted alternatives share the survey's wall and plumbing coordinates.
+  renovations: z.object({
+    backlitMirror: z.boolean().optional(),
+    bathroomTerrazzo: z.boolean().optional(),
+    kitchenTerrazzo: z.boolean().optional(),
+    wardrobe: z.boolean().optional(),
+  }).optional(),
   wallColors: z.record(id, color),
   floors: z.record(id, z.object({ material: z.enum(['parquet', 'slate', 'ivory-tile', 'entry-tile', 'concrete']), color })),
   doors: z.record(id, z.object({ style: z.enum(['panel', 'glazed', 'passage']), color, openness: number.min(0).max(1) })),
@@ -39,14 +47,14 @@ export const DesignCustomizationSchema = z.object({
   lighting: z.object({ naturalEnabled: z.boolean(), artificialEnabled: z.boolean(), lights: z.array(FixedLightSchema).max(MAX_DESIGN_LIGHTS) }),
 })
 export type DesignCustomization = z.infer<typeof DesignCustomizationSchema>
+export type Renovations = NonNullable<DesignCustomization['renovations']>
 
 /** Absence remains the legacy scene; callers receive independent editable defaults. */
 export function defaultDesignCustomization(): DesignCustomization {
   return { wallColors: {}, floors: {}, doors: {}, windows: {}, lighting: { naturalEnabled: true, artificialEnabled: true, lights: [] } }
 }
 
-export function fixtureLightPosition(fixture: Pick<Fixture, 'position' | 'rotation' | 'light'>): [number, number, number] | undefined {
+export function fixtureLightPosition(fixture: Pick<Fixture, 'position' | 'rotation' | 'light' | 'dimensions' | 'pitch' | 'roll'>, natural: [number, number, number] = [0, 0, 0]): [number, number, number] | undefined {
   if (!fixture.light) return undefined
-  const [x, y, z] = fixture.light.offset, c = Math.cos(fixture.rotation), s = Math.sin(fixture.rotation)
-  return [fixture.position[0] + c * x + s * z, fixture.position[1] + y, fixture.position[2] - s * x + c * z]
+  return fixturePoint(fixture, fixture.light.offset, natural)
 }

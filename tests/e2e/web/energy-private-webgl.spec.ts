@@ -1,3 +1,4 @@
+import { action, inspectItem } from './studio-helpers'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { expect, test, type Page } from '@playwright/test'
@@ -52,11 +53,13 @@ test('private rooftop WebGL renders panel changes, preserves them through apartm
   const server = await projectServer(page)
   const energy = page.locator('.project-energy')
   const openEnergy = async () => {
-    await page.locator('summary').filter({ hasText: /^Energía solar del edificio$/ }).click()
+    await action(page, 'Info').click()
+    await action(page, 'Sol y energía').click()
+    await action(page, 'Configurar').click()
     await expect(energy.getByRole('heading', { name: 'Un techo que genera energía.', exact: true })).toBeVisible()
   }
   await page.goto(`/app/projects/${projectId}`)
-  await expect(page.getByLabel('Variantes del departamento')).toBeVisible({ timeout: 30_000 })
+  await expect(page.locator('.studioGrid')).toBeVisible({ timeout: 30_000 })
   await openEnergy()
   const canvas = energy.locator('.private-energy-preview canvas')
   await expect(canvas).toBeVisible({ timeout: 30_000 })
@@ -85,7 +88,9 @@ test('private rooftop WebGL renders panel changes, preserves them through apartm
   await expect(tilt).toHaveValue('90')
   expect(server.writes()).toBe(0)
   // An apartment edit must keep the building installation in the shared snapshot.
-  await page.getByRole('combobox', { name: /Objetos colocados/ }).selectOption(source.fixtures[0].id)
+  await page.keyboard.press('Escape')
+  await action(page, 'Diseño').click()
+  await inspectItem(page, source.fixtures[0].id)
   const fixtureX = page.getByLabel('X (m)', { exact: true })
   const nextX = String(Number(await fixtureX.inputValue()) + .1)
   await fixtureX.fill(nextX); await fixtureX.press('Tab')
@@ -117,7 +122,7 @@ test('a full-footprint concept with empty context flanks renders without crashin
   page.on('pageerror', error => errors.push(error.message))
   await projectServer(page, true)
   await page.goto(`/app/projects/${projectId}`)
-  await expect(page.getByLabel('Variantes del departamento')).toBeVisible({ timeout: 30_000 })
+  await expect(page.locator('.studioGrid')).toBeVisible({ timeout: 30_000 })
   const canvas = page.locator('canvas').first()
   await expect(canvas).toBeVisible({ timeout: 30_000 })
   expect(await canvas.evaluate(element => !!(element as HTMLCanvasElement).getContext('webgl2'))).toBe(true)

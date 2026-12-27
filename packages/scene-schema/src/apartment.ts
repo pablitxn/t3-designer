@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { LightSourceSchema } from './customization.ts'
+import { AngleSchema, OrientationSchema } from './orientation.ts'
 import { FloorRegionSchema, SurfaceOpeningSchema, apartmentCirculationIssues } from './circulation.ts'
 
 export const SCENE_SCHEMA_VERSION = 1
@@ -166,6 +167,7 @@ const modelURL = z.string().regex(/^(?:\/models\/(?:[\w-]+\/)*[\w.-]+\.glb|\/dem
 export const AssetSchema = z.object({
   id, label: z.string().min(1), url: modelURL,
   dimensions: z.tuple([positive, positive, positive]),
+  defaultOrientation: OrientationSchema.optional(),
   evidence: z.string().min(1),
   dimensionalStatus: z.literal('estimated'),
   // Optional for stored v1 scenes. New catalog entries should set this explicitly.
@@ -180,6 +182,8 @@ export const FixtureSchema = z.object({
   dimensions: z.tuple([positive.max(30), positive.max(30), positive.max(30)]).optional(),
   position: z.tuple([z.number().finite(), z.number().finite().min(-1000).max(1000), z.number().finite()]),
   rotation: z.number().finite(),
+  pitch: AngleSchema.optional(),
+  roll: AngleSchema.optional(),
   evidence: z.string().min(1),
   placementStatus: z.literal('estimated'),
   // An installed instance can override its reusable asset's classification.

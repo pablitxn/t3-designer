@@ -70,10 +70,23 @@ COPY packages/asset-schema/src/ packages/asset-schema/src/
 COPY packages/scene-schema/package.json packages/scene-schema/package.json
 COPY packages/scene-schema/src/ packages/scene-schema/src/
 COPY assets/scenes/t3-project.json assets/scenes/t3-project.json
-COPY apps/web/public/demo-assets/catalog.json apps/web/public/demo-assets/catalog.json
+COPY apps/web/public/demo-assets/catalog.json assets/demo-assets/catalog.json
 COPY scripts/ci/smoke-api-runtime.mjs scripts/ci/smoke-api-runtime.mjs
 COPY scripts/ci/smoke-blender-runtime.mjs scripts/ci/smoke-blender-runtime.mjs
 COPY scripts/blender/generate_asset.py scripts/blender/procedural_recipe.py scripts/blender/strandmon_recipe.py scripts/blender/upholstery.py scripts/blender/validate_assets.py scripts/blender/
+COPY scripts/blender/couchie_recipe.py scripts/blender/
+COPY scripts/blender/twins_recipe.py scripts/blender/
+COPY scripts/blender/gaia_recipe.py scripts/blender/
+COPY scripts/blender/anna_recipe.py scripts/blender/
+COPY scripts/blender/kana_recipe.py scripts/blender/
+COPY scripts/blender/cameron_recipe.py scripts/blender/
+COPY scripts/blender/selje_recipe.py scripts/blender/
+COPY scripts/blender/brimnes_recipe.py scripts/blender/
+COPY scripts/blender/laia_recipe.py scripts/blender/
+COPY scripts/blender/hm_rice_lamp_recipe.py scripts/blender/
+COPY scripts/blender/orane_recipe.py scripts/blender/
+COPY scripts/blender/current/finishes.py scripts/blender/current/
+COPY scripts/blender/monstera_recipe.py scripts/blender/
 RUN mkdir -p /data/accounts /data/assets \
     && chown -R 1000:1000 /data
 USER 1000:1000

@@ -617,6 +617,26 @@ for (const dialect of process.env.TEST_DATABASE_URL ? ['sqlite', 'postgres'] : [
       assert.equal((await f.agent.list(f.alice, f.project.id)).versions.length, 0)
     })
 
+    await t.test('project cleanup cancels active work, settles credits once and removes the private agent history', async t => {
+      const blocked = gate()
+      const f = await fixture(t, dialect, async (value, options) => {
+        if (value.target === 'building') await blocked.wait(options.signal)
+        return defaultGenerator(value, options)
+      })
+      const id = f.project.id
+      const completed = await f.agent.create(f.alice, id, input(), randomUUID())
+      await until(async () => (await f.credits.reservation(reserved(completed.id)))?.state === 'committed')
+      const running = await f.agent.create(f.alice, id, { ...input(), target: 'building' }, randomUUID())
+      await blocked.ready
+      const queued = await f.agent.create(f.alice, id, { ...input(), parentVersionId: completed.id }, randomUUID())
+      assert.equal(await f.agent.purgeProject(id), false)
+      await until(() => f.agent.purgeProject(id))
+      assert.equal(await f.agent.purgeProject(id), true)
+      assert.deepEqual(await f.agent.list(f.alice, id), { runs: [], versions: [] })
+      for (const run of [running, queued]) assert.equal((await f.credits.reservation(reserved(run.id)))?.state, 'refunded')
+      assert.equal((await f.credits.summary(f.alice.id)).balance, 950)
+    })
+
     await t.test('running cancellation stops callbacks and keeps the reviewed version available', async t => {
       const blocked = gate(); let calls = 0
       const f = await fixture(t, dialect, async (value, options) => { calls++; if (calls > 1) await blocked.wait(options.signal); return defaultGenerator(value, options) })

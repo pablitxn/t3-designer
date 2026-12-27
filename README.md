@@ -4,8 +4,9 @@
 
 A 3D workspace for exploring a home and trying out what it could become.
 Walk from room to room, rearrange furniture, compare finishes and lighting,
-and turn a product link into an editable 3D draft. Keep the surrounding building,
-the sunlight and the evidence behind the reconstruction in the same workspace.
+and turn a product link or photo into an editable 3D draft. Keep the surrounding
+building, the sunlight and the evidence behind the reconstruction in the same
+workspace.
 
 Explore a complete two-bedroom demo apartment with **React, Three.js and Blender**.
 The optional backend adds private projects and an **OpenAI-powered object workshop**.
@@ -90,13 +91,17 @@ Private projects use explicit server saves; the public furniture demo uses
 browser storage. [Apartment editor →](docs/__to_reconciliate/apartment-editor.md) ·
 [Accounts, sharing and recovery →](docs/__to_reconciliate/private-projects.md)
 
-### From a product link to an object with a history
+### From a link or photo to a 3D object
 
-Paste a product URL in the private **Objects** workshop. Add a description,
-reference photos or measurements when useful. OpenAI researches the source and
-produces a structured recipe; Blender builds the geometry, renders it and
-exports the model. The activity feed records research, modelling and review
-milestones as the job progresses.
+Open **My assets** and paste a product link or photo into the first field.
+You can also drop an image there or choose files under **Photos**. A single
+photo is enough to start. **Remove link** keeps the photos, notes and
+measurements you already entered.
+
+Add the width, height and depth if you know them. If the scale is unclear,
+the workshop can ask for measurements in **Activity**. Without a link,
+OpenAI works from your photos and details. With a link, it can also check
+the product page. Blender builds, renders and exports the resulting model.
 
 ![Local object workshop with a product URL and description prepared for submission](docs/media/object-workshop.png)
 

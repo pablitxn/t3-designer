@@ -14,6 +14,7 @@ export function workspacePage<Props extends object>(load: () => Promise<Componen
 export const pages = {
   ProjectEditor: workspacePage(() => import('./ProjectEditor').then(module => module.default)),
   Projects: workspacePage(() => import('./Projects').then(module => module.Projects)),
+  ArchivedProjects: workspacePage(() => import('./ProjectManagement').then(module => module.ArchivedProjects)),
   ProjectGenerator: workspacePage(() => import('./ProjectGenerator').then(module => module.ProjectGenerator)),
   AssetsExplorer: workspacePage(() => import('../components/AssetsExplorer').then(module => module.AssetsExplorer)),
   CreditWallet: workspacePage(() => import('./AccountHub').then(module => module.CreditWallet)),
@@ -25,6 +26,7 @@ export const pages = {
 export function preloadWorkspacePage(path: string) {
   if (path.startsWith('/app/projects/')) pages.ProjectEditor.preload()
   else if (path === '/app') pages.Projects.preload()
+  else if (path === '/app/archive') pages.ArchivedProjects.preload()
   else if (path === '/app/credits') pages.CreditWallet.preload()
   else if (path === '/app/users') pages.People.preload()
   else if (path === '/app/assets') pages.AssetsExplorer.preload()

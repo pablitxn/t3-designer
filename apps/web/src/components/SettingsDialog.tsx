@@ -9,6 +9,13 @@ export interface SettingsSection {
   content: ReactNode
 }
 
+export interface SettingsRoute {
+  section: string
+  onSelect: (id: string) => void
+}
+
+export type SettingsProfile = (select: (id: string) => void) => ReactNode
+
 export function SettingsIcon({ close = false }: { close?: boolean }) {
   return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     {close ? <path d="m6 6 12 12M6 18 18 6" /> : <>
@@ -19,16 +26,30 @@ export function SettingsIcon({ close = false }: { close?: boolean }) {
 }
 
 /** Adapted from denicheur-breizh's shared settings. Mount only while open. */
-export function SettingsDialog({ title, closeLabel, sections, onClose }: {
+export function SettingsDialog({ title, closeLabel, sections, profile, navigationFooter, route, onClose }: {
   title: string
   closeLabel: string
   sections: readonly SettingsSection[]
+  profile?: SettingsProfile
+  navigationFooter?: ReactNode
+  route?: SettingsRoute
   onClose: () => void
 }) {
   const id = useId()
   const dialogRef = useRef<HTMLDialogElement>(null)
-  const [activeId, setActiveId] = useState(sections[0]?.id)
+  const contentRef = useRef<HTMLElement>(null)
+  const [activeId, setActiveId] = useState(route?.section ?? sections[0]?.id)
   const active = sections.find(section => section.id === activeId) ?? sections[0]
+
+  function select(id: string) {
+    setActiveId(id)
+    route?.onSelect(id)
+  }
+
+  useEffect(() => {
+    if (route?.section) setActiveId(route.section)
+  }, [route?.section])
+  useEffect(() => { contentRef.current?.scrollTo(0, 0) }, [active?.id])
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -45,12 +66,12 @@ export function SettingsDialog({ title, closeLabel, sections, onClose }: {
   }, [])
 
   return createPortal(<dialog
-    className="settings-dialog"
+    className={profile ? 'settings-dialog account-settings' : 'settings-dialog'}
     ref={dialogRef}
     aria-labelledby={`${id}-title`}
     onCancel={event => { event.preventDefault(); onClose() }}
     onKeyDown={event => {
-      if (event.key !== 'Tab') return
+      if (event.key !== 'Tab' || !event.currentTarget.contains(event.target as Node)) return
       const controls = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(
         'button, [href], input, select, textarea, [tabindex], [contenteditable="true"]',
       )).filter(element => element.tabIndex >= 0 && !element.matches(':disabled') && element.getClientRects().length > 0)
@@ -72,7 +93,8 @@ export function SettingsDialog({ title, closeLabel, sections, onClose }: {
   >
     <div className="settings-layout">
       <header className="settings-header">
-        <h2 id={`${id}-title`}>{title}</h2>
+        <h2 className={profile ? 'sr-only' : undefined} id={`${id}-title`}>{title}</h2>
+        {profile?.(select)}
         <button type="button" className="settings-close" aria-label={closeLabel} onClick={onClose} autoFocus><SettingsIcon close /></button>
       </header>
       <nav className="settings-nav" aria-label={title}>
@@ -81,10 +103,11 @@ export function SettingsDialog({ title, closeLabel, sections, onClose }: {
           type="button"
           aria-current={section.id === active?.id ? 'page' : undefined}
           aria-controls={`${id}-content`}
-          onClick={() => setActiveId(section.id)}
+          onClick={() => select(section.id)}
         >{section.icon}<span>{section.label}</span></button>)}
+        {navigationFooter}
       </nav>
-      <section className="settings-content" id={`${id}-content`} aria-labelledby={`${id}-section`}>
+      <section ref={contentRef} className="settings-content" id={`${id}-content`} aria-labelledby={`${id}-section`}>
         <div className="settings-section-heading">
           <h3 id={`${id}-section`}>{active?.label}</h3>
           {active?.description && <p>{active.description}</p>}

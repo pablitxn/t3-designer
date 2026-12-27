@@ -6,6 +6,16 @@
   overflow: hidden;
 }
 .profile-avatar > svg { display: block; width: 100%; height: 100%; }
+.profile-initial {
+  display: grid;
+  place-items: center;
+  color: var(--studio-on-primary);
+  background: var(--studio-primary);
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1;
+}
+.avatar-preview .profile-initial { font-size: 48px; }
 .user-options-trigger .profile-avatar { width: 34px; }
 .avatar-settings-trigger {
   display: flex;

@@ -21,7 +21,7 @@ async function fits(page: Page) {
 test('visitor inventory: every workspace, direct links, reload, history and unknown hash', async ({ page }, info) => {
   const errors: string[] = [], api: string[] = []
   page.on('pageerror', error => errors.push(error.message))
-  page.on('request', request => { if (new URL(request.url()).pathname.startsWith('/api/')) api.push(request.url()) })
+  page.on('request', request => { if (new URL(request.url()).pathname.startsWith('/api/')) api.push(`${request.method()} ${request.url()}`) })
   await page.goto('/')
   await expect(page.locator('.building-studio')).toBeVisible()
   const nav = page.locator('.workspace-switcher button')
@@ -44,7 +44,8 @@ test('visitor inventory: every workspace, direct links, reload, history and unkn
     await page.goto(`/#${hash}`); await expect(page.locator('.workspace-switcher button[aria-pressed="true"]')).toHaveCount(1)
     await page.reload(); await expect(page.locator('.workspace-switcher button[aria-pressed="true"]')).toHaveCount(1)
   }
-  expect(api).toEqual([])
+  // A full document load resolves the session once. Workspace changes stay local.
+  expect(api).toEqual(Array(6).fill(`GET ${new URL('/api/me', page.url())}`))
   expect(errors).toEqual([])
 })
 
@@ -129,7 +130,7 @@ test('dossier: search empty/results, evidence, close/backdrop, downloads and exp
 })
 
 test('gallery: every bundled object/version/image, download and login CTA', async ({ page }, info) => {
-  const api: string[] = []; page.on('request', request => { if (new URL(request.url()).pathname.startsWith('/api/')) api.push(request.url()) })
+  const api: string[] = []; page.on('request', request => { if (new URL(request.url()).pathname.startsWith('/api/')) api.push(`${request.method()} ${request.url()}`) })
   await page.goto('/#assets')
   const cards = page.locator('.public-gallery-grid .workshop-card')
   await expect(cards).toHaveCount(publicAssets.length)
@@ -151,7 +152,7 @@ test('gallery: every bundled object/version/image, download and login CTA', asyn
     }
   }
   await fits(page); await evidence(page, info, 'gallery-versions')
-  expect(api).toEqual([])
+  expect(api).toEqual([`GET ${new URL('/api/me', page.url())}`])
   await page.locator('.public-gallery-create').click()
   await expect(page).toHaveURL(/\/login$/)
   await expect(page.locator('input[name="email"]')).toBeVisible()
@@ -206,7 +207,10 @@ test('session unavailable and response loss have recoverable UI; cancel navigati
   const wait = new Promise<void>(resolve => { release = resolve })
   await page.route('**/api/me', async route => { await wait; await route.fulfill({ status: 401, json: { error: 'Unauthorized' } }).catch(() => {}) })
   await page.goto('/app'); await expect(page.getByRole('status')).toBeVisible()
-  await page.locator('a[href="/#apartment"]').click(); release()
+  await expect(page.locator('a[href="/#apartment"]')).toHaveCount(0)
+  await page.goto('/#apartment')
+  await expect(page.locator('.apartment-viewer')).toHaveCount(0)
+  release()
   await expect(page.locator('.apartment-viewer')).toBeVisible()
   await page.reload(); await expect(page.locator('.apartment-viewer')).toBeVisible()
 })

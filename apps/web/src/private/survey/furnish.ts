@@ -2,12 +2,9 @@ import type { Apartment, Fixture, HomeSurvey } from '@t3-designer/scene-schema'
 import { fixturesForApartment } from '../../data/current-state.ts'
 import { demoFixtures } from '../../data/demo-catalog.ts'
 import { metres } from './measurements.ts'
+import { roomEdges } from '../../lib/fixture-sizing.ts'
 
-export function roomEdges(apartment: Apartment, roomId: string) {
-  const polygon = apartment.rooms.find(room => room.id === roomId)!.polygon
-  const x = polygon.map(point => point[0]), z = polygon.map(point => point[1])
-  return { west: Math.min(...x), east: Math.max(...x), north: Math.min(...z), south: Math.max(...z) }
-}
+export { roomEdges }
 
 const floor = .015, turn = Math.PI / 2
 
@@ -57,6 +54,43 @@ export function installed(apartment: Apartment, survey: HomeSurvey): Fixture[] {
     const distance = small && survey.inputs.smallRadiatorDepth ? .09 + depth / 2 : .15
     fit(id + '-radiator', [wall.from[0] + centre, small ? m.smallRadiatorBase : .10, wall.from[1] + distance],
       small ? [m.smallRadiatorWidth, m.smallRadiatorHeight, depth] : [.90, Math.min(.54, m.largeSill - .13), .1])
+  }
+  if (apartment.id === 't3-visit') {
+    // Fit the unmeasured fittings to the enclosing faces. These are estimates,
+    // separate from the worksheet's independently editable readings.
+    const wc = roomEdges(apartment, 'wc'), hall = roomEdges(apartment, 'entrance')
+    const closet = roomEdges(apartment, 'closet')
+    const vanityWall = wc.east + .05, end = k.north - .05
+    const screenWidth = Math.min(.44, east - vanityWall - .66)
+    const pivot = vanityWall + screenWidth
+    const showerWidth = Math.min(.80, end - wc.south - .145)
+    const trayBack = west + .018, rim = end - .02
+    const ceiling = apartment.floorRegions!.find(r => r.id === 'bathroom')!.ceilingElevation
+    if (screenWidth < .24 || showerWidth < .6) throw new RangeError('wcWidth')
+    fit('b-shower', [(trayBack + pivot) / 2, floor, rim - showerWidth / 2], [showerWidth, .15, pivot - trayBack])
+    fit('b-glass', [vanityWall + screenWidth / 2, floor, rim - showerWidth - .044], [screenWidth, ceiling - floor, .088])
+    const vanityStart = wc.north + .05 + .018
+    const span = wc.south + .05 - vanityStart
+    const unit = span - .61
+    fit('b-washer', [vanityWall + .312, floor, vanityStart + .30])
+    fit('b-vanity', [vanityWall + .26, .12, vanityStart + .61 + unit / 2], [unit, .895, .52])
+    fit('b-mirror', [vanityWall + .022, .925, vanityStart + span / 2], [span, 1, .035])
+    fit('entry-electrics', [east - .19, 2.16, hall.north + .255], [.29, .385, .11])
+    const radiator = result.find(f => f.id === 'bedroom-1-radiator')!
+    const window = apartment.windows.find(w => w.id === 'bedroom-1-window')!
+    fit(radiator.id, [radiator.position[0], .125, radiator.position[2]],
+      [Math.min(1.08, window.width * .74), Math.min(.50, m.largeSill - .145), .10])
+    const shelf = (id: string, label: string, x: number, z: number, width: number, depth: number, angle: number) => {
+      result.push({ id, label, assetId: 'wall-cabinet', roomId: 'closet', dimensions: [width, Math.min(1.94, m.closetHeight - .08), depth],
+        position: [x, floor, z], rotation: angle, mobility: 'fixed', placementStatus: 'estimated',
+        evidence: 'Visit · open shelving, approximate spans fitted inside the cupboard' })
+    }
+    const back = closet.east - .09, left = closet.north + .05
+    const sideWidth = Math.min(.75, m.closetDepth - .43)
+    if (sideWidth > .24 && m.closetWidth > .65) {
+      shelf('closet-slats', 'Estante lateral de pino', closet.west + .155 + sideWidth / 2, left + .11, sideWidth, .20, 0)
+      shelf('closet-rack', 'Estantes del fondo', back - .154, left + m.closetWidth / 2, m.closetWidth - .048, .28, -turn)
+    }
   }
   return result
 }

@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { once } from 'node:events'
 import { existsSync } from 'node:fs'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -14,6 +14,8 @@ assert.equal(process.getuid(), 1000, 'The API image must run as UID 1000')
 assert.ok(Number(process.versions.node.split('.')[0]) >= 24, 'Native TS/SQLite runtime requires Node 24+')
 const root = fileURLToPath(new URL('../../', import.meta.url))
 assert.equal(existsSync(join(root, 'apps/web')), false, 'The API image must resolve shared modules without the web application')
+const catalog = JSON.parse(await readFile(join(root, 'assets/demo-assets/catalog.json'), 'utf8'))
+assert.ok(catalog.assets.length > 0 && catalog.assets.every(asset => /^[\w-]+-v\d+$/.test(asset.id)), 'The standalone API needs the versioned furniture catalog')
 const directory = await mkdtemp(join(tmpdir(), 't3-api-image-smoke-'))
 const reservation = createServer()
 reservation.listen(0, '127.0.0.1')

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { Point2D } from '@t3-designer/scene-schema'
 import { ProjectSnapshotSchema } from '@t3-designer/scene-schema'
+import { oraneUrl } from '@t3-designer/asset-schema'
 import { buildProjectSnapshot } from '../../../scripts/scene/project-snapshot.ts'
 import { addPartition, addFixture, duplicateLayout, rebuildApartmentGeometry, selectLayout, updateFixture } from '../../../apps/web/src/editor/model.ts'
 
@@ -29,6 +30,32 @@ test('new furniture starts on the regional floor and explicit horizontal moves f
   snapshot = selectLayout(snapshot, 'layout-original')
   assert.equal(snapshot.fixtures[0].position[1], -.127)
   assert.equal(ProjectSnapshotSchema.parse(JSON.parse(JSON.stringify(snapshot))).fixtures[0].position[1], -.127)
+})
+
+test('dragging furniture on the finished floor preserves its clearance above each slab', () => {
+  const scene = addFixture(regionalScene(), 'low-table', 'table', 'main', [6, .006, 2])
+  const moved = updateFixture(scene, 'table', { position: [5, .006, 2] })
+  assert.deepEqual(moved.fixtures[0].position, [5, .006, 2])
+  const lower = updateFixture(moved, 'table', { position: [2, .006, 2] })
+  assert.equal(lower.fixtures[0].position[1], -.127 + .006)
+})
+
+test('a pendant follows regional ceilings through horizontal moves and preserves the chosen drop', () => {
+  const scene = regionalScene()
+  const id = '18a30bce-5b09-4dd6-83d6-b440f151a4b7'
+  scene.project.id = '46770d52-0bcc-4d2a-8add-54318b0c9e74'
+  scene.assets.push({ id, label: 'Orane', dimensions: [.78, .85, .78], mobility: 'movable',
+    evidence: oraneUrl, dimensionalStatus: 'estimated', repoPath: `private/${id}/model.glb`,
+    url: `/api/projects/${scene.project.id}/assets/${id}/files/model.glb` })
+  const lower = addFixture(scene, id, 'light', 'lower')
+  assert.ok(Math.abs(lower.fixtures[0].position[1] - 1.55) < 1e-8)
+  const raised = updateFixture(lower, 'light', { position: [2, 1.7, 2] })
+  assert.deepEqual(raised.fixtures[0].dimensions, [.78, .7, .78])
+  const moved = updateFixture(raised, 'light', { position: [6, 1.7, 2] })
+  assert.deepEqual(moved.fixtures[0].position, [6, 2, 2])
+  assert.deepEqual(moved.fixtures[0].dimensions, [.78, .7, .78])
+  assert.equal(moved.fixtures[0].roomId, 'main')
+  assert.throws(() => updateFixture(moved, 'light', { position: [6, NaN, 2] }), /Invalid position/)
 })
 
 test('raised objects keep intentional height while floor and local ceiling limits are enforced', () => {

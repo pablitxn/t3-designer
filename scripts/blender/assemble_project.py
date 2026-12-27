@@ -247,7 +247,7 @@ def make_apartment(bpy, adapter, data):
             obj.visible_camera = lower < 1
             obj['door_leaf_id'] = door['id']
             obj['camera_cut_only'] = lower >= 1
-    adapter.fixtures({'fixtures': data['fixtures']}, asset_paths(data))
+    adapter.fixtures(data, asset_paths(data))
     # Clear glazing transmits direct sun; old illustrative metallic blue panes
     # must not turn the architectural openings into opaque shadow blockers.
     glass = adapter.materials['glass']

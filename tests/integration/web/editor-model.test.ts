@@ -3,7 +3,7 @@ import test from 'node:test'
 import { polygonCentroid, wallLength } from '@t3-designer/geometry'
 import { ProjectSnapshotSchema, type ProjectSnapshot } from '@t3-designer/scene-schema'
 import { buildProjectSnapshot } from '../../../scripts/scene/project-snapshot.ts'
-import { addFixture, addPartition, duplicateArchitecture, duplicateFixture, duplicateLayout, ensureEditor, getActiveArchitecture, getActiveLayout, pointInPolygon, rebuildApartmentGeometry, removeFixture, removePartition, renameArchitecture, renameLayout, rotateFixture, selectArchitecture, selectLayout, syncActiveScene, updateFixture, type EditorSnapshot } from '../../../apps/web/src/editor/model.ts'
+import { addFixture, addPartition, duplicateArchitecture, duplicateFixture, duplicateLayout, ensureEditor, fixtureInspection, getActiveArchitecture, getActiveLayout, pointInPolygon, rebuildApartmentGeometry, removeFixture, removePartition, renameArchitecture, renameLayout, rotateFixture, selectArchitecture, selectLayout, syncActiveScene, updateFixture, type EditorSnapshot } from '../../../apps/web/src/editor/model.ts'
 
 const baseline = buildProjectSnapshot()
 const originalArchitecture = 'architecture-original', originalLayout = 'layout-original'
@@ -20,6 +20,31 @@ function partition(snapshot: ProjectSnapshot, id = 'dressing-divider') {
   const [x, , z] = bedroomPosition(snapshot)
   return { id, from: [x - .5, z] as [number, number], to: [x + .5, z] as [number, number], height: 2.4, thickness: .1 }
 }
+
+test('a fixture link resolves a saved layout without switching the project or guessing ambiguous placements', () => {
+  const saved = duplicateLayout(scene(), 'trial', 'Trial')
+  const trial = getActiveLayout(saved)
+  const fixture = trial.fixtures.find(item => trial.fixtures.filter(f => f.assetId === item.assetId).length === 1)!
+  const current = frozen(selectLayout(saved, originalLayout))
+  const url = `#inspect?layout=trial&asset=${encodeURIComponent(fixture.assetId)}`
+  assert.deepEqual(fixtureInspection(current, url), { architectureId: originalArchitecture, layoutId: 'trial', fixtureId: fixture.id })
+  assert.equal(getActiveLayout(current).id, originalLayout)
+  assert.equal(fixtureInspection(current, '#walkthrough'), null)
+  assert.equal(fixtureInspection(current, '#inspect?layout=trial&asset=missing'), null)
+  assert.equal(fixtureInspection(scene(), url), null)
+  const duplicate = structuredClone(current)
+  const placed = getActiveArchitecture(duplicate).layouts.find(item => item.id === 'trial')!.fixtures
+  placed.push({ ...fixture, id: 'another' })
+  assert.equal(fixtureInspection(duplicate, url), null)
+  assert.deepEqual(fixtureInspection(duplicate, url + '&fixture=another'), {
+    architectureId: originalArchitecture, layoutId: 'trial', fixtureId: 'another',
+  })
+  assert.equal(fixtureInspection(duplicate, url + '&fixture=another&fixture=missing'), null)
+  assert.equal(fixtureInspection(duplicate, url + '&fixture='), null)
+  assert.equal(fixtureInspection(current, url + '&fixture=another'), null)
+  assert.equal(fixtureInspection(duplicate, url + '&fixture=' + placed.find(f => f.assetId !== fixture.assetId)!.id), null)
+  assert.equal(getActiveLayout(duplicate).id, originalLayout)
+})
 
 test('legacy snapshots acquire a deterministic optional editor without altering the source scene', () => {
   const input = frozen(scene()), serialized = JSON.stringify(input)

@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "brimnes-luroy-180",
+  "label": "BRIMNES · IKEA · 180 × 200",
+  "kind": "storage-bed",
+  "units": "meters",
+  "dimensions": [1.86, 0.47, 2.06],
+  "parameters": { "sku": "199.282.88" },
+  "material": { "baseColor": "#f4f3ef", "roughness": 0.39 },
+  "source": {
+    "url": "https://www.ikea.com/fr/fr/p/brimnes-cadre-lit-avec-rangement-blanc-luroey-s19928288/",
+    "description": "Cama blanca BRIMNES con cuatro cajones laterales, soporte central SKORVA y dos somieres LURÖY de 90 × 200 cm. El colchón y la ropa de cama se muestran por separado en el departamento.",
+    "dimensionalStatus": "manufacturer-specified",
+    "references": [
+      "https://www.ikea.com/fr/fr/assembly_instructions/brimnes-cadre-lit-avec-rangement-blanc__AA-473492-22-101.pdf",
+      "https://www.ikea.com/fr/fr/p/luroey-sommier-a-lattes-90160211/"
+    ],
+    "notes": [
+      "IKEA Francia · 199.282.88 · 26/12/2026. Marco de 186 × 206 cm y 47 cm de alto. Los cajones abiertos suman 41 cm por lado, con un ancho total de 268 cm.",
+      "Interior útil de cada cajón de 94 × 54 × 20 cm según la ficha. El dibujo indica 21 cm de alto. Se estimaron los espesores, los tiradores, las guías, el acabado y la altura de apoyo del colchón."
+    ]
+  }
+}
