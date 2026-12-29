@@ -73,6 +73,12 @@ test('visual review revises actual recipes, preserves candidates and publishes o
   assert.deepEqual(materials, ['#664422', '#aa8866'])
   assert.equal(asset.asset.visualReview?.iterations, 2)
   assert.equal(asset.asset.visualReview?.verdict, 'accept')
+  const views = store.libraryAsset('test-owner', asset.asset.id)!.files
+  assert.equal(views.front, `/api/assets/${asset.asset.id}/files/front.png`)
+  assert.equal(views.side, `/api/assets/${asset.asset.id}/files/side.png`)
+  assert.deepEqual(store.userAssets('test-owner')[0].files, views)
+  assert.equal(store.libraryAsset('other-owner', asset.asset.id), null)
+  assert.equal(store.getAsset(asset.asset.id)!.asset.files.side, undefined)
   assert.equal(asset.asset.fidelityStatus, 'draft')
   assert.equal(store.listAssets().length, 1)
   assert.equal(JSON.parse(await readFile(join(asset.directory, 'request.json'), 'utf8')).material.baseColor, '#aa8866')

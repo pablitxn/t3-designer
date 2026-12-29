@@ -260,6 +260,13 @@ def audit_export(path, dimensions):
     return report
 
 
+def studio_scale(dimensions, right, up):
+    """Fit the projected metric box inside a square frame with a clear border."""
+    width, height, depth = dimensions
+    bounds = (width, depth, height)
+    return 1.14 * max(sum(abs(axis[i]) * bounds[i] for i in range(3)) for axis in (right, up))
+
+
 def generate(request, output, resolution, samples, preview):
     import bpy
     from mathutils import Vector
@@ -362,6 +369,20 @@ def generate(request, output, resolution, samples, preview):
     camera_data.type = 'ORTHO'
     camera_data.ortho_scale = size * 1.8
     lights = [('Key', (1, -2, 3), 350), ('Fill', (-2, -1, 1.5), 150)]
+    generic_studio = request['kind'] in ('table', 'procedural')
+    if generic_studio:
+        # A lower view keeps the leg joints visible. Adapt to the envelope
+        # instead of leaving most of a long bench's profile empty.
+        offset = Vector((1.56, -3.2, 1.18)) * size
+        camera.location = target + offset
+        rotation = (-offset).to_track_quat('-Z', 'Y')
+        camera.rotation_euler = rotation.to_euler()
+        camera_data.ortho_scale = studio_scale(request['dimensions'], rotation @ Vector((1, 0, 0)),
+                                               rotation @ Vector((0, 1, 0)))
+        scene.view_settings.look = 'AgX - Medium High Contrast'
+        world.node_tree.nodes['Background'].inputs[1].default_value = .38
+        lights = [('Window', (-1.6, -2, 2.35), 185), ('Fill', (2, -1.3, .9), 65),
+                  ('Rim', (.8, 1.8, 1.6), 98)]
     if request['kind'] == 'rug':
         # A steep oblique preserves the leaf shape while showing the rolled pile.
         camera.location = target + Vector((1.36, -1.84, 3.32))
@@ -496,6 +517,8 @@ def generate(request, output, resolution, samples, preview):
                 camera.location = position
                 camera.rotation_euler = (target - camera.location).to_track_quat('-Z', 'Y').to_euler()
                 camera_data.ortho_scale = size * 1.3
+                if generic_studio:
+                    camera_data.ortho_scale = max(height, width if name == 'front' else depth) * 1.14
                 if request['kind'] == 'rug':
                     if name == 'front':
                         camera.rotation_euler = (0, 0, 0)

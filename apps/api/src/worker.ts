@@ -25,6 +25,10 @@ export function blenderBinary(): string {
   return process.env.BLENDER_BIN || (process.platform === 'darwin' && existsSync(mac) ? mac : 'blender')
 }
 
+export function blenderEnvironment(): NodeJS.ProcessEnv {
+  return { PATH: process.env.PATH, HOME: process.env.HOME, TMPDIR: process.env.TMPDIR, LANG: process.env.LANG }
+}
+
 export function createRenderer(root: string, binary = blenderBinary()): Renderer {
   return async ({ inputPath, outputDirectory, signal, onEvent }) => {
     await runProcess(binary, [
@@ -33,7 +37,7 @@ export function createRenderer(root: string, binary = blenderBinary()): Renderer
       '--input', inputPath, '--output-dir', outputDirectory, '--resolution', '512', '--samples', '24',
     ], {
       cwd: root, signal, timeoutMs: 10 * 60_000,
-      env: { PATH: process.env.PATH, HOME: process.env.HOME, TMPDIR: process.env.TMPDIR, LANG: process.env.LANG },
+      env: blenderEnvironment(),
       onStdoutLine: (line) => {
         const prefix = 'T3_ASSET_EVENT '
         if (!line.startsWith(prefix) || signal.aborted) return
@@ -154,8 +158,8 @@ export class AssetWorker {
         const operationId = this.store.creditOperation(job.id)?.operationId ?? ''
         const step = <T>(name: string, work: () => Promise<T>, attributes?: Record<string, string | number | boolean>, kind?: 'CHAIN' | 'TOOL' | 'RETRIEVER') =>
           withUsage(this.usage, operationId, () => traceStep(name, work, attributes, kind))
-        this.store.updateJob(job.id, { status: 'analyzing', stage: 'Consultando el producto con Codex', questions: [], error: null })
-        this.store.appendEvent(job.id, { kind: 'analysis', message: 'Revisando el producto con Codex', detail: 'Buscando referencias y medidas para preparar el modelo.' })
+        this.store.updateJob(job.id, { status: 'analyzing', stage: 'Analizando el producto', questions: [], error: null })
+        this.store.appendEvent(job.id, { kind: 'analysis', message: 'Revisando el producto', detail: 'Buscando referencias y medidas para preparar el modelo.' })
         const workingDirectory = join(this.directory, 'jobs', job.id, randomUUID())
         await step('asset.prepare', () => mkdir(workingDirectory, { recursive: true }))
         const callbacks = {
@@ -220,7 +224,7 @@ export class AssetWorker {
         const source = submittedSource(plan.recipe?.source, input.url)
         let request = AssetRequestSchema.parse({ ...plan.recipe, source })
         if (input.dimensions && request.dimensions.some((value, index) => Math.abs(value - input.dimensions![index]) > .00001)) {
-          throw new Error('Codex no respetó las medidas indicadas. Reintentá aclarando las dimensiones.')
+          throw new Error('El modelo no respetó las medidas indicadas. Reintentá aclarando las dimensiones.')
         }
         this.store.appendEvent(job.id, {
           kind: 'plan', message: 'Plan de modelado preparado',
@@ -249,7 +253,7 @@ export class AssetWorker {
           await step('asset.render', async () => {
             await this.beforeRender?.()
             this.store.updateJob(job.id, { status: 'generating', stage: `Modelando en Blender · versión ${iteration}`, warnings })
-            this.store.appendEvent(job.id, { kind: 'modeling', message: `Iniciando Blender · versión ${iteration}`, detail: 'Construyendo la geometría y los materiales en tu máquina.' })
+            this.store.appendEvent(job.id, { kind: 'modeling', message: `Iniciando Blender · versión ${iteration}`, detail: 'Construyendo la geometría y aplicando los materiales.' })
             await this.renderer({ inputPath, outputDirectory: outputDirectory!, signal: controller.signal, onEvent: (event) => {
               if (!controller.signal.aborted) {
                 traceEvent('agent.activity', { 't3.event.kind': event.kind })

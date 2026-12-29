@@ -461,3 +461,46 @@ test('SDK wrapper keeps CLI arguments separate and injects isolation switches', 
     assert.deepEqual(JSON.parse(result.stdout), ['exec', '--ignore-user-config', '--ignore-rules', '--ephemeral', '--json', '--config', 'model="a b"'])
   } finally { await rm(directory, { recursive: true, force: true }) }
 })
+
+test('plans, corrections and visual reviews use the asset policy and publish safe stage updates', async t => {
+  const temp = await mkdtemp(join(tmpdir(), 't3-hosted-workshop-'))
+  const env = { OPENAI_API_KEY: 'test-only', T3_INFERENCE_PROVIDER: 'openai', T3_OPENAI_MODEL: 'gpt-6-astra' }
+  const original = Object.fromEntries(Object.keys(env).map(key => [key, process.env[key]]))
+  t.after(async () => {
+    for (const [key, value] of Object.entries(original)) {
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    }
+    await rm(temp, { recursive: true, force: true })
+  })
+  Object.assign(process.env, env)
+  const renderPaths = ['preview.png', 'front.png', 'side.png'].map(file => join(temp, file))
+  await Promise.all(renderPaths.map(path => writeFile(path, 'test render')))
+  const progress: string[] = []
+  const options = {
+    signal: new AbortController().signal, workingDirectory: temp, referenceImages: [{ path: renderPaths[0], label: 'Photo' }],
+    onEvent(event: { message: string; detail?: string }) { progress.push(event.message, event.detail ?? '') },
+    onProgress(message: string) { progress.push(message) },
+  }
+  let calls = 0
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    assert.equal(url, 'https://api.openai.com/v1/responses')
+    const body = JSON.parse(String(init.body))
+    calls++
+    assert.equal(body.model, 'gpt-6.3-astra')
+    assert.deepEqual(body.reasoning, { experimental: { persistent: { deadline: '24h' } } })
+    assert.deepEqual(body.tools, calls === 3 ? [{ type: 'clock' }] : [{ type: 'clock' }, { type: 'web_search' }])
+    const text = calls === 3 ? reviewResponse('accept') : response()
+    return Response.json({ status: 'completed', output: [
+      { type: 'web_search_call', action: { query: 'private query' } },
+      { type: 'message', phase: 'final_answer', content: [{ type: 'output_text', text }] },
+    ] })
+  })
+  const plan = await planAsset(input, options)
+  assert.ok(plan.recipe)
+  await planAsset(input, { ...options, previous: { recipe: plan.recipe, feedback: 'Lighten the wood', renderPaths } })
+  assert.equal((await reviewAsset(plan.recipe, { ...options, renderPaths, iteration: 1 })).verdict, 'accept')
+  assert.equal(calls, 3)
+  assert.match(progress.join(' '), /Analizando las referencias.*Persistent.*Ajustando el diseño.*Comparando el modelo/)
+  assert.doesNotMatch(progress.join(' '), /private query|test-only/)
+})

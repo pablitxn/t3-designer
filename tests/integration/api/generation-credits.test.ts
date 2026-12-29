@@ -29,9 +29,12 @@ async function setup(t: TestContext, options: { planner?: Planner; referenceLoad
   const worker = new AssetWorker({ store, directory, planner: options.planner ?? (async (_input, callbacks) => { callbacks.onInference?.(); return question }), renderer: async () => {}, referenceLoader: options.referenceLoader,
     canProcess: job => metering.authorized(job.id), onInference: id => metering.started(id), onSettled: id => metering.settle(id) })
   if (options.paused) t.mock.method(worker, 'kick', () => {})
+  const dependencies = {
+    codex: { available: true, authenticated: true, authMode: 'api-key' as const }, blender: { available: true },
+  }
   const server = createApi({ store, worker, credits, metering, publicOrigin: 'http://localhost:5173', access: { authorize: async () => normal },
     generation: { enabled: true, dailyLimit: 100, globalDailyLimit: 100, pendingLimit: options.pendingLimit ?? 20 },
-    health: async () => ({ status: 'ok', codex: { available: true, authenticated: true, authMode: 'api-key' }, blender: { available: true } }) })
+    health: async () => ({ status: 'ok', ...dependencies }) })
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
   const address = server.address(); assert.ok(address && typeof address === 'object')
   t.after(async () => { await new Promise<void>(resolve => server.close(() => resolve())); await worker.close(); store.close(); await database.close(); await rm(directory, { recursive: true, force: true }) })
@@ -39,7 +42,7 @@ async function setup(t: TestContext, options: { planner?: Planner; referenceLoad
     const response = await fetch(`http://127.0.0.1:${address.port}${path}`, { method: 'POST', headers: { Origin: 'http://localhost:5173', 'Content-Type': 'application/json', ...(key ? { 'Idempotency-Key': key } : {}) }, body: JSON.stringify(body) })
     return { status: response.status, body: await response.json() as { job: Job; error?: string } }
   }
-  return { directory, database, credits, store, metering, worker, normal, request }
+  return { directory, database, credits, store, metering, worker, normal, request, dependencies }
 }
 async function drained(worker: AssetWorker, store: AssetStore) {
   const deadline = Date.now() + 3000
@@ -179,5 +182,27 @@ test('idempotent job submissions and answers charge once and reject conflicting 
   const retryKey = randomUUID()
   const retries = await Promise.all([request(`/api/jobs/${jobId}/retry`, {}, retryKey), request(`/api/jobs/${jobId}/retry`, {}, retryKey)])
   assert.deepEqual(retries.map(result => result.status), [202, 202])
+  assert.equal((await credits.summary(normal.id)).balance, 80)
+})
+
+test('workshop outages spare credits and daily slots and preserve idempotent replays', async t => {
+  const { credits, normal, store, request, dependencies } = await setup(t, { paused: true })
+  const reserve = t.mock.method(store, 'reserveGeneration')
+  const key = randomUUID()
+  dependencies.codex.authenticated = false
+  assert.equal((await request('/api/jobs', input, key)).status, 503)
+  dependencies.codex.authenticated = true
+  dependencies.blender.available = false
+  assert.equal((await request('/api/jobs', input, key)).status, 503)
+  assert.equal(reserve.mock.callCount(), 0)
+  assert.equal((await credits.summary(normal.id)).balance, 100)
+  assert.equal((await credits.listReservations()).length, 0)
+  dependencies.blender.available = true
+  const created = await request('/api/jobs', input, key)
+  assert.equal(created.status, 202)
+  dependencies.codex.available = false
+  assert.equal((await request('/api/jobs', input, key)).body.job.id, created.body.job.id)
+  assert.equal((await request('/api/jobs', input, randomUUID())).status, 503)
+  assert.equal(reserve.mock.callCount(), 1)
   assert.equal((await credits.summary(normal.id)).balance, 80)
 })

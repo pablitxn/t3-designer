@@ -13,6 +13,7 @@ import { WebGLGuard } from './WebGLGuard'
 const neutral: Orientation = [0, 0, 0]
 const previewShadows = { type: PCFShadowMap }
 const previewCamera = { position: [2, 1.5, 3] as [number, number, number], fov: 34 }
+const generatedCamera = { ...previewCamera, position: [1.56, 1.18, 3.2] as [number, number, number] }
 const pendantCamera = { ...previewCamera, position: [.1, -.86, 4] as [number, number, number] }
 const rugCamera = { ...previewCamera, position: [0, 4, 1.1] as [number, number, number] }
 const bedCamera = { ...previewCamera, position: [-2, .8, 3] as [number, number, number] }
@@ -36,25 +37,25 @@ export class PreviewBoundary extends Component<{ children: ReactNode; fallback: 
   render() { return this.state.failed ? this.props.fallback : this.props.children }
 }
 
-function StudioReflections() {
+function StudioReflections({ strength }: { strength: number }) {
   const { gl, scene, invalidate } = useThree()
   useEffect(() => {
     const reflection = studioReflection(gl)
     const previous = scene.environment
     const intensity = scene.environmentIntensity
     scene.environment = reflection.texture
-    scene.environmentIntensity = .42
+    scene.environmentIntensity = strength
     invalidate()
     return () => {
       scene.environment = previous
       scene.environmentIntensity = intensity
       reflection.dispose()
     }
-  }, [gl, scene, invalidate])
+  }, [gl, scene, invalidate, strength])
   return null
 }
 
-function Model({ url, storage, orientation = neutral }: { url: string; storage?: StorageControl; orientation?: Orientation }) {
+function Model({ url, storage, orientation = neutral, softLighting }: { url: string; storage?: StorageControl; orientation?: Orientation; softLighting: boolean }) {
   const { scene, animations } = useGLTF(url)
   const { clone, size, offset, travel } = useMemo(() => {
     const result = scene.clone(true)
@@ -93,7 +94,8 @@ function Model({ url, storage, orientation = neutral }: { url: string; storage?:
     <Bounds key={pose} fit clip observe margin={margin}>
       <mesh visible={false}><boxGeometry args={fit} /></mesh>
     </Bounds>
-    <directionalLight position={[-2 * span, 4 * span, 3 * span]} color="#fff1df" intensity={2.45}
+    <directionalLight position={softLighting ? [-2.35 * span, 3.2 * span, 3 * span] : [-2 * span, 4 * span, 3 * span]}
+      color="#fff1df" intensity={softLighting ? 1.85 : 2.45}
       castShadow shadow-mapSize={[1024, 1024]} shadow-radius={9} shadow-normalBias={span * .002}
       shadow-camera-left={-span} shadow-camera-right={span} shadow-camera-top={span}
       shadow-camera-bottom={-span} shadow-camera-near={span} shadow-camera-far={span * 8} />
@@ -106,22 +108,24 @@ function Model({ url, storage, orientation = neutral }: { url: string; storage?:
   </>
 }
 
-type PreviewProps = { url: string; orientation?: Orientation; background?: string; overhead?: boolean; storageKind?: 'storage-bed' | 'nightstand'; pendant?: boolean }
+type PreviewProps = { url: string; orientation?: Orientation; background?: string; overhead?: boolean; storageKind?: 'storage-bed' | 'nightstand'; pendant?: boolean; softLighting?: boolean }
 
-export const AssetModelPreview = memo(function AssetModelPreview({ url, orientation, background = '#e9e9e2', overhead = false, storageKind, pendant = false }: PreviewProps) {
+export const AssetModelPreview = memo(function AssetModelPreview({ url, orientation, background = '#e9e9e2', overhead = false, storageKind, pendant = false, softLighting = false }: PreviewProps) {
   const { t } = useTranslation('assets')
   const storage = useStorageControl()
   const camera = overhead ? rugCamera : storageKind === 'storage-bed' ? bedCamera
-    : storageKind === 'nightstand' ? nightstandCamera : pendant ? pendantCamera : previewCamera
+    : storageKind === 'nightstand' ? nightstandCamera : pendant ? pendantCamera : softLighting ? generatedCamera : previewCamera
   return <div className="workshop-model" data-suspended={pendant || undefined} aria-label={t('library.model')}>
     <PreviewBoundary key={url} fallback={<p className="workshop-canvas-message" role="status">{t('library.modelFailed')}</p>}>
       <WebGLGuard fallback={<p className="workshop-canvas-message">{t('library.noWebGL')}</p>}>
         <Canvas shadows={previewShadows} camera={camera} dpr={[1, 1.75]} frameloop="demand">
           <color attach="background" args={[background]} />
-          <StudioReflections />
-          <directionalLight position={[3, 2, -3]} intensity={1.45} color="#dce8ff" />
+          {/* Match the softer studio renders for generated upholstery. Keep the
+              environment as the main fill and the rear light as a rim. */}
+          <StudioReflections strength={softLighting ? .35 : .42} />
+          <directionalLight position={[3, 2, -3]} intensity={softLighting ? .42 : 1.45} color="#dce8ff" />
           <Suspense fallback={null}>
-            <Model url={url} storage={storageKind ? storage.control : undefined} orientation={orientation} />
+            <Model url={url} softLighting={softLighting} storage={storageKind ? storage.control : undefined} orientation={orientation} />
           </Suspense>
           <OrbitControls makeDefault minPolarAngle={0.15} maxPolarAngle={Math.PI * .9} />
         </Canvas>

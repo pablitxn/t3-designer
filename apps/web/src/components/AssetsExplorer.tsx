@@ -253,7 +253,7 @@ export function AssetsExplorer() {
         onRetry={() => { if (selectedJob) void retry(selectedJob) }}
         onView={() => { if (selectedJob?.assetId) viewResult(selectedJob.assetId) }}
         onNew={() => { setNotice(''); urlInput.current?.focus(); urlInput.current?.scrollIntoView({ block: 'center' }) }}>
-        {selectedJob?.status === 'needs_input' && <AnswerForm key={selectedJob.id} job={selectedJob} disabled={!connected || busy !== null}
+        {selectedJob?.status === 'needs_input' && <AnswerForm key={selectedJob.id} job={selectedJob} disabled={!canGenerate}
           onAnswer={input => chargedAction(selectedJob.id, selectedJob.parentAssetId ? 'revision' : 'asset', `answer:${selectedJob.id}:${JSON.stringify(input)}`, key => assetApi.answer(selectedJob.id, input, key))} />}
         {error && error.id === selectedJob?.id && <p className="workshop-error" role="alert">{error.message}</p>}
       </WorkshopActivity>}
@@ -273,6 +273,7 @@ export function AssetsExplorer() {
 
   return <div className="asset-workshop private-workshop">
     <WorkshopCreator urlInput={urlInput} connected={connected} busy={busy} canGenerate={canGenerate}
+      issue={connected && snapshot.health?.generationEnabled !== false ? snapshot.health?.codex?.issue : undefined}
       blocked={creditsFailed || (snapshot.connection !== 'checking' && !ready)}
       onCreate={create} />
     {snapshot.connection === 'offline' && <div className="workshop-offline" role="status">

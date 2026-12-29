@@ -74,3 +74,36 @@ test('uploads reject SVG, MIME spoofing, excessive bytes and decompression-sized
   tooLarge.writeUInt32BE(100_000, 16)
   assert.throws(() => imageFormat(tooLarge), /megapíxeles/)
 })
+
+test('photo discovery understands ImageObject content URLs, flexible JSON-LD scripts and social tags', () => {
+  const page = 'https://store.example.com/product'
+  const html = `<script type = 'application/ld+json; charset=UTF-8'>
+    {"@type":"Product","image":[{"@type":"ImageObject","contentUrl":"//cdn.example.com/chair.png"}, {"url":"side.jpg#preview"}, "", null]}
+    </script><script type=application/ld+json>{"@type":"Product","image":["side.jpg","/back.webp"]}</script>`
+  assert.deepEqual(productImages(html, page), ['https://cdn.example.com/chair.png', 'https://store.example.com/side.jpg', 'https://store.example.com/back.webp'])
+  assert.deepEqual(productImages('<meta property=og:image:secure_url content="/green.jpg"><meta name="twitter:image:src" content="/blue.jpg">', page), ['https://store.example.com/green.jpg', 'https://store.example.com/blue.jpg'])
+  assert.deepEqual(productImages('<meta property="og:image" content=""><script type="text/javascript">{"@type":"Product","image":"/wrong.jpg"}</script>', page), [])
+})
+
+test('the workshop accepts direct raster URLs and falls back only when product downloads fail', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 't3-reference-link-'))
+  t.after(() => rm(directory, { recursive: true, force: true }))
+  const requested: string[] = []
+  const page = 'https://store.example.com/product'
+  const html = '<script type="application/ld+json">{"@type":"Product","image":"/chair.jpg"}</script><meta property="og:image" content="/cover.png">'
+  let missing = true
+  const library = new ReferenceLibrary(directory, { fetchReference: async url => {
+    requested.push(url)
+    if (url === page) return { url, mime: 'text/html', bytes: Buffer.from(html) }
+    if (url.endsWith('chair.jpg') && missing) throw new Error('Photo unavailable')
+    return { url, mime: 'image/png', bytes: url.endsWith('bad.png') ? Buffer.from('not an image') : pixel }
+  } })
+  const load = (url: string) => library.prepare({ url, notes: '' }, directory, { signal: new AbortController().signal })
+  assert.equal((await load(page)).images.length, 1)
+  assert.deepEqual(requested.splice(0), [page, 'https://store.example.com/chair.jpg', 'https://store.example.com/cover.png'])
+  missing = false
+  assert.equal((await load(page)).images.length, 1)
+  assert.deepEqual(requested.splice(0), [page, 'https://store.example.com/chair.jpg'])
+  assert.equal((await load('https://store.example.com/image.png')).images.length, 1)
+  assert.equal((await load('https://store.example.com/bad.png')).images.length, 0)
+})

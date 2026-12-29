@@ -206,6 +206,12 @@ export function createApi(options: {
       }
       validate()
       if (!generationAllowed(user)) throw new HttpError(403, 'La generación no está habilitada para esta cuenta.')
+      // A replay must remain readable during an outage. A new job must not
+      // reserve user credits or daily capacity while a dependency is down.
+      const { codex, blender } = await options.health()
+      if (!codex.available || !codex.authenticated || codex.issue || !blender.available) {
+        throw new HttpError(503, 'El taller no está disponible. Revisá el estado en Configuración. No se reservaron créditos.')
+      }
       const reservation = await options.metering?.reserve(user.id, jobId, kind)
       try {
         requireQueueSpace(user)

@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { isIP } from 'node:net'
-import { inferenceProvider } from './openai.ts'
+import { inferenceProvider, workshopPolicy } from './openai.ts'
 import { DEFAULT_FOUNDATION_TIMEOUT_MS, validateFoundationTimeoutMs } from './foundation-limits.ts'
 
 export async function runtimeConfig(root: string) {
@@ -57,7 +57,8 @@ export async function runtimeConfig(root: string) {
     dailyLimit: limit('T3_GENERATION_DAILY_LIMIT', 5), globalDailyLimit: limit('T3_GENERATION_GLOBAL_DAILY_LIMIT', 20),
     pendingLimit: limit('T3_GENERATION_PENDING_LIMIT', 2),
   }
-  if (production && generation.enabled && (inferenceProvider() !== 'openai' || !process.env.OPENAI_API_KEY)) throw new Error('La generación remota requiere T3_INFERENCE_PROVIDER=openai y OPENAI_API_KEY del servidor.')
+  if (generation.enabled && inferenceProvider() === 'openai') workshopPolicy()
+  if (production && generation.enabled && (inferenceProvider() !== 'openai' || !process.env.OPENAI_API_KEY?.trim())) throw new Error('La generación remota requiere T3_INFERENCE_PROVIDER=openai y OPENAI_API_KEY del servidor.')
   if (generation.enabled && inferenceProvider() === 'codex-local'
     && (!['127.0.0.1', 'localhost', '::1'].includes(host) || !['127.0.0.1', 'localhost', '[::1]'].includes(origin.hostname))) {
     throw new Error('La suscripción de Codex requiere servidor y origen web loopback; no se expone en instalaciones remotas.')

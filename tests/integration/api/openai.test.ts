@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { inferenceProvider, openaiVisualTurn, OpenAIProviderError } from '../../../apps/api/src/openai.ts'
+import { currentWorkshopHealth, inferenceProvider, openAIWorkshopHealth, openaiVisualTurn, OpenAIProviderError, workshopPolicy } from '../../../apps/api/src/openai.ts'
 import { UsageStore, withUsage } from '../../../apps/api/src/usage.ts'
 
 test('public provider only submits bounded structured hosted requests without inherited credentials or arbitrary tools', async t => {
@@ -158,4 +158,70 @@ test('stream failure, premature end and cancellation never return partial genera
   const fetcher = (async () => new Response(new ReadableStream({ start() { setTimeout(() => controller.abort(), 5) }, cancel() { cancelled = true } }), { headers: { 'Content-Type': 'text/event-stream' } })) as typeof fetch
   await assert.rejects(openaiVisualTurn([], {}, { ...options, signal: controller.signal }, false, fetcher), error => error instanceof Error && error.name === 'AbortError')
   assert.equal(cancelled, true)
+})
+
+test('workshop readiness verifies the exact model without inference or provider error disclosure', async () => {
+  const env = { OPENAI_API_KEY: 'test-only', T3_OPENAI_MODEL: 'gpt-6-astra' }
+  const ready = await openAIWorkshopHealth(env, async (url, init) => {
+    assert.equal(url, 'https://api.openai.com/v1/models/gpt-6.3-astra')
+    assert.equal(init?.redirect, 'error')
+    assert.equal(init?.method ?? 'GET', 'GET')
+    assert.ok(init?.signal)
+    return Response.json({ id: 'gpt-6.3-astra' })
+  })
+  assert.deepEqual(ready, { available: true, authenticated: true, authMode: 'api-key', model: 'gpt-6.3-astra', reasoning: 'persistent' })
+  assert.equal((await openAIWorkshopHealth({}, async () => { throw new Error('unexpected call') })).issue, 'authentication')
+  assert.equal((await openAIWorkshopHealth(env, async () => { throw new Error('private') })).issue, 'connection')
+  assert.equal((await openAIWorkshopHealth(env, async () => Response.json({ id: 'other' }))).issue, 'model')
+  for (const [status, code, issue] of [
+    [401, 'expired_secret_key', 'expired'], [403, 'insufficient_permissions', 'authentication'],
+    [404, 'model_not_found', 'model'], [429, 'insufficient_quota', 'billing'],
+    [429, 'rate_limit_exceeded', 'rate_limit'], [503, 'unknown', 'connection'],
+  ] as const) {
+    const health = await openAIWorkshopHealth(env, async () => Response.json({ error: { code, message: 'private' } }, { status }))
+    assert.equal(health.issue, issue)
+    assert.equal(health.available, false)
+    assert.doesNotMatch(JSON.stringify(health), /private|test-only/)
+  }
+  assert.throws(() => workshopPolicy({ T3_ASSET_REASONING: 'auto' }))
+  assert.throws(() => workshopPolicy({ T3_ASSET_OPENAI_MODEL: 'gpt-6-astra' }))
+  assert.deepEqual(workshopPolicy({ T3_ASSET_OPENAI_MODEL: 'gpt-6-astra', T3_ASSET_REASONING: 'max' }), { model: 'gpt-6-astra', reasoning: 'max' })
+})
+
+test('asset turns enable persistent reasoning and accept only final structured output', async t => {
+  const before = process.env.OPENAI_API_KEY
+  process.env.OPENAI_API_KEY = 'test-only'
+  t.after(() => { if (before === undefined) delete process.env.OPENAI_API_KEY; else process.env.OPENAI_API_KEY = before })
+  const options = { workshop: true, signal: new AbortController().signal, workingDirectory: '.', onProgress() {} }
+  for (const web of [false, true]) {
+    const answer = await openaiVisualTurn([], {}, options, web, async (_url, init) => {
+      const body = JSON.parse(String(init?.body))
+      assert.equal(body.model, 'gpt-6.3-astra')
+      assert.equal(body.store, false)
+      assert.equal(body.stream, true)
+      assert.equal(body.text.format.strict, true)
+      assert.equal(body.max_output_tokens, 32_000)
+      assert.deepEqual(body.reasoning, { experimental: { persistent: { deadline: '24h' } } })
+      assert.deepEqual(body.tools, web ? [{ type: 'clock' }, { type: 'web_search' }] : [{ type: 'clock' }])
+      assert.equal(body.max_tool_calls, web ? 6 : undefined)
+      const event = { type: 'response.completed', response: { status: 'completed', output: [
+        { type: 'reasoning_deadline' }, { type: 'clock_call' }, { type: 'clock_call_output' },
+        { type: 'message', phase: 'commentary', content: [{ type: 'output_text', text: 'private' }] },
+        { type: 'message', phase: 'final_answer', content: [{ type: 'output_text', text: '{"ok":true}' }] },
+      ] } }
+      return new Response('data: ' + JSON.stringify(event) + '\n\n', { headers: { 'content-type': 'text/event-stream' } })
+    })
+    assert.equal(answer, '{"ok":true}')
+  }
+  for (const [reason, match] of [['reasoning_deadline_exceeded', /deadline/], ['max_output_tokens', /token limit/]] as const) {
+    await assert.rejects(openaiVisualTurn([], {}, options, false, async () => Response.json({ status: 'incomplete', incomplete_details: { reason } })), match)
+  }
+  const ready = await openAIWorkshopHealth(process.env, async () => Response.json({ id: 'gpt-6.3-astra' }))
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() })
+  await assert.rejects(openaiVisualTurn([], {}, options, false, async () => Response.json({ error: { code: 'project_spend_limit_exceeded' } }, { status: 429 })), OpenAIProviderError)
+  assert.equal(currentWorkshopHealth(ready).issue, 'billing')
+  assert.equal(currentWorkshopHealth(ready).available, false)
+  assert.equal(currentWorkshopHealth({ ...ready, model: 'other' }).available, true)
+  t.mock.timers.tick(60_001)
+  assert.deepEqual(currentWorkshopHealth(ready), ready)
 })

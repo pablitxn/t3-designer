@@ -95,33 +95,39 @@ def cushion_mesh(dimensions, options):
     return unique, welded_faces
 
 
-def textile(material, texture_kind):
+def textile(material, texture_kind, srgb, maps, owner, patterns):
+    """Keep the supplied swatch in sRGB and share relief across fabric colours."""
     if texture_kind == 'plain':
         return
-    import bpy
-    size = 256
-    color = tuple(material.diffuse_color[:3])
-    image = bpy.data.images.new(f'Original {texture_kind} textile', width=size, height=size)
-    pixels = []
-    for y in range(size):
-        for x in range(size):
-            noise = math.sin(x * 127.1 + y * 311.7) * 43758.5453 % 1
-            ribs = (.76 + .24 * (.5 + .5 * math.cos(x * math.tau / 16))**.4)
-            weave = .90 + .06 * math.sin(x * math.pi / 2) * math.cos(y * math.pi / 2)
-            shade = (ribs if texture_kind == 'corduroy' else weave) * (.94 + .06 * noise)
-            pixels.extend((*[component * shade for component in color], 1))
-    image.pixels.foreach_set(pixels)
-    image.pack()
+    import numpy as np
+
+    if texture_kind not in patterns:
+        # A 10 cm repeat with wrapped derivatives keeps the normal tile seamless.
+        u, v, noise = maps.field(256, 256, 41)
+        fibres = noise(128, 128)
+        if texture_kind == 'corduroy':
+            rib = (.5 + .5 * np.cos(math.tau * 16 * u))**.4
+            height = rib + .035 * fibres
+            tone = .27 * (rib - rib.mean()) + .04 * fibres
+        else:
+            weave = np.sin(math.tau * 64 * u) * np.cos(math.tau * 64 * v)
+            height = .15 * weave + .05 * fibres
+            tone = .08 * weave + .065 * fibres
+        normal = maps.texture(texture_kind + '_Normal', maps.normal(height, .52), owner, data=True)
+        patterns[texture_kind] = (1 + tone, normal)
+    shade, normal = patterns[texture_kind]
+    # Blender byte images store encoded pixels. Using diffuse_color here would
+    # write linear values into an sRGB texture and darken the exported textile.
+    maps.finish(material, material.name, owner, color=shade[:, :, None] * srgb)
     nodes, links = material.node_tree.nodes, material.node_tree.links
     bsdf = nodes.get('Principled BSDF')
+    bsdf.inputs['Sheen Weight'].default_value = .12
     texture = nodes.new('ShaderNodeTexImage')
-    texture.image = image
-    links.new(texture.outputs['Color'], bsdf.inputs['Base Color'])
-    bsdf.inputs['Sheen Weight'].default_value = .25
-    bump = nodes.new('ShaderNodeBump')
-    bump.inputs['Strength'].default_value = .3
-    bump.inputs['Distance'].default_value = .0007
-    links.new(texture.outputs['Color'], bump.inputs['Height'])
+    texture.image = normal
+    texture.location = (-850, -200)
+    bump = nodes.new('ShaderNodeNormalMap')
+    bump.location = (-480, -230)
+    links.new(texture.outputs['Color'], bump.inputs['Color'])
     links.new(bump.outputs['Normal'], bsdf.inputs['Normal'])
 
 

@@ -1,4 +1,4 @@
-import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
+import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ReferenceImage } from '@t3-designer/asset-schema'
 import { assetApi, AssetApiError } from '../lib/asset-api'
@@ -99,7 +99,9 @@ export function ReferenceImagePicker({ id, values, onChange, onUploading, disabl
   </div>
 }
 
-export function ReferenceComparison({ referenceIds, references = [], preview, label }: { referenceIds: string[]; references?: ReferenceImage[]; preview: string; label: string }) {
+export function ReferenceComparison({ referenceIds, references = [], preview, label, renderSelector }: {
+  referenceIds: string[]; references?: ReferenceImage[]; preview: string; label: string; renderSelector?: ReactNode
+}) {
   const { t } = useTranslation('assets')
   const [images, setImages] = useState<ReferenceImage[]>([])
   const [failed, setFailed] = useState(false)
@@ -122,8 +124,12 @@ export function ReferenceComparison({ referenceIds, references = [], preview, la
   return <section className="workshop-comparison" aria-label={t('references.compare')}>
     <h4>{t('references.compare')}</h4>
     {image ? <>
-      <div className="workshop-comparison-grid"><figure><img src={image.url} alt={image.name} /><figcaption>{t('references.original')}</figcaption></figure><figure><img src={preview} alt={label} /><figcaption>{t('references.generated')}</figcaption></figure></div>
-      {allImages.length > 1 && <div className="workshop-comparison-options">{allImages.map((item, index) => <button key={item.id} type="button" aria-pressed={item.id === image.id} onClick={() => setSelected(item.id)}>{t('references.photo', { count: index + 1 })}</button>)}</div>}
+      <div className="workshop-comparison-grid">
+        <figure><img src={image.url} alt={image.name} /><figcaption>{t('references.original')}</figcaption>
+          {allImages.length > 1 && <div className="workshop-comparison-options">{allImages.map((item, index) => <button key={item.id} type="button" aria-pressed={item.id === image.id} onClick={() => setSelected(item.id)}>{t('references.photo', { count: index + 1 })}</button>)}</div>}
+        </figure>
+        <figure><img src={preview} alt={label} /><figcaption>{t('references.generated')}</figcaption>{renderSelector}</figure>
+      </div>
     </> : <p>{t(referenceIds.length ? failed ? 'references.unavailable' : 'references.loading' : 'references.none')}</p>}
     {image && failed && <p className="workshop-reference-warning">{t('references.someUnavailable')}</p>}
   </section>

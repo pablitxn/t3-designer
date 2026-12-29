@@ -27,16 +27,28 @@ balance are separate; follow the [funding and cost guide](../local-backend.md#ap
 
 Prerequisites: Node 24+, pnpm 12.15.0, Blender and an OpenAI API key configured
 privately as `OPENAI_API_KEY` in the ignored root `.env`. Use
-`T3_INFERENCE_PROVIDER=openai` and `T3_OPENAI_MODEL=gpt-6-astra`. Preserve an
-existing `.env` rather than copying the example over it. Tested with Blender
-5.2.2 LTS. Never place the key in frontend variables, source files, logs or links.
+`T3_INFERENCE_PROVIDER=openai`. Keep any existing local settings in `.env`.
+The API image pins Blender 5.2.3 LTS. Never place the key in frontend variables,
+source files, logs or links.
 
-Hosted planning, generation, corrections and visual review all default to
-`gpt-6-astra` with `reasoning.effort=max`. Reasoning effort is fixed across hosted
-calls. `T3_OPENAI_MODEL` remains an operator override. The default allowance is
-128,000 output tokens per call, including reasoning, with a thirty-minute call
-timeout. An allowance is a maximum, not a required token count. The model's
-supported effort levels are documented in the [Astra model reference](https://developers.openai.com/api/docs/models/gpt-6-astra).
+The asset workshop uses `T3_ASSET_OPENAI_MODEL=gpt-6.3-astra` and
+`T3_ASSET_REASONING=persistent` for planning, corrections and visual review.
+Each call uses the hosted clock and the [Persistent reasoning beta](https://developers.openai.com/api/docs/guides/persistent-reasoning).
+The provider accepts a 24-hour reasoning horizon. The worker limits each call to
+30 minutes and 32,000 output tokens including reasoning. A job can make one plan
+and up to three comparisons. The operator can select `max` explicitly before
+switching to a model that supports that effort. No automatic fallback occurs.
+The general `T3_OPENAI_MODEL` stays at `gpt-6-astra` with maximum effort for
+project and foundation tasks.
+
+The authenticated workshop checks model access and Blender before accepting a
+new request. See [generation settings](../local-backend.md#generation) for the
+health cache and the difference between provider funding and T3 credits.
+For consistent reconstructions, supply front, side and three-quarter views plus
+the measured width, height and depth. With a link alone, the workshop tries
+product metadata, then a social preview if product downloads fail. A direct
+PNG, JPEG or WebP link also works. If no valid image is available, the worker
+asks for a photo before calling the model.
 
 Enable `T3_GENERATION_ENABLED=true` in `.env`, then keep the API running in one
 terminal:
@@ -313,7 +325,9 @@ does not extend each hosted API call's thirty-minute timeout.
 | `T3_INFERENCE_PROVIDER` | `openai`; requires an API key. Select `codex-local` explicitly for the local CLI signed in with ChatGPT |
 | `T3_CODEX_TRANSPORT` | `exec` (default): existing local CLI login. `app-server`: explicit device login with credentials held in the backend process's memory |
 | `OPENAI_API_KEY` | Server-only API credential; never included in model inputs or Blender environment |
-| `T3_OPENAI_MODEL` | `gpt-6-astra` for all hosted structured generation and review; reasoning effort stays `max` |
+| `T3_OPENAI_MODEL` | `gpt-6-astra` for general hosted generation |
+| `T3_ASSET_OPENAI_MODEL` | `gpt-6.3-astra` for workshop plans, corrections and review |
+| `T3_ASSET_REASONING` | `persistent` by default, or `max` for explicit rollback |
 | `T3_FOUNDATION_TIMEOUT_MS` | `1800000` overall; local loopback development may override up to `7200000` (two hours); rejected outside local development |
 | `T3_LIBRARY_MAX_MIB` | `1536`; combined artifact budget with 256 MiB reserved before rendering |
 | `T3_API_PORT` | `8787` |

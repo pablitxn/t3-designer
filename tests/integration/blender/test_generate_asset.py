@@ -14,6 +14,14 @@ spec.loader.exec_module(worker)
 
 
 class GenerateAssetTest(unittest.TestCase):
+    def test_studio_fits_metric_envelope_in_front_side_and_oblique_views(self):
+        bench = [1.2, .463, .44]
+        self.assertAlmostEqual(worker.studio_scale(bench, (1, 0, 0), (0, 0, 1)), 1.14 * 1.2)
+        self.assertAlmostEqual(worker.studio_scale(bench, (0, 1, 0), (0, 0, 1)), 1.14 * .463)
+        self.assertAlmostEqual(worker.studio_scale(bench, (-.8, .6, 0), (0, 0, 1)),
+                               1.14 * (.8 * 1.2 + .6 * .44))
+        self.assertAlmostEqual(worker.studio_scale([.2, 2, .5], (1, 0, 0), (0, 0, 1)), 1.14 * 2)
+
     def test_monstera_requires_the_original_thickness_and_matching_green_variant(self):
         rug = json.loads((SCRIPTS / 'fixtures/monstera-job.json').read_text())
         self.assertEqual(worker.validate_request(rug)['dimensions'], [1.2, .015, 1.6])

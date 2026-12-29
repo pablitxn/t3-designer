@@ -9,7 +9,7 @@ import { runProcess } from './process.ts'
 import { ReferenceLibrary } from './references.ts'
 import { createApi } from './server.ts'
 import { AssetStore } from './store.ts'
-import { AssetWorker, blenderBinary, createRenderer } from './worker.ts'
+import { AssetWorker, blenderBinary, blenderEnvironment, createRenderer } from './worker.ts'
 import { runtimeConfig } from './config.ts'
 import { openAppDatabase } from './app-database.ts'
 import { createAccounts } from './accounts.ts'
@@ -19,7 +19,7 @@ import { GenerationCredits } from './generation-credits.ts'
 import { ProjectGenerations } from './project-generations.ts'
 import { FoundationAgent } from './foundation-agent.ts'
 import { createFoundationGenerator } from './foundation-agent-model.ts'
-import { inferenceProvider } from './openai.ts'
+import { currentWorkshopHealth, inferenceProvider } from './openai.ts'
 import { initializeCodexSession, closeCodexSession } from './codex-session.ts'
 import { ensureLibraryCapacity } from './storage-capacity.ts'
 
@@ -119,19 +119,25 @@ async function main() {
   })
   let healthCache: { checkedAt: number; result: Omit<Health, 'activeJobId'> } | null = null
   let healthPending: Promise<Omit<Health, 'activeJobId'>> | null = null
-  const health = async (): Promise<Omit<Health, 'activeJobId'>> => {
+  const cachedHealth = async (): Promise<Omit<Health, 'activeJobId'>> => {
     if (healthCache && Date.now() - healthCache.checkedAt < 30_000) return healthCache.result
     if (healthPending) return healthPending
     healthPending = (async () => {
       const [codex, blender] = await Promise.all([
-        getCodexHealth().catch(() => ({ available: false, authenticated: false, authMode: 'unavailable' as const })),
-        runProcess(blenderBinary(), ['--version'], { timeoutMs: 10_000 }).then(() => ({ available: true }), () => ({ available: false })),
+        !config.generation.enabled && inferenceProvider() === 'openai'
+          ? { available: false, authenticated: false, authMode: 'unavailable' as const }
+          : getCodexHealth().catch(() => ({ available: false, authenticated: false, authMode: 'unavailable' as const })),
+        runProcess(blenderBinary(), ['--version'], { env: blenderEnvironment(), timeoutMs: 10_000 }).then(() => ({ available: true }), () => ({ available: false })),
       ])
       const result: Omit<Health, 'activeJobId'> = { status: 'ok', codex, blender }
       healthCache = { checkedAt: Date.now(), result }
       return result
     })().finally(() => { healthPending = null })
     return healthPending
+  }
+  const health = async () => {
+    const result = await cachedHealth()
+    return { ...result, codex: currentWorkshopHealth(result.codex) }
   }
   const server = createApi({ usage: { report: (userId, query) => usage.report(database, userId, query) }, store, worker, health, references, access: accounts, projects, publicOrigin: config.publicURL, production: config.production, generation: config.generation, credits, metering, projectGenerations, foundationAgent, billing, billingWebhookSecret: config.billing.webhookSecret })
   const reconciliation = setInterval(() => {

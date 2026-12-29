@@ -27,7 +27,10 @@ export function WorkshopSettings({ credits }: { credits?: CreditSummary | null }
     <div role="status" className="workshop-service" data-state={state}>
       <strong>{t(`connection.${state}`)}</strong>
       {health === null && <p>{t('connection.offlineHelp')}</p>}
-      {health && !health.codex?.authenticated && <p>{t('connection.login')}</p>}
+      {health?.codex?.model && <p>{health.codex.model} · {health.codex.reasoning === 'persistent' ? 'Persistent' : 'Max'}</p>}
+      {health && (health.generationEnabled !== false || health.codex?.authMode !== 'unavailable') && (health.codex?.issue
+        ? <p>{t(`provider.${health.codex.issue}`)}</p>
+        : !health.codex?.authenticated && <p>{t('connection.login')}</p>)}
       {health && !health.blender?.available && <p>{t('connection.blender')}</p>}
       {health?.generationEnabled === false && <p>{t('connection.generationDisabled')}</p>}
     </div>

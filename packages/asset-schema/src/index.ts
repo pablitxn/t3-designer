@@ -292,7 +292,7 @@ export interface Asset {
   createdAt: string
   source: Source
   fidelityStatus: 'draft'
-  files: { model: string; preview: string; blend: string; manifest: string; request: string }
+  files: { model: string; preview: string; front?: string; side?: string; blend: string; manifest: string; request: string }
   warnings: string[]
   parentAssetId?: string
   revision?: number
@@ -356,12 +356,17 @@ export const LibraryEditSchema = z.strictObject({
 export type LibraryEdit = z.infer<typeof LibraryEditSchema>
 export type LibraryMetadata = Omit<LibraryEdit, 'prefer'> & { preferredMode?: AssetMode }
 
+export type WorkshopIssue = 'authentication' | 'expired' | 'model' | 'billing' | 'rate_limit' | 'connection'
+
 export interface Health {
   status: 'ok'
   foundationAgentEnabled?: boolean
   projectGenerationEnabled?: boolean
   generationEnabled?: boolean
-  codex: { available: boolean; authenticated: boolean; authMode: 'chatgpt' | 'api-key' | 'unavailable' }
+  codex: {
+    available: boolean; authenticated: boolean; authMode: 'chatgpt' | 'api-key' | 'unavailable'
+    model?: string; reasoning?: 'persistent' | 'max'; issue?: WorkshopIssue
+  }
   blender: { available: boolean }
   activeJobId: string | null
 }

@@ -24,6 +24,15 @@ export default {
     history: 'Historique des créations', showAll: 'Voir tous les objets', incomplete: 'Indiquez les trois dimensions ou laissez-les vides.',
     upload: 'Choisissez des photos ou déposez-les ici', fileTypes: 'Jusqu’à 4 images PNG, JPEG ou WebP de 5 Mo chacune.',
   },
+  views: { label: 'Vues du modèle', compare: 'Vue à comparer', overview: 'Ensemble', front: 'Face', side: 'Profil', top: 'Dessus', detail: 'Détail' },
+  provider: {
+    authentication: 'L’atelier n’a pas pu vérifier la clé OpenAI. Demandez à l’administrateur de vérifier ses autorisations.',
+    expired: 'La clé OpenAI de l’atelier a expiré. Demandez à l’administrateur de la renouveler.',
+    model: 'Le modèle sélectionné est indisponible pour ce projet OpenAI. Contactez l’administrateur.',
+    billing: 'Le projet OpenAI a épuisé son solde ou atteint son plafond de dépenses. Vos crédits T3 sont indépendants.',
+    rate_limit: 'OpenAI a atteint sa limite temporaire de requêtes. Réessayez dans une minute.',
+    connection: 'L’atelier ne parvient pas à joindre OpenAI. Réessayez dans un instant.',
+  },
   connection: { unavailable: 'Génération indisponible', generationDisabled: 'La génération est désactivée pour ce compte. Vous pouvez consulter votre bibliothèque et utiliser ses objets dans vos projets.', checking: 'Connexion à l’atelier…', online: 'Atelier connecté', offline: 'Atelier déconnecté', reconnect: 'Reconnecter', offlineHelp: 'Le service de l’atelier ne répond pas. Réessayez plus tard ; si le problème persiste, contactez l’administrateur.', login: 'Le service IA est indisponible. Demandez à l’administrateur de vérifier sa configuration.', blender: 'Le service de modélisation 3D est indisponible. Contactez l’administrateur pour vérifier l’atelier.' },
   form: {
     sourcePlaceholder: 'Lien ou photo', clearLink: 'Retirer le lien', invalidLinkWithPhotos: 'Utilisez un lien public ou retirez-le pour créer l’objet avec les photos seules.',

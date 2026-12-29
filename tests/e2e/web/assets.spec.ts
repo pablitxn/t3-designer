@@ -465,3 +465,36 @@ test('initial workshop connection completes without waiting for the polling inte
   await expect(page.getByRole('dialog').getByText('Taller conectado', { exact: true })).toBeVisible()
   await page.keyboard.press('Escape')
 })
+
+test('expired access and provider spending limits preserve the draft and library until recovery', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const state = await workshop(page)
+  let issue: 'expired' | 'billing' | undefined = 'expired'
+  await page.route('**/api/health', route => route.fulfill({ json: {
+    ...health, generationEnabled: true,
+    codex: { ...health.codex, available: !issue, authenticated: issue !== 'expired', issue, authMode: 'api-key', model: 'gpt-6.3-astra', reasoning: 'persistent' },
+  } }))
+  await page.goto('/app/assets')
+  const creator = page.getByRole('form', { name: 'Crear un objeto' })
+  const submit = creator.getByRole('button', { name: 'Crear objeto 3D' })
+  const input = page.getByLabel('Enlace del producto')
+  await input.fill(productUrl)
+  await expect(submit).toBeDisabled()
+  await expect(submit).toHaveAccessibleDescription(/clave de OpenAI del taller venció/)
+  await expect(page.getByRole('button', { name: /^Revisar Alfombra/ })).toBeVisible()
+  await creator.getByRole('button', { name: 'Generación no disponible' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('gpt-6.3-astra · Persistent')).toBeVisible()
+  await expect(dialog.getByText(/clave de OpenAI del taller venció/)).toBeVisible()
+  issue = 'billing'
+  await dialog.getByRole('button', { name: 'Actualizar estado' }).click()
+  await expect(dialog.getByText(/Tus créditos de T3 son independientes/)).toBeVisible()
+  await closeSettings(page)
+  await expect(submit).toHaveAccessibleDescription(/Tus créditos de T3 son independientes/)
+  await expect(submit).toBeDisabled()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  issue = undefined
+  await expect(submit).toBeEnabled({ timeout: 10_000 })
+  await expect(input).toHaveValue(productUrl)
+  expect(state.requests).not.toContain('POST /api/jobs')
+})

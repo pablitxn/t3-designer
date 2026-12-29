@@ -89,6 +89,13 @@ export function WorkshopDetails({ asset, entry, job, draft, disabled, creditsUna
   const { t } = useTranslation('assets')
   const { formatDimensions } = useUnits()
   const [preview, setPreview] = useState<Preview>(() => modelOrientation(asset).some(Boolean) ? 'model' : 'image')
+  const [view, setView] = useState('preview')
+  const views = [
+    { key: 'preview', label: t('views.overview'), url: asset.files.preview },
+    { key: 'front', label: t(asset.kind === 'rug' ? 'views.top' : 'views.front'), url: asset.files.front },
+    { key: 'side', label: t(asset.kind === 'rug' ? 'views.detail' : 'views.side'), url: asset.files.side },
+  ].filter(item => item.url)
+  const current = views.find(item => item.key === view) ?? views[0]
   const [editor, setEditor] = useState<Editor>()
   const [saving, setSaving] = useState(false)
   const [feedback, setFeedback] = useState<'required' | 'saved' | 'failed' | 'conflict'>()
@@ -102,6 +109,7 @@ export function WorkshopDetails({ asset, entry, job, draft, disabled, creditsUna
   const description = asset.library?.description ?? asset.source.description
   const comments = asset.library?.comments ?? ''
   const version = asset.library?.version ?? 0
+  const generated = asset.kind === 'procedural' || asset.kind === 'table'
   const config = assetConfiguration(asset)
   const versions = assetRevisions(entry, asset)
   const orientation = editor?.field === 'details' ? editor.orientation : libraryOrientation(asset)
@@ -202,12 +210,17 @@ export function WorkshopDetails({ asset, entry, job, draft, disabled, creditsUna
     <div className="workshop-detail-body">
       <div className="asset-visual">
         <div className="workshop-preview">
-          {preview === 'image' ? <img src={asset.files.preview} alt={name} /> : <AssetModelPreview key={asset.id} url={asset.files.model}
+          {preview === 'image' ? <img src={current.url} alt={name} /> : <AssetModelPreview key={asset.id} url={asset.files.model}
+            softLighting={generated}
             orientation={modelOrientation(asset, orientation)}
             storageKind={asset.kind === 'storage-bed' || asset.kind === 'nightstand' ? asset.kind : undefined}
-            background={asset.kind === 'nightstand' ? '#c7c3ba' : undefined}
+            background={asset.kind === 'nightstand' ? '#c7c3ba' : generated ? '#f3efe7' : undefined}
             overhead={asset.kind === 'rug'} pendant={asset.kind === 'pendant-light'} />}
         </div>
+        {preview === 'image' && views.length > 1 && <div className="asset-renders" role="group" aria-label={t('views.label')}>
+          {views.map(item => <button key={item.key} type="button" aria-pressed={current.key === item.key}
+            onClick={() => setView(item.key)}><img alt="" src={item.url} />{item.label}</button>)}
+        </div>}
         {config?.product === 'couchie-wine' && <div className="asset-modes">
           {alternative && <div role="group" aria-label={t('edit.mode')}>
             {entry.modes.map(item => <button key={item.mode} type="button" aria-pressed={item.mode === config.mode}
@@ -261,7 +274,10 @@ export function WorkshopDetails({ asset, entry, job, draft, disabled, creditsUna
       </div>
     </div>
     {(hasReferences || asset.visualReview) && <div className="workshop-detail-followup">
-      {hasReferences && <ReferenceComparison key={asset.id} referenceIds={references} references={asset.referenceImages} preview={asset.files.preview} label={name} />}
+      {hasReferences && <ReferenceComparison key={asset.id} referenceIds={references} references={asset.referenceImages} preview={current.url ?? asset.files.preview} label={name}
+        renderSelector={views.length > 1 && <select aria-label={t('views.compare')} value={current.key} onChange={event => setView(event.target.value)}>
+          {views.map(item => <option key={item.key} value={item.key}>{item.label}</option>)}
+        </select>} />}
       {asset.visualReview && <section className={`workshop-visual-review verdict-${asset.visualReview.verdict}`} aria-label={t('revision.review')}>
         <h4>{t('revision.review')}</h4><span className="workshop-draft">{t(`revision.verdict.${asset.visualReview.verdict}`)}</span><p>{asset.visualReview.summary}</p>
         {asset.visualReview.issues.length > 0 && <ul>{asset.visualReview.issues.map((issue, index) => <li key={index}>{issue}</li>)}</ul>}

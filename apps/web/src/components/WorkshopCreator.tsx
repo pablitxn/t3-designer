@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
-import { CreateJobInputSchema, isMonsteraUrl, type CreateJobInput, type ReferenceImage } from '@t3-designer/asset-schema'
+import { CreateJobInputSchema, isMonsteraUrl, type CreateJobInput, type ReferenceImage, type WorkshopIssue } from '@t3-designer/asset-schema'
 import { dimensionsFromCentimetres } from '../lib/asset-api'
 import { useUnits } from '../lib/useUnits'
 import { WorkspaceIcon } from '../private/WorkspaceIcon'
@@ -65,12 +65,13 @@ interface CreatorProps {
   urlInput: RefObject<HTMLInputElement | null>
   connected: boolean
   blocked: boolean
+  issue?: WorkshopIssue
   busy: string | null
   canGenerate: boolean
   onCreate: (input: CreateJobInput, accepted: () => void) => Promise<void>
 }
 
-export function WorkshopCreator({ urlInput, connected, blocked, busy, canGenerate, onCreate }: CreatorProps) {
+export function WorkshopCreator({ urlInput, connected, blocked, issue, busy, canGenerate, onCreate }: CreatorProps) {
   const { t } = useTranslation('assets')
   const [url, setUrl] = useState('')
   const [notes, setNotes] = useState('')
@@ -193,7 +194,9 @@ export function WorkshopCreator({ urlInput, connected, blocked, busy, canGenerat
       title={blocked ? t('workshop.blocked') : submitLabel} aria-describedby={blocked ? 'create-blocked' : undefined}>
       <StudioIcon name="assets" size={23} />
     </button>
-    {blocked && <span className="sr-only" id="create-blocked">{t('workshop.blocked')}</span>}
+    {blocked && (issue
+      ? <p className="workshop-error" id="create-blocked" role="status">{t(`provider.${issue}`)}</p>
+      : <span className="sr-only" id="create-blocked">{t('workshop.blocked')}</span>)}
     {sourceError && <p className="workshop-error" role="alert" id="create-url-error">
       {t(invalid === 'source' ? 'form.missingSource' : filled.photos ? 'form.invalidLinkWithPhotos' : 'form.invalidUrl')}
     </p>}

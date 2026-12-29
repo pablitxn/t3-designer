@@ -54,6 +54,8 @@ and restart with `pnpm local:up` when you want paid provider inference:
 T3_GENERATION_ENABLED=true
 T3_INFERENCE_PROVIDER=openai
 T3_OPENAI_MODEL=gpt-6-astra
+T3_ASSET_OPENAI_MODEL=gpt-6.3-astra
+T3_ASSET_REASONING=persistent
 OPENAI_API_KEY=your-own-server-key
 ```
 
@@ -63,11 +65,25 @@ CLI. The API image includes Blender. Product references and selected render view
 may be sent to the configured provider as documented in the workshop guide.
 Mercado Pago remains disabled in this reference stack.
 
-All hosted planning, generation, corrections and visual review use `gpt-6-astra`
-by default and always request `reasoning.effort=max`. Operators can override the
-model with `T3_OPENAI_MODEL`; individual calls cannot lower reasoning effort.
-Each API call allows up to 128,000 output tokens by default, including reasoning,
-and has a thirty-minute timeout. These are ceilings, not a target consumption.
+The asset workshop uses `T3_ASSET_OPENAI_MODEL=gpt-6.3-astra` and
+`T3_ASSET_REASONING=persistent` for planning, corrections and visual review.
+Each call uses the hosted clock and the [Persistent reasoning beta](https://developers.openai.com/api/docs/guides/persistent-reasoning).
+The provider accepts a 24-hour reasoning horizon. The worker limits each call to
+30 minutes and 32,000 output tokens including reasoning. A job can make one plan
+and up to three comparisons. The operator can select `max` explicitly before
+switching to a model that supports that effort. No automatic fallback occurs.
+The general `T3_OPENAI_MODEL` stays at `gpt-6-astra` with maximum effort for
+project and foundation tasks.
+
+When generation is enabled, the server checks that it can read the selected
+model and run Blender. Provision model-read and Responses permissions for the
+server key. The authenticated health endpoint shares checks for 30 seconds.
+A new request fails before reserving T3 credits or daily capacity during a known
+outage. An idempotent retry can still retrieve its accepted job. The model check
+cannot verify the provider balance. A provider rejection during generation
+temporarily pauses new workshop submissions for one minute. Check **Settings →
+3D generation** for the selected model and the reason for an outage.
+
 The optional `codex-local` provider must be selected explicitly for local use;
 a missing API key never switches providers automatically.
 
@@ -142,7 +158,8 @@ and current model and tool rates in [API pricing](https://developers.openai.com/
 Reasoning tokens count as output tokens. In organization or project settings,
 spend alerts notify you while a hard spend limit stops affected API traffic;
 see [spend limits](https://developers.openai.com/api/docs/guides/spend-limits).
-The configured spend limit is a control, not your available credit balance.
+Usage reporting and enforcement can lag while requests are in flight. Inspect
+the organization balance and the project spending limit separately.
 
 ## Data and storage boundary
 

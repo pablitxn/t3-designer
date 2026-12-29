@@ -43,6 +43,18 @@ try {
       const content = await readFile(join(output, artifact))
       assert.ok(content.length > 0, artifact)
       assert.equal(createHash('sha256').update(content).digest('hex'), manifest.artifacts[artifact].sha256, artifact)
+      if (request.kind === 'procedural' && artifact === 'model.glb') {
+        const gltf = JSON.parse(content.toString('utf8', 20, 20 + content.readUInt32LE(12)))
+        const fabric = gltf.materials.find(material => material.pbrMetallicRoughness?.baseColorTexture)
+        assert.ok(fabric?.normalTexture, 'The woven cushion needs a normal map')
+        const color = gltf.textures[fabric.pbrMetallicRoughness.baseColorTexture.index].source
+        const normal = gltf.textures[fabric.normalTexture.index].source
+        assert.notEqual(color, normal)
+        for (const index of [color, normal]) {
+          assert.ok(Number.isInteger(gltf.images[index].bufferView), 'Map must be embedded in the GLB')
+          assert.equal(gltf.images[index].uri, undefined)
+        }
+      }
     }
     console.log(`Blender runtime smoke passed: ${request.kind}, Blender ${manifest.generator.blenderVersion}, GLB validation, editable source and three CPU previews.`)
   }

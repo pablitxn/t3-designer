@@ -39,19 +39,21 @@ async function publicFetch(value: string, limit: number, signal: AbortSignal, re
         response.destroy()
         resolve({ bytes: Buffer.alloc(0), mime: '', location: response.headers.location }); return
       }
+      const mime = String(response.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase()
+      const byteLimit = mime.includes('html') ? Math.min(limit, 3 * 1024 * 1024) : limit
       if (status !== 200 || (response.headers['content-encoding'] && response.headers['content-encoding'] !== 'identity')
-          || Number(response.headers['content-length']) > limit) {
+          || Number(response.headers['content-length']) > byteLimit) {
         response.destroy(); reject(new Error('No se pudo leer esta referencia.')); return
       }
       let size = 0
       const chunks: Buffer[] = []
       response.on('data', (chunk: Buffer) => {
         size += chunk.length
-        if (size > limit) { response.destroy(); reject(new Error('La referencia supera el tamaño permitido.')) }
+        if (size > byteLimit) { response.destroy(); reject(new Error('La referencia supera el tamaño permitido.')) }
         else chunks.push(chunk)
       })
       response.on('error', reject)
-      response.on('end', () => resolve({ bytes: Buffer.concat(chunks), mime: String(response.headers['content-type'] ?? '').split(';')[0] }))
+      response.on('end', () => resolve({ bytes: Buffer.concat(chunks), mime }))
     })
     request.setTimeout(12_000, () => request.destroy(new Error('La referencia tardó demasiado.')))
     request.on('error', reject)
@@ -121,12 +123,21 @@ function decodeEntities(value: string): string {
     .replace(/&#(\d+);/g, (_match, code) => String.fromCodePoint(Math.min(0x10ffff, Number(code))))
 }
 
-export function productImages(html: string, pageUrl: string): string[] {
+function attributesOf(tag: string) {
+  const values: Record<string, string> = {}
+  for (const match of tag.matchAll(/\s([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>]+))/g)) {
+    values[match[1].toLowerCase()] = match[2] ?? match[3] ?? match[4]
+  }
+  return values
+}
+
+function photoSources(html: string, pageUrl: string) {
   const metadataImages: string[] = []
   const productImageValues: string[] = []
   for (const match of html.matchAll(/<meta\b[^>]*>/gi)) {
-    const attributes = Object.fromEntries([...match[0].matchAll(/([\w:-]+)\s*=\s*["']([^"']*)["']/g)].map(item => [item[1].toLowerCase(), item[2]]))
-    if (['og:image', 'og:image:url', 'twitter:image'].includes(attributes.property || attributes.name)) metadataImages.push(decodeEntities(attributes.content || ''))
+    const attributes = attributesOf(match[0])
+    const property = (attributes.property || attributes.name || '').toLowerCase()
+    if (['og:image', 'og:image:url', 'og:image:secure_url', 'twitter:image', 'twitter:image:src'].includes(property)) metadataImages.push(decodeEntities(attributes.content || ''))
   }
   function visit(value: unknown, depth = 0): void {
     if (depth > 12 || !value || typeof value !== 'object') return
@@ -135,31 +146,51 @@ export function productImages(html: string, pageUrl: string): string[] {
     const types = Array.isArray(object['@type']) ? object['@type'] : [object['@type']]
     if (types.some(type => typeof type === 'string' && ['Product', 'https://schema.org/Product', 'http://schema.org/Product', 'schema:Product'].includes(type))) {
       const images = Array.isArray(object.image) ? object.image : [object.image]
-      for (const image of images) {
+      for (const image of images.slice(0, 100)) {
         if (typeof image === 'string') productImageValues.push(image)
-        else if (image && typeof image === 'object' && typeof (image as Record<string, unknown>).url === 'string') productImageValues.push((image as { url: string }).url)
+        else if (image && typeof image === 'object') {
+          const { contentUrl, url } = image as Record<string, unknown>
+          if (typeof contentUrl === 'string') productImageValues.push(contentUrl)
+          if (typeof url === 'string') productImageValues.push(url)
+        }
       }
     }
     for (const item of Object.values(object)) visit(item, depth + 1)
   }
-  for (const match of html.matchAll(/<script\b[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
-    try { visit(JSON.parse(match[1])) } catch { /* Unavailable metadata is not visual evidence. */ }
+  for (const match of html.matchAll(/(<script\b[^>]*>)([\s\S]*?)<\/script\s*>/gi)) {
+    if (attributesOf(match[1]).type?.split(';')[0].trim().toLowerCase() !== 'application/ld+json') continue
+    try { visit(JSON.parse(match[2])) } catch { /* Unavailable metadata is not visual evidence. */ }
   }
   function validImages(values: string[]): string[] {
-    return [...new Set(values.flatMap(value => {
-      try { const url = new URL(value, pageUrl).href; return ProductUrlSchema.safeParse(url).success ? [url] : [] } catch { return [] }
-    }))].slice(0, 8)
+    const urls = new Set<string>()
+    for (const value of values) {
+      if (!value.trim() || value.length > 2048) continue
+      try {
+        const url = new URL(value, pageUrl)
+        url.hash = ''
+        if (url.href !== pageUrl && ProductUrlSchema.safeParse(url.href).success) urls.add(url.href)
+        if (urls.size === 8) break
+      } catch { /* Skip malformed URLs and keep looking for product photos. */ }
+    }
+    return [...urls]
   }
   // Organization logos and unrelated JSON-LD images are not product evidence.
-  const productUrls = validImages(productImageValues)
-  return productUrls.length ? productUrls : validImages(metadataImages)
+  const product = validImages(productImageValues)
+  return { product, social: validImages(metadataImages).filter(url => !product.includes(url)) }
+}
+
+export function productImages(html: string, pageUrl: string): string[] {
+  const { product, social } = photoSources(html, pageUrl)
+  return product.length ? product : social
 }
 
 export class ReferenceLibrary {
   private directory: string
   private beforeSave?: (additionalBytes: number) => Promise<void>
   private saves: Promise<unknown> = Promise.resolve()
-  constructor(directory: string, options: { beforeSave?: (additionalBytes: number) => Promise<void> } = {}) {
+  private fetchReference: typeof publicFetch
+  constructor(directory: string, options: { beforeSave?: (additionalBytes: number) => Promise<void>; fetchReference?: typeof publicFetch } = {}) {
+    this.fetchReference = options.fetchReference ?? publicFetch
     this.directory = join(directory, 'references')
     this.beforeSave = options.beforeSave
   }
@@ -233,15 +264,22 @@ export class ReferenceLibrary {
       const signal = AbortSignal.any([options.signal, AbortSignal.timeout(40_000)])
       options.onEvent?.({ kind: 'reference', message: 'Buscando fotografías del producto', url: input.url })
       try {
-        const page = await publicFetch(input.url, 3 * 1024 * 1024, signal)
-        if (!page.mime.includes('html')) throw new Error('La página no contiene una ficha HTML.')
-        for (const url of productImages(page.bytes.toString('utf8'), page.url)) {
-          if (references.length >= 3) break
-          try {
-            const image = await publicFetch(url, imageLimit, signal)
-            references.push(await this.save(`Foto del producto ${references.length + 1}`, image.bytes))
-            options.onEvent?.({ kind: 'reference', message: 'Fotografía disponible para comparar', url })
-          } catch { if (signal.aborted) break }
+        const page = await this.fetchReference(input.url, imageLimit, signal)
+        if (['image/png', 'image/jpeg', 'image/webp'].includes(page.mime)) {
+          references.push(await this.save('Foto del producto 1', page.bytes))
+          options.onEvent?.({ kind: 'reference', message: 'Fotografía disponible para comparar', url: page.url })
+        } else if (page.mime.includes('html')) {
+          const { product, social } = photoSources(page.bytes.toString('utf8'), page.url)
+          // Try social metadata only if every structured product photo was unusable.
+          const fallback = social.slice(0, product.length ? 1 : 8)
+          for (const url of [...product, ...fallback]) {
+            if (signal.aborted || references.length >= 3 || (references.length && product.length && fallback.includes(url))) break
+            try {
+              const image = await this.fetchReference(url, imageLimit, signal)
+              references.push(await this.save(`Foto del producto ${references.length + 1}`, image.bytes))
+              options.onEvent?.({ kind: 'reference', message: 'Fotografía disponible para comparar', url })
+            } catch { /* A missing photo must not discard earlier validated references. */ }
+          }
         }
       } catch { /* Ask for photos below instead of authoring blindly. */ }
       options.signal.throwIfAborted()

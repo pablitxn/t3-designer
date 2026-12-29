@@ -4,7 +4,8 @@ import { submittedSource } from './asset-source.ts'
 import { CodexAppServerError } from './codex-app-server.ts'
 import { CodexSessionError, codexTransport, getCodexSession } from './codex-session.ts'
 import { beginUsageCall, invalidateUsageCall, type UsageStage } from './usage.ts'
-import { inferenceProvider, openaiVisualTurn, OpenAIProviderError, OPENAI_TIMEOUT_MS } from './openai.ts'
+import type { Health } from '@t3-designer/asset-schema'
+import { inferenceProvider, openAIWorkshopHealth, openaiVisualTurn, OpenAIProviderError, OPENAI_TIMEOUT_MS } from './openai.ts'
 import { fileURLToPath } from 'node:url'
 import { isDeepStrictEqual, promisify } from 'node:util'
 import { basename } from 'node:path'
@@ -16,8 +17,8 @@ const wrapper = fileURLToPath(new URL('./codex-local.mjs', import.meta.url))
 
 export { codexConfig, codexEnvironment } from './codex-config.ts'
 
-export async function getCodexHealth(): Promise<{ available: boolean; authenticated: boolean; authMode: 'chatgpt' | 'api-key' | 'unavailable' }> {
-  if (inferenceProvider() === 'openai') return { available: true, authenticated: Boolean(process.env.OPENAI_API_KEY), authMode: process.env.OPENAI_API_KEY ? 'api-key' : 'unavailable' }
+export async function getCodexHealth(): Promise<Health['codex']> {
+  if (inferenceProvider() === 'openai') return openAIWorkshopHealth()
   if (codexTransport() === 'app-server') return getCodexSession()?.health() ?? { available: false, authenticated: false, authMode: 'unavailable' }
   const env = codexEnvironment()
   try {
@@ -128,6 +129,7 @@ ${url ? 3 : 2}. kind procedural: parameters {"parts":[part,...]} with 1 to 128 p
  {"name":"descriptive name","shape":"box"|"ellipsoid"|"cylinder"|"cone"|"cushion","dimensions":[width,height,depth],"position":[x,y,z],"rotation":[rx,ry,rz],"color":"#rrggbb","roughness":0.0-to-1.0,"metallic":0.0-to-1.0,"bevel":meters,"upholstery":{"roundness":0.15-to-1.0,"tuftRows":0-to-4,"tuftColumns":0-to-4,"texture":"plain"|"woven"|"corduroy"}}
  Each part dimension is between 0.005 and 20m; positions between -20 and 20m; rotations between -180 and 180 degrees; bevel 0..0.1m. Cylinder/cone axis is Y. Cone is a solid frustum with circular/elliptical base at local -Y and a top at local +Y whose diameter is half the base diameter; useful as a simplified lampshade.
  Cushion is a reusable upholstered volume with a broad local XZ face and local Y thickness. Roundness 0.15 gives a rounded squarish silhouette; 1 gives a sphere-like silhouette; default .35. Lower roundness is usually better for broad seat/back panels than ellipsoids. Tuft rows/columns create a button grid on local +Y face. A vertical backrest typically rotates X about +90 degrees so its upholstered +Y face points forward +Z; adjust its lean from that orientation. Cushion materials generate original embedded woven/corduroy texture when selected. Use the texture matching the photo, without manufacturer-texture downloads. Build upholstered shells using a connected seat foundation, fitted seat cushion, back volume and arm/side volumes in intentional contact or slight overlap; do not leave floating cushions or disconnected balls. Fit back/arms to form a concave sitting cavity. Model the observed base faithfully: number of spokes/legs, orientation, stem and visible metal finish matter.
+ Use sRGB hex colors for the underlying material in neutral light. Do not bake photo lighting or shadows into the colors. Match the size and placement of visible seams, tuft rows and leg setbacks. Give contrasting inserts and feet separate finishes only when supported by the reference. Check the lowest point of each support against the floor and its upper end against the frame, including after rotation.
  Prefer 8-50 thoughtful parts, matching silhouette, materials, slenderness and contact. Use cushion for upholstery, boxes with subtle bevel for hard furniture, cylinders for rods or round tops. All geometry must rest at Y=0 with no disconnected floating parts. If the shape cannot be represented faithfully enough with these features, ask for guidance rather than claiming success. Don't add a floor, lights, cameras or backdrop as geometry. Do not infer visual appearance from the URL slug alone.
 `
 
@@ -251,12 +253,17 @@ export function planningError(error: unknown): CodexPlanningError {
   if (error instanceof CodexPlanningError) return error
   if (error instanceof CodexSessionError || error instanceof CodexAppServerError) return new CodexPlanningError(error.code, error.message)
   if (error instanceof OpenAIProviderError) {
+    if (error.code === 'expired') return new CodexPlanningError('authentication', 'La clave de OpenAI del taller venció. El administrador debe renovarla antes de volver a generar.')
+    if (error.code === 'model') return new CodexPlanningError('permission', 'El proyecto de OpenAI no tiene acceso al modelo configurado para el taller.')
+    if (error.code === 'connection') return new CodexPlanningError('connection', 'El taller no pudo conectarse con OpenAI. Reintentá más tarde.')
     if (error.code === 'billing') return new CodexPlanningError('usage_limit', 'La API de OpenAI no tiene saldo disponible o alcanzó su cuota de facturación. El administrador debe cargar saldo o revisar la facturación del proyecto para continuar.')
     if (error.code === 'rate_limit') return new CodexPlanningError('usage_limit', 'La API de OpenAI alcanzó su límite temporal de solicitudes. Reintentá más tarde.')
     return new CodexPlanningError('authentication', 'El servicio de generación necesita revisar la clave y los permisos de la API de OpenAI.')
   }
   const detail = error instanceof Error ? error.message : ''
   if (inferenceProvider() === 'openai') {
+    if (detail === 'OpenAI reasoning deadline reached') return new CodexPlanningError('timeout', 'El modelo agotó el tiempo de razonamiento. Reintentá con una descripción más breve.')
+    if (detail === 'OpenAI output token limit reached') return new CodexPlanningError('output_limit', 'La propuesta superó el tamaño permitido. Priorizá los detalles principales y volvé a intentarlo.')
     if (/quota|rate.limit|\b429\b/i.test(detail)) return new CodexPlanningError('usage_limit', 'La API de OpenAI alcanzó un límite de uso. Revisá el saldo, la facturación y los límites de solicitudes antes de reintentar.')
     if (/auth|401|403/i.test(detail)) return new CodexPlanningError('authentication', 'El servicio de generación necesita revisar su configuración.')
     return new CodexPlanningError('codex_failed', 'No se pudo completar la generación. Podés reintentar.')
@@ -273,7 +280,8 @@ export function planningError(error: unknown): CodexPlanningError {
 }
 
 export type VisualTurnOptions = PlanOptions & {
-  /** Local CLI preference only. Hosted generation always uses maximum effort. */
+  workshop?: boolean
+  /** Local CLI preference only. Hosted reasoning follows the server policy. */
   reasoningEffort?: 'low' | 'medium' | 'high'
   /** Hosted API token budget. Codex CLI has no equivalent supported SDK option;
    * local turns retain the same 200k-character response and wall-clock bounds. */
@@ -382,7 +390,7 @@ export async function planAsset(input: CreateJobInput, options: PlanOptions): Pr
     }
   }
   options.onProgress('Comparando las fotos del producto y preparando su geometría…')
-  const response = await runVisualTurn(multimodalInput(productPrompt(input, options.previous), references, options.previous?.renderPaths), planOutputSchema, { ...options, usageStage: options.previous ? 'correction' : 'analysis', usageIteration: 1 }, !!input.url)
+  const response = await runVisualTurn(multimodalInput(productPrompt(input, options.previous), references, options.previous?.renderPaths), planOutputSchema, { ...options, workshop: true, usageStage: options.previous ? 'correction' : 'analysis', usageIteration: 1 }, !!input.url)
   options.onProgress('Comprobando las medidas y la receta del modelo…')
   const plan = parsePlanResponse(response, options.previous && !input.dimensions
     ? { ...input, dimensions: options.previous.recipe.dimensions } : input)
@@ -409,6 +417,6 @@ export async function reviewAsset(request: AssetRequest, options: ReviewOptions)
     questions: ['Volvé a generar las tres vistas del modelo antes de repetir la revisión.'],
   }
   options.onProgress(`Comparando el modelo con las fotos: revisión ${options.iteration}…`)
-  const response = await runVisualTurn(multimodalInput(reviewPrompt(request, options.iteration), references, options.renderPaths), reviewOutputSchema, { ...options, usageStage: 'review', usageIteration: options.iteration }, false)
+  const response = await runVisualTurn(multimodalInput(reviewPrompt(request, options.iteration), references, options.renderPaths), reviewOutputSchema, { ...options, workshop: true, usageStage: 'review', usageIteration: options.iteration }, false)
   return parseReviewResponse(response, request)
 }

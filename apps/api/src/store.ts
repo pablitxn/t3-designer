@@ -35,7 +35,12 @@ export function activityText(value: string, limit: number): string {
 }
 
 function withMetadata(asset: Asset, library?: LibraryMetadata): Asset {
-  return library ? { ...asset, library } : asset
+  // The reviewer requires three audited renders. Expose those views to the
+  // owner even for earlier reviewed assets, without rewriting stored documents.
+  const files = asset.visualReview && asset.files.preview === `/api/assets/${asset.id}/files/preview.png`
+    ? { ...asset.files, front: `/api/assets/${asset.id}/files/front.png`, side: `/api/assets/${asset.id}/files/side.png` }
+    : asset.files
+  return { ...asset, files, ...(library ? { library } : {}) }
 }
 
 export class AssetStore {

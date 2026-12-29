@@ -24,6 +24,15 @@ export default {
     history: 'Historial de creaciones', showAll: 'Ver todos los objetos', incomplete: 'Completá las tres medidas o dejalas vacías.',
     upload: 'Elegí fotos o arrastralas acá', fileTypes: 'Hasta 4 imágenes PNG, JPEG o WebP de 5 MB cada una.',
   },
+  views: { label: 'Vistas del modelo', compare: 'Vista para comparar', overview: 'General', front: 'Frente', side: 'Perfil', top: 'Desde arriba', detail: 'Detalle' },
+  provider: {
+    authentication: 'El taller no pudo validar la clave de OpenAI. Pedile al administrador que revise los permisos.',
+    expired: 'La clave de OpenAI del taller venció. El administrador debe renovarla.',
+    model: 'El modelo elegido no está disponible para el proyecto de OpenAI. Contactá al administrador.',
+    billing: 'El proyecto de OpenAI agotó su saldo o alcanzó su límite de gasto. Tus créditos de T3 son independientes.',
+    rate_limit: 'OpenAI alcanzó su límite temporal de solicitudes. Reintentá en un minuto.',
+    connection: 'No pudimos conectar el taller con OpenAI. Reintentá en un momento.',
+  },
   connection: { unavailable: 'Generación no disponible', generationDisabled: 'La generación está deshabilitada para esta cuenta. Podés consultar tu biblioteca y usarla en tus proyectos.', checking: 'Conectando al taller…', online: 'Taller conectado', offline: 'Taller desconectado', reconnect: 'Volver a conectar', offlineHelp: 'El servicio del taller no responde. Reintentá más tarde; si el problema sigue, contactá al administrador.', login: 'El servicio de IA no está disponible. Pedile al administrador que revise la configuración.', blender: 'El servicio de modelado 3D no está disponible. Contactá al administrador para que revise el taller.' },
   form: {
     sourcePlaceholder: 'Enlace o foto', clearLink: 'Quitar enlace', invalidLinkWithPhotos: 'Usá un enlace público o quitalo para crear el objeto solo con fotos.',

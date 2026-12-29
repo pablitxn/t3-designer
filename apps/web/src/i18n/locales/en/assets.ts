@@ -24,6 +24,15 @@ export default {
     history: 'Creation history', showAll: 'Show all objects', incomplete: 'Fill in all three dimensions or leave them blank.',
     upload: 'Choose photos or drop them here', fileTypes: 'Up to 4 PNG, JPEG or WebP images, 5 MB each.',
   },
+  views: { label: 'Model views', compare: 'View to compare', overview: 'Overview', front: 'Front', side: 'Side', top: 'Top', detail: 'Detail' },
+  provider: {
+    authentication: 'The workshop could not verify the OpenAI key. Ask the administrator to check its permissions.',
+    expired: 'The workshop’s OpenAI key expired. Ask the administrator to renew it.',
+    model: 'The selected model is unavailable to this OpenAI project. Contact the administrator.',
+    billing: 'The OpenAI project ran out of funds or reached its spending limit. Your T3 credits are separate.',
+    rate_limit: 'OpenAI reached its temporary rate limit. Try again in a minute.',
+    connection: 'The workshop could not connect to OpenAI. Try again shortly.',
+  },
   connection: { unavailable: 'Generation unavailable', generationDisabled: 'Generation is disabled for this account. You can browse your library and use it in your projects.', checking: 'Connecting to the workshop…', online: 'Workshop connected', offline: 'Workshop disconnected', reconnect: 'Reconnect', offlineHelp: 'The workshop service is not responding. Try again later; if the problem continues, contact the administrator.', login: 'The AI service is unavailable. Ask the administrator to check its configuration.', blender: 'The 3D modelling service is unavailable. Contact the administrator to check the workshop.' },
   form: {
     sourcePlaceholder: 'Link or photo', clearLink: 'Remove link', invalidLinkWithPhotos: 'Use a public link or remove it to create the object with photos alone.',

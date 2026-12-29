@@ -156,7 +156,7 @@ for (const withLink of [true, false]) test(`uploads photos ${withLink ? 'with' :
 })
 
 test('corrects a model using a photo, compares the review and keeps both versions in one library entry', async ({ page }) => {
-  let assets = [original]
+  let assets: Asset[] = [{ ...original, files: { ...original.files, front: image + '#front', side: image + '#side' } }]
   let jobs = [job()]
   let submitted: RevisionInput | undefined
   const improved: Asset = { ...original, id: 'asset-improved', jobId: 'job-revision', parentAssetId: original.id, revision: 2, createdAt: '2026-10-03T11:00:00Z', files: { ...original.files, model: '/api/assets/asset-improved/files/model.glb' }, visualReview: { verdict: 'revise', summary: 'El respaldo mejoró, pero la textura necesita ajuste.', issues: ['Revisar las costuras laterales.'], iterations: 2 } }
@@ -182,6 +182,14 @@ test('corrects a model using a photo, compares the review and keeps both version
   await page.getByRole('button', { name: 'Revisar DYVLINGE verde', exact: true }).click()
   const detail = page.getByRole('region', { name: 'Objeto seleccionado' })
   await expect(detail.getByRole('region', { name: 'Referencia y resultado' }).getByRole('img', { name: photo.name })).toBeVisible()
+  const views = detail.getByRole('group', { name: 'Vistas del modelo' })
+  const compare = detail.getByLabel('Vista para comparar')
+  await views.getByRole('button', { name: 'Frente' }).click()
+  await expect(compare).toHaveValue('front')
+  await expect(detail.locator('.workshop-comparison-grid figure:last-child img')).toHaveAttribute('src', image + '#front')
+  await compare.selectOption('side')
+  await expect(views.getByRole('button', { name: 'Perfil' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(detail.locator('.workshop-preview > img')).toHaveAttribute('src', image + '#side')
   await expect(detail.getByText('Falta curvatura en el respaldo.')).toBeVisible()
   await page.getByRole('button', { name: 'Mejorar el parecido', exact: true }).click()
   await detail.getByLabel('¿Qué hay que corregir?').fill('Redondeá el respaldo y bajá el asiento.')

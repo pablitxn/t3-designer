@@ -18,9 +18,14 @@ def build(request, _default_material):
     spec = importlib.util.spec_from_file_location('upholstery', Path(__file__).with_name('upholstery.py'))
     upholstery = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(upholstery)
+    finish_path = Path(__file__).with_name('current') / 'finishes.py'
+    spec = importlib.util.spec_from_file_location('finishes', finish_path)
+    maps = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(maps)
 
     parts = []
     materials = {}
+    patterns = {}
     basis = Matrix(((1, 0, 0), (0, 0, -1), (0, 1, 0)))
     for part in request['parameters']['parts']:
         shape = part['shape']
@@ -64,7 +69,7 @@ def build(request, _default_material):
         texture_kind = part.get('upholstery', {}).get('texture', 'plain')
         key = (part['color'], part['roughness'], part['metallic'], texture_kind)
         if key not in materials:
-            material = bpy.data.materials.new(f'Finish {len(materials) + 1}')
+            material = bpy.data.materials.new(f'MAT_{texture_kind}_{len(materials) + 1}')
             material.use_nodes = True
             srgb = [int(part['color'][i:i + 2], 16) / 255 for i in (1, 3, 5)]
             linear = [v / 12.92 if v <= .04045 else ((v + .055) / 1.055) ** 2.4 for v in srgb]
@@ -73,7 +78,7 @@ def build(request, _default_material):
             shader.inputs['Base Color'].default_value = (*linear, 1)
             shader.inputs['Roughness'].default_value = part['roughness']
             shader.inputs['Metallic'].default_value = part['metallic']
-            upholstery.textile(material, texture_kind)
+            upholstery.textile(material, texture_kind, srgb, maps, request['id'], patterns)
             materials[key] = material
         obj.data.materials.append(materials[key])
         if texture_kind != 'plain':
@@ -97,8 +102,9 @@ def build(request, _default_material):
             vertex.co = Vector(tuple((vertex.co[i] - center[i]) * target[i] / size[i] for i in range(3)))
         obj.data.update()
     return parts, {
-        'recipe': 'declarative-parts', 'version': 2,
+        'recipe': 'declarative-parts', 'version': 3,
         'upholsterySha256': hashlib.sha256(Path(__file__).with_name('upholstery.py').read_bytes()).hexdigest(),
+        'finishesSha256': hashlib.sha256(finish_path.read_bytes()).hexdigest(),
         'fidelityStatus': 'draft-needs-visual-review',
         'normalization': 'outer-bounds-to-declared-dimensions',
         'inputBounds': list(size),
