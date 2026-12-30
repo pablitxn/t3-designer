@@ -356,8 +356,9 @@ export function ApartmentEditor({ snapshot, onChange, readOnly: locked, foundati
   const feedback = error ? <div className="toast design-feedback error" role="alert">{error}</div>
     : layout.id === appliedLayout && !readOnly ? <div className="toast design-feedback" role="status">{layout.name} · {renovationCopy[locale].applied}</div> : null
   if (section === 'walkthrough' || section === 'renovations') {
+    const labels = surveyCopy(locale)
     const roomDetails = Object.fromEntries(scene.editor.architectures.flatMap(arch => arch.survey
-      ? [[arch.id, roomReadings(arch.survey, units.formatDimensions, surveyCopy(locale).pending)]] : []))
+      ? [[arch.id, roomReadings(arch.survey, units.formatDimensions, labels.pending, labels.bathAisle)]] : []))
     if (section === 'walkthrough') return <Walkthrough memory={visit} snapshot={scene} context={walkContext} roomDetails={roomDetails}
       onClose={() => go(previous === 'walkthrough' ? 'editor' : previous)} />
     return <>

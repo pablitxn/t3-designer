@@ -14,9 +14,16 @@ const requiredKeys = [
   'cooktopWidth', 'cooktopDepth', 'boilerWidth', 'boilerHeight', 'boilerDepth', 'boilerSide', 'boilerHead',
   'hallDepth', 'wcWidth', 'wcDepth', 'balconyWidth', 'balconyDepth',
 ] as const
+// A fitted bathroom is opt-in. Older worksheets keep the estimated service
+// layout until all clearances, fittings and both WC depths are available.
+export const bathroomKeys = [
+  'bathAisleWidth', 'bathAisleLength', 'showerClearance', 'showerWidth', 'showerDepth', 'showerStep',
+  'vanityWidth', 'vanityDepth', 'bathDoorFrame', 'bathDoorLeaf', 'wcShortDepth', 'wcReturnWidth',
+] as const
 export const surveyKeys = [
   ...requiredKeys, 'largeClearWidth', 'largeClearHeight', 'smallClearWidth', 'smallClearHeight',
   'smallDoorRight', 'smallRadiatorDepth', 'smallRadiatorLeft', 'upperHeight',
+  ...bathroomKeys,
 ] as const
 export type SurveyKey = typeof surveyKeys[number]
 const key = z.enum(surveyKeys)
@@ -51,6 +58,8 @@ export const HomeSurveySchema = z.object({
   // Corrections supersede a reading without destroying its provenance.
   corrections: z.array(z.object({ key, cm: length, date: z.iso.date() }).strict()).max(1000),
 }).strict()
+  .refine(({ inputs }) => !bathroomKeys.some(k => inputs[k]) || bathroomKeys.every(k => inputs[k]),
+    'Incomplete bathroom survey')
   .refine(survey => survey.checks?.every(check => survey.records[check.record]?.kind === 'pending') ?? true, 'Check must reference a pending observation')
   .refine(survey => survey.corrections.every(change => survey.inputs[change.key] !== undefined), 'Correction must reference an input')
 export type HomeSurvey = z.infer<typeof HomeSurveySchema>

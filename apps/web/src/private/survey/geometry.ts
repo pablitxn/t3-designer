@@ -1,28 +1,32 @@
-import { ApartmentSchema, type Apartment, type Door, type HomeSurvey, type Point2D, type SurveyKey, type Wall, type Window as Opening } from '@t3-designer/scene-schema'
+import { ApartmentSchema, doorLeafAllowance, type Apartment, type Door, type HomeSurvey, type Point2D, type SurveyKey, type Wall, type Window as Opening } from '@t3-designer/scene-schema'
 import { APARTMENT_PLACEMENT } from '../../data/apartment-placement.ts'
 import { t3Apartment } from '../../data/t3.ts'
 import { projectionWall, remaining } from './projections.ts'
 import { metres } from './measurements.ts'
+import { bathroomLayout } from './bathroom.ts'
 
 function rectangle(w: number, n: number, e: number, s: number): Point2D[] {
   return [[w, n], [e, n], [e, s], [w, s]]
 }
 
 const outer = .09, inner = .05, end = outer + inner
-const jambs = .056, header = .026, leafAllowance = .045
+const jambs = .056, header = .026
 
 /** Retain the T3 adjacency graph and courtyard anchor. Dimensions are clear
  * face-to-face spans, whereas polygons finish at the wall axes. Independent
  * bedroom depths produce a small step, never a stretched window. */
 export function measuredApartment(survey: HomeSurvey, visit = false): Apartment {
   const m = metres(survey)
-  const service = m.kitchenLength + end, wc = m.wcWidth + end
+  const service = m.kitchenLength + end
   const living = service + m.livingWidth + end, east = living + m.closetDepth + end
   const split = east - m.smallWidth - end, west = split - m.largeWidth - end
   const south = APARTMENT_PLACEMENT.bounds.maxZ, hall = south - m.livingDepth - end
   const north = hall - m.largeDepth - end, second = hall - m.smallDepth - end
   const closet = hall + m.closetWidth + end, bath = hall + .1 + m.hallDepth
-  const toilet = bath + .1 + m.wcDepth, kitchen = south - end - m.kitchenWidth
+  const kitchenStart = south - end - m.kitchenWidth
+  const fit = survey.inputs.bathAisleWidth && bathroomLayout(m, outer, service - inner, bath + inner, kitchenStart + inner)
+  const wc = fit?.wcAxis ?? m.wcWidth + end, kitchen = fit?.kitchenAxis ?? kitchenStart
+  const toilet = fit ? fit.wcRear + fit.wcWall / 2 : bath + .1 + m.wcDepth
   const stepped = Math.abs(north - second) > 1e-7
   const secondDoorOffset = survey.inputs.smallDoorRight
     ? inner + m.smallWidth - m.smallDoorRight - m.smallDoorWidth - jambs / 2 : .26
@@ -35,10 +39,10 @@ export function measuredApartment(survey: HomeSurvey, visit = false): Apartment 
   check(m.smallWidth > 1.9 && m.smallDoorWidth > .40 && m.smallDoorHeight > 1.8, 'smallDoorWidth')
   check(secondDoorOffset > inner && split + secondDoorOffset + m.smallDoorWidth + jambs < living - .10,
     survey.inputs.smallDoorRight ? 'smallDoorRight' : 'smallDoorWidth')
-  check(m.closetLeaf > .35 && m.closetLeaf + leafAllowance + .10 <= m.closetWidth, 'closetLeaf')
+  check(m.closetLeaf > .35 && m.closetLeaf + doorLeafAllowance + .10 <= m.closetWidth, 'closetLeaf')
   check(m.closetDepth > .35 && closet < south - .18, 'closetDepth')
   check(m.hallDepth >= .98 && m.wcWidth >= .72 && m.wcDepth >= .9, 'hallDepth')
-  check(kitchen - toilet >= .90 && kitchen - bath >= 2.16, 'livingDepth')
+  if (!fit) check(kitchen - toilet >= .90 && kitchen - bath >= 2.16, 'livingDepth')
   check(m.livingMinimum > 0 && m.livingMinimum <= m.livingWidth, 'livingMinimum')
   check(m.largeLeft + m.largeFrameWidth <= m.largeWidth && m.largeFrameWidth > .2, 'largeFrameWidth')
   check(m.smallLeft + m.smallFrameWidth <= m.smallWidth && m.smallFrameWidth > .2, 'smallFrameWidth')
@@ -53,7 +57,7 @@ export function measuredApartment(survey: HomeSurvey, visit = false): Apartment 
   check(m.smallRadiatorBase + m.smallRadiatorHeight <= m.smallSill && m.smallRadiatorWidth < m.smallWidth, 'smallRadiatorHeight')
   if (survey.inputs.smallRadiatorDepth) check(m.smallRadiatorDepth > 0 && m.smallRadiatorDepth < m.smallDepth, 'smallRadiatorDepth')
   if (survey.inputs.smallRadiatorLeft) check(m.smallRadiatorLeft + m.smallRadiatorWidth <= m.smallWidth + 1e-6, 'smallRadiatorLeft')
-  check(m.livingRadiatorTop >= m.livingRadiatorHeight && m.livingRadiatorWidth < kitchen - bath - .1, 'livingRadiatorWidth')
+  check(m.livingRadiatorTop >= m.livingRadiatorHeight && m.livingRadiatorWidth < kitchenStart - bath - .1, 'livingRadiatorWidth')
 
   const polygons: Record<string, Point2D[]> = {
     'bedroom-1': rectangle(west, north, split, hall),
@@ -64,6 +68,12 @@ export function measuredApartment(survey: HomeSurvey, visit = false): Apartment 
     bathroom: [[wc, bath], [service, bath], [service, kitchen], [0, kitchen], [0, toilet], [wc, toilet]],
     kitchen: rectangle(0, kitchen, service, south),
     closet: rectangle(living, hall, east, closet),
+  }
+  if (fit) {
+    const back = fit.trayBack - fit.backThickness / 2
+    polygons.wc = [[0, bath], [wc, bath], [wc, toilet], [fit.split, toilet], [fit.split, fit.wcShort], [0, fit.wcShort]]
+    polygons.bathroom = [[wc, bath], [service, bath], [service, kitchen], [back, kitchen], [back, toilet], [wc, toilet]]
+    polygons.void = [[0, fit.wcShort], [fit.split, fit.wcShort], [fit.split, toilet], [back, toilet], [back, kitchen], [0, kitchen]]
   }
   const rooms = t3Apartment.rooms.map(room => ({ ...room, polygon: polygons[room.id] }))
   const ceilings: Record<string, SurveyKey> = {
@@ -76,6 +86,10 @@ export function measuredApartment(survey: HomeSurvey, visit = false): Apartment 
     return { id, polygon, floorElevation: 0, ceilingElevation: key ? m[key] : 2.7,
       evidence: { confidence: observed ? 'user' : 'inferred', note: key ? survey.inputs[key]!.source : 'Template ceiling, unmeasured' } }
   })
+  if (fit) floorRegions.push({
+    id: 'service-void', polygon: polygons.void, floorElevation: 0, ceilingElevation: 2.7,
+    evidence: { confidence: 'inferred', note: 'Unmeasured volume behind the shower and WC return.' },
+  })
 
   const boundary: [string, Point2D][] = [['exterior-north', [west, north]]]
   if (stepped) boundary.push(['north-return', [split, north]])
@@ -84,7 +98,7 @@ export function measuredApartment(survey: HomeSurvey, visit = false): Apartment 
     ['exterior-south', [living, south]], ['exterior-west', [0, south]],
     ['exterior-entrance-north', [0, hall]], ['exterior-bedroom-west', [west, hall]])
   const perimeter = boundary.map(([, p]) => p)
-  const inside = (id: string, from: Point2D, to: Point2D): Wall => ({ id, from, to, kind: 'interior', thickness: .1, estimated: true, height })
+  const inside = (id: string, from: Point2D, to: Point2D, thickness = .1): Wall => ({ id, from, to, kind: 'interior', thickness, estimated: true, height })
   const walls: Wall[] = [
     ...boundary.map(([id, from], index): Wall => ({ id, from, to: perimeter[(index + 1) % perimeter.length], kind: 'exterior', thickness: .18, estimated: true, height })),
     inside('bedroom-divider', [split, Math.max(north, second)], [split, hall]),
@@ -92,22 +106,40 @@ export function measuredApartment(survey: HomeSurvey, visit = false): Apartment 
     inside('bedroom-2-south', [split, hall], [east, hall]),
     inside('service-spine', [service, hall], [service, kitchen]),
     inside('entrance-service', [0, bath], [service, bath]),
-    inside('wc-east', [wc, bath], [wc, toilet]), inside('wc-south', [0, toilet], [wc, toilet]),
-    inside('bathroom-south', [0, kitchen], [service, kitchen]),
+    inside('wc-east', [wc, bath], [wc, fit?.trayStart ?? toilet], fit?.divider),
+    inside('wc-south', [0, toilet], [fit?.wcEdge ?? wc, toilet], fit?.wcWall),
+    inside('bathroom-south', [0, kitchen], [service, kitchen], fit?.shared),
     inside('kitchen-living', [service, kitchen], [service, south]),
     inside('closet-west', [living, hall], [living, closet]),
   ]
+  if (fit) {
+    const centre = (fit.wcShort + fit.wcRear) / 2, depth = fit.wcRear - fit.wcShort
+    const back = fit.trayBack - fit.backThickness / 2
+    walls.push(
+      inside('wc-back-return', [outer, centre], [fit.split, centre], depth),
+      { ...inside('wc-niche-sill', [fit.split, centre], [fit.wcEdge, centre], depth), height: 1.04 },
+      inside('shower-back', [back, fit.trayStart], [back, fit.south], fit.backThickness),
+    )
+    const gap = fit.trayStart - fit.wcRear - fit.wcWall
+    if (gap > 1e-6) {
+      const z = fit.trayStart - gap / 2
+      walls.push(inside('shower-lining', [outer, z], [fit.wcEdge, z], gap))
+    }
+  }
 
   const openings: Record<string, Partial<Door>> = {
     'main-entry': { offset: south - hall - .14 - .80, width: .80 },
     'entrance-living': { offset: (bath - hall - .80) / 2, width: .80 },
     'bedroom-1-entry': { offset: service + .22 - west, width: .80 },
     'bedroom-2-entry': { offset: secondDoorOffset, width: m.smallDoorWidth + jambs, height: m.smallDoorHeight + header },
-    'bathroom-entry': { offset: service - .13 - .64, width: .64 },
+    'bathroom-entry': fit ? {
+      offset: fit.doorOffset, width: fit.opening, frameWidth: m.bathDoorFrame,
+      appearance: 'panel', hinge: 'end', opensToward: 1, locationConfidence: 'inferred',
+    } : { offset: service - .13 - .64, width: .64 },
     'wc-entry': { offset: .15, width: .62 },
-    'closet-entry': { offset: inner + (m.closetWidth - m.closetLeaf - leafAllowance) / 2,
-      width: m.closetLeaf + leafAllowance, height: Math.min(2.04, m.closetHeight - .07), hinge: 'end' },
-    'kitchen-passage': { offset: .15, width: south - kitchen - .34 },
+    'closet-entry': { offset: inner + (m.closetWidth - m.closetLeaf - doorLeafAllowance) / 2,
+      width: m.closetLeaf + doorLeafAllowance, height: Math.min(2.04, m.closetHeight - .07), hinge: 'end' },
+    'kitchen-passage': { offset: .15 + (kitchenStart - kitchen), width: south - kitchenStart - .34 },
   }
   if (visit) {
     // Keep an entry on the end wall if a future correction leaves too little

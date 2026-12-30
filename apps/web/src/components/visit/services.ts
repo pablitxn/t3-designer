@@ -35,6 +35,7 @@ export function kitchenReturns(p: Parts, fixtures: Fixture[], cutaway: boolean, 
 /** Thin tile on a solid substrate. Keep a single continuous datum around
  * corners, including the cut row above the raised shower. */
 function tile(p: Parts, start: number, end: number, wall: number, vertical: boolean, bottom: number, top: number, accent = false) {
+  if (end - start < .003 || top <= bottom) return
   const cols = Math.max(1, Math.round((end - start) / .20)), w = (end - start) / cols
   const slab = (x: number, y: number, width: number, height: number, depth: number, color: string) => {
     const pos: XYZ = vertical ? [wall, y, x] : [x, y, wall]
@@ -54,29 +55,35 @@ function tile(p: Parts, start: number, end: number, wall: number, vertical: bool
 
 export function bathroom(p: Parts, apartment: Apartment, fixtures: Fixture[], cutaway: boolean, backlitMirror = false) {
   const room = roomEdges(apartment, 'bathroom'), wc = roomEdges(apartment, 'wc')
-  const end = room.south - .05, east = room.east - .05, start = room.north + .05
+  const thickness = (id: string) => apartment.walls.find(w => w.id === id)?.thickness ?? .10
+  const end = room.south - thickness('bathroom-south') / 2, east = room.east - .05, start = room.north + .05
   const ceiling = apartment.floorRegions?.find(region => region.id === 'bathroom')?.ceilingElevation ?? 2.7
   const top = cutaway ? 1 : 2.01
   const tray = installedSlot(fixtures, 'b-shower', 'shower-tray')
   const mirror = installedSlot(fixtures, 'b-mirror', 'wall-mirror')
   const door = apartment.doors.find(d => d.id === 'bathroom-entry')
-  const vanityWall = wc.east + .05
-  tile(p, start, end, east - .008, true, .008, top)
-  tile(p, room.west + .09, east, end - .009, false, .008, cutaway ? 1 : 1.81)
+  const vanityWall = wc.east + thickness('wc-east') / 2
+  const backing = apartment.walls.find(w => w.id === 'shower-back')
+  const rear = backing ? backing.from[0] + backing.thickness / 2 : room.west + .09
+  // Measured positions are finished faces. Recess the tile bed and leave
+  // only the glaze proud, including behind the parked shower screen.
+  tile(p, start, end, east + (backing ? .0045 : -.008), true, .008, top)
+  tile(p, rear, east, end + (backing ? .0045 : -.009), false, .008, cutaway ? 1 : 1.81)
   if (door) {
     tile(p, vanityWall, door.offset - .025, start + .008, false, .008, top, true)
     tile(p, door.offset + door.width + .024, east, start + .008, false, .008, top)
     if (!cutaway) p.box([door.offset - .095, 1.05, start + .025], [.077, .077, .029], white, 'enamel', .007)
   }
-  tile(p, start, wc.south + .05, vanityWall + .007, true, .008, top)
+  tile(p, start, backing?.from[1] ?? wc.south + .05, vanityWall + (backing ? -.0045 : .007), true, .008, top)
   if (tray) {
-    const rear = room.west + .09
-    const front = wc.south + .05, depth = tray.north - front
-    const h = cutaway ? 1 : ceiling
-    p.box([(rear + vanityWall) / 2, h / 2, front + depth / 2], [vanityWall - rear, h, depth - .005], '#eae9df')
-    tile(p, rear, vanityWall, tray.north - .003, false, tray.top, top)
-    tile(p, tray.north, end, rear + .01, true, tray.top, cutaway ? 1 : 2.21)
-    shower(p, tray, east, ceiling, cutaway)
+    if (!backing) {
+      const front = wc.south + .05, depth = tray.north - front
+      const h = cutaway ? 1 : ceiling
+      p.box([(rear + vanityWall) / 2, h / 2, front + depth / 2], [vanityWall - rear, h, depth - .005], '#eae9df')
+    }
+    tile(p, rear, vanityWall, tray.north - (backing ? .0045 : .003), false, tray.top, top)
+    tile(p, tray.north, end, rear + (backing ? -.0045 : .01), true, tray.top, cutaway ? 1 : 2.21)
+    shower(p, tray, east, ceiling, cutaway, end)
   }
   if (mirror && !cutaway && !backlitMirror) {
     const width = mirror.south - mirror.north, z = (mirror.north + mirror.south) / 2
@@ -104,11 +111,14 @@ export function bathroomCounter(fixtures: Fixture[], bathroomTerrazzo = false) {
 
 export function toilet(p: Parts, apartment: Apartment, fixtures: Fixture[], cutaway: boolean) {
   const wc = roomEdges(apartment, 'wc')
-  const rear = wc.south - .05, left = wc.west + .09, right = wc.east - .05, mid = (right + left) / 2
+  const projection = apartment.walls.find(w => w.id === 'wc-back-return')
+  const rear = projection ? projection.from[1] - projection.thickness / 2 : wc.south - .05
+  const left = wc.west + .09, right = apartment.walls.find(w => w.id === 'wc-niche-sill')?.to[0] ?? wc.east - .05
+  const mid = (right + left) / 2
   const h = cutaway ? .99 : apartment.floorRegions?.find(region => region.id === 'wc')?.ceilingElevation ?? 2.7
   const tank = installedSlot(fixtures, 'wc-toilet', 'toilet')
   const ledge = '#eceadf'
-  p.box([mid, Math.min(h, 1.04) / 2, rear - .01], [right - left, Math.min(h, 1.04), .019], ledge)
+  if (!projection) p.box([mid, Math.min(h, 1.04) / 2, rear - .01], [right - left, Math.min(h, 1.04), .019], ledge)
   if (tank) {
     const x = tank.west - .044, y = tank.top - .145
     p.pipe([[x, y, rear - .019], [x, y, rear - .118], [tank.west + .034, y, rear - .118]], .009, '#928472', 'satin')
@@ -116,6 +126,12 @@ export function toilet(p: Parts, apartment: Apartment, fixtures: Fixture[], cuta
     p.rod([x - .018, y - .024, rear - .119], [x + .018, y - .024, rear - .119], .004, '#72614b', 'satin')
   }
   if (cutaway) return
+  if (projection) {
+    const edge = projection.to[0], depth = projection.thickness
+    p.box([(edge + right) / 2, 1.045, rear + depth / 2], [right - edge, .023, depth], ledge, 'paint', .003)
+    vent(p, [(left + edge) / 2, h - .342, rear - .01], 'z')
+    return
+  }
   p.box([(mid + left) / 2, (h + 1.04) / 2, rear - .068], [mid - left, h - 1.04, .135], ledge)
   p.box([(mid + right) / 2, 1.045, rear - .068], [right - mid, .023, .135], ledge, 'paint', .003)
   vent(p, [left + .175, h - .342, rear - .145], 'z')

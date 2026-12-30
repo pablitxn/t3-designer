@@ -8,11 +8,11 @@ function ring(parts: Parts, x: number, y: number, z: number, radius: number, sec
   parts.add(new TorusGeometry(radius, section, 6, 48).rotateX(-Math.PI / 2).translate(x, y, z), chrome, 'chrome')
 }
 
-/** One continuous slab across the wet and laundry bays, with the cutout
- * centred on the basin. The washing machine projects beyond its front. */
+/** Keep the bevel inside the fitted envelope of both bays. */
 export function vanityTop(parts: Parts, size: XYZ, bottom: number, extension: number, terrazzo = false) {
   const [w, , d] = size, h = sinkTop - bottom
-  const side = w / 2, front = d / 2, r = Math.min(.181, w * .34, d * .36)
+  const bevel = .0018
+  const side = w / 2 - bevel, front = d / 2 - bevel, r = Math.min(.181, w * .34, d * .36)
   const slab = new Shape()
   slab.moveTo(-side, front)
   slab.lineTo(side + extension, front)
@@ -23,7 +23,7 @@ export function vanityTop(parts: Parts, size: XYZ, bottom: number, extension: nu
   const hole = new Path()
   hole.absarc(0, -.024, r, 0, Math.PI * 2, true)
   slab.holes.push(hole)
-  parts.add(new ExtrudeGeometry(slab, { depth: .03, bevelThickness: .002, bevelSize: .0018, bevelSegments: 2, curveSegments: 28 })
+  parts.add(new ExtrudeGeometry(slab, { depth: .03, bevelThickness: .002, bevelSize: bevel, bevelSegments: 2, curveSegments: 28 })
     .rotateX(-Math.PI / 2).translate(0, h - .032, 0), terrazzo ? '#ffffff' : walnut, terrazzo ? 'terrazzo' : 'timber')
 }
 

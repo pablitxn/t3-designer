@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { BufferGeometry, Float32BufferAttribute } from 'three'
-import { defaultDesignCustomization, HomeSurveySchema, ProjectSnapshotSchema, type HomeSurvey } from '@t3-designer/scene-schema'
+import { defaultDesignCustomization, doorLeafSpan, HomeSurveySchema, ProjectSnapshotSchema, type HomeSurvey } from '@t3-designer/scene-schema'
 import { buildProjectSnapshot } from '../../../scripts/scene/project-snapshot.ts'
 import { demoAssets, defaultDemoFixtures } from '../../../apps/web/src/data/demo-catalog.ts'
 import { previewLayout } from '../../../apps/web/src/data/demo-preview.ts'
 import { addPartition, duplicateArchitecture, duplicateLayout, getActiveArchitecture, getActiveLayout, removeFixture, selectArchitecture, selectLayout, tryModelInCopy, updateCustomization, updateFixture } from '../../../apps/web/src/editor/model.ts'
 import { applyRenovation, availableRenovations } from '../../../apps/web/src/editor/renovations.ts'
 import { wardrobeSlot } from '../../../apps/web/src/lib/wardrobe-slot.ts'
-import { fixtureBounds, fixtureScale, showerLanding } from '../../../apps/web/src/lib/fixture-sizing.ts'
+import { fixtureBounds, fixtureScale, floorFinishOffset, showerLanding } from '../../../apps/web/src/lib/fixture-sizing.ts'
 import { fittedParts, slots } from '../../../apps/web/src/components/visit/fitted-parts.ts'
 import { beddingGeometry } from '../../../apps/web/src/components/visit/bedding.ts'
 import { bathroom, bathroomCounter, installedSlot, kitchenReturns, toilet } from '../../../apps/web/src/components/visit/services.ts'
@@ -21,10 +21,11 @@ import { applySurvey, furnishedTemplate } from '../../../apps/web/src/private/su
 import { checkedNote, remaining } from '../../../apps/web/src/private/survey/projections.ts'
 import { buildWalkWorld, findWalkSpawn, frameWalkRoom, initialWalkDoorStates, isWalkPositionFree, openingHitsDoor } from '../../../apps/web/src/walkthrough/navigation.ts'
 import { demoServiceView, renovationView, withShowerStep } from '../../../apps/web/src/walkthrough/demo-service-view.ts'
+import { dimensions } from '../../../apps/web/src/private/studio/spatial.ts'
 import { planWalkRoute } from '../../../apps/web/src/walkthrough/route.ts'
 
 // Synthetic clear dimensions. Keep private visit records out of the repository.
-const example: Spans = {
+const example = {
   smallDoorRight: 145, smallRadiatorDepth: 14, smallRadiatorLeft: 81, upperHeight: 65,
   largeClearWidth: 127, largeClearHeight: 140, smallClearWidth: 120, smallClearHeight: 137,
   largeWidth: 340, largeDepth: 365, largeHeight: 275, largeFrameWidth: 150, largeFrameHeight: 160, largeSill: 76, largeLeft: 85, largeRight: 103,
@@ -37,7 +38,7 @@ const example: Spans = {
   frameGap: 179, facadeSpan: 590, counterWindow: 41, counterSink: 62, counterCooktop: 60, counterHeight: 90, sinkWidth: 82, sinkDepth: 48,
   cooktopWidth: 60, cooktopDepth: 51, boilerWidth: 40, boilerHeight: 70, boilerDepth: 30, boilerSide: 9, boilerHead: 50,
   hallDepth: 107, wcWidth: 86, wcDepth: 114, balconyWidth: 230, balconyDepth: 65,
-}
+} satisfies Partial<Spans>
 function survey(): HomeSurvey {
   return HomeSurveySchema.parse({
     version: 1, title: 'Field worksheet', unit: 'cm', sources: ['Field notes'], corrections: [],
@@ -58,6 +59,93 @@ function visitTemplate() {
   const copy = duplicateArchitecture(prior, 'visit', 'Field visit')
   return { prior, scene: applySurvey(copy, survey(), 'visit') }
 }
+
+function serviceSurvey() {
+  const values = {
+    bathAisleWidth: 84, bathAisleLength: 220, showerClearance: 100, showerWidth: 90, showerDepth: 81,
+    showerStep: 23, vanityWidth: 119, vanityDepth: 57, bathDoorFrame: 82, bathDoorLeaf: 68,
+    wcShortDepth: 99, wcReturnWidth: 36,
+  }
+  const data = survey()
+  Object.assign(data.inputs, Object.fromEntries(Object.entries(values).map(([key, cm]) => [
+    key, { cm, status: 'measured', source: 'Example' },
+  ])))
+  return HomeSurveySchema.parse(data)
+}
+
+test('measured service clearances survive refits, serialization and unrelated edits across layouts', () => {
+  const data = serviceSurvey()
+  const { prior, scene } = visitTemplate()
+  for (const before of [prior, scene]) {
+    const fitted = applySurvey(before, data)
+    const kitchen = (items: typeof fitted.fixtures) => items.filter(f => f.roomId === 'kitchen')
+    const original = getActiveArchitecture(before)
+    assert.equal(getActiveArchitecture(fitted).layouts.length, original.layouts.length)
+    for (const layout of original.layouts) {
+      const current = selectLayout(fitted, layout.id)
+      assert.deepEqual(kitchen(current.fixtures), kitchen(layout.fixtures))
+      const slot = (id: string) => {
+        const f = current.fixtures.find(i => i.id === id)!
+        return fixtureBounds(f, f.dimensions ?? current.assets.find(a => a.id === f.assetId)!.dimensions)
+      }
+      const tray = slot('b-shower'), counter = slot('b-vanity'), washer = slot('b-washer'), screen = slot('b-glass')
+      const wall = (id: string) => current.apartment.walls.find(w => w.id === id)!
+      const east = wall('service-spine').from[0] - .05, start = wall('entrance-service').from[1] + .05
+      const shared = wall('bathroom-south')
+      close(shared.from[1] - shared.thickness / 2 - start, 2.20)
+      close(wall('exterior-south').from[1] - .09 - shared.from[1] - shared.thickness / 2, 2.05)
+      close(tray.south - tray.north, .90)
+      close(tray.east - tray.west, .81)
+      close(tray.top - floorFinishOffset, .23)
+      close(east - tray.east, 1)
+      close(east - counter.east, .84)
+      close(counter.east - counter.west, .57)
+      close(counter.south - washer.north, 1.19)
+      close(slot('b-mirror').south - slot('b-mirror').north, 1.19)
+      close(screen.north, counter.south)
+      close(screen.south, tray.north)
+      const slab = bathroomCounter(current.fixtures).finish()[0].geometry.boundingBox!
+      assert.ok(Math.abs(slab.max.x - slab.min.x - 1.19) < 1e-6 && Math.abs(slab.max.z - slab.min.z - .57) < 1e-6)
+      const projection = wall('wc-back-return')
+      close(projection.from[1] - projection.thickness / 2 - start, .99)
+      close(projection.to[0] - projection.from[0], .36)
+      close(projection.from[1] + projection.thickness / 2 - start, 1.14)
+      const door = current.apartment.doors.find(d => d.id === 'bathroom-entry')!
+      close(door.frameWidth!, .82)
+      close(doorLeafSpan(door).width, .68)
+      const walk = buildWalkWorld(current).doors.find(d => d.id === door.id)!
+      close(walk.leaf!.width, .68)
+      close(walk.leaf!.hinge[0], door.offset + doorLeafSpan(door).hinge)
+    }
+    const restored = ProjectSnapshotSchema.parse(JSON.parse(JSON.stringify(fitted)))
+    assert.deepEqual(applySurvey(restored, data), restored)
+    const revised = applySurvey(restored, revisedSurvey(data, { largeHeight: 280, showerStep: 25 }))
+    close(revised.fixtures.find(i => i.id === 'b-shower')!.dimensions![1], .25)
+    assert.deepEqual(kitchen(revised.fixtures), kitchen(before.fixtures))
+    const fmt = (v: number[]) => v.map(n => Math.round(n * 100)).join(' x ')
+    const labels = roomReadings(data, fmt, 'Missing', 'Aisle')
+    assert.equal(labels.bathroom, 'Aisle 84 x 220')
+    assert.equal(labels.wc, '≈ 86 x 99 / ≈ 114')
+    assert.ok(!areaComparisons(fitted, data).some(row => row.id === 'wc'))
+    for (const [room, expected] of [['bathroom', [84, 100, 220]], ['wc', [86, 99, 114]]] as const) {
+      const lines = dimensions(fitted, data, room, null, String)
+      assert.deepEqual(lines.map(l => Math.round(100 * Math.hypot(l.start[0] - l.end[0], l.start[2] - l.end[2]))), expected)
+    }
+  }
+})
+
+test('incomplete or incompatible service surveys fail without changing the existing scene', () => {
+  const data = serviceSurvey(), { scene } = visitTemplate()
+  const partial = structuredClone(data)
+  delete partial.inputs.showerStep
+  assert.equal(HomeSurveySchema.safeParse(partial).success, false)
+  const prior = structuredClone(scene)
+  for (const edit of [{ bathDoorLeaf: 87 }, { bathDoorFrame: 100 }, { wcShortDepth: 117 }, { wcReturnWidth: 90 },
+    { bathAisleLength: 240 }, { vanityWidth: 133 }, { showerDepth: 185 }, { showerStep: 0 }, { showerClearance: 178 }]) {
+    assert.throws(() => applySurvey(scene, revisedSurvey(data, edit)), RangeError)
+  }
+  assert.deepEqual(scene, prior)
+})
 
 test('a visit is isolated from the measured plan, retains extra layouts and recalibrates without duplicating installations', () => {
   const { prior, scene } = visitTemplate()
@@ -282,8 +370,8 @@ test('wall faces, jambs, ceiling and fit-out preserve the different reading conv
   close(blocker.halfDepth * 2, example.counterWindow / 100)
   const same = applySurvey(scene, revisedSurvey(survey(), { smallDepth: example.largeDepth }))
   assert.ok(!same.apartment.walls.some(wall => wall.id === 'north-return'))
-  assert.deepEqual(comparisons(example).large, [338, 340])
-  assert.deepEqual(clearances(example), { aisle: 104, effective: 99, sink: -7, projection: 35 })
+  assert.deepEqual(comparisons(readings(survey())).large, [338, 340])
+  assert.deepEqual(clearances(readings(survey())), { aisle: 104, effective: 99, sink: -7, projection: 35 })
 })
 
 test('measurement edits retain the source, user moves, removed furniture, copies and partitions', () => {

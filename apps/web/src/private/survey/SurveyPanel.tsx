@@ -188,9 +188,9 @@ function Measured({ scene, readOnly, onApply, onDraftChange, survey, expanded, i
             {groups.map(key => <option value={key} key={key}>{roomName(key, locale)}</option>)}
           </select>
         </div>
-        <p>{c.note}</p>
+        <p>{survey.inputs.bathAisleWidth ? c.fittedNote : c.note}</p>
         <div className="survey-inputs" ref={list}>
-          {!fields[group].length && <p>{survey.records.find(entry => entry.kind === 'pending' && /baño|bath|bain/i.test(entry.label))?.note ?? c.pending}</p>}
+          {!fields[group].some(key => survey.inputs[key]) && <p>{survey.records.find(entry => entry.kind === 'pending' && /baño|bath|bain/i.test(entry.label))?.note ?? c.pending}</p>}
           {fields[group].filter(key => survey.inputs[key]).map(key => {
             const item = survey.inputs[key]!
             const status = corrected.has(key) ? values[key] === item.cm ? 'confirmed' : 'corrected' : item.status

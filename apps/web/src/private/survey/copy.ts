@@ -27,7 +27,10 @@ export const fields: Record<Group, SurveyKey[]> = {
   kitchen: ['kitchenWidth', 'kitchenEffective', 'kitchenLength', 'kitchenHeight', 'kitchenFrameWidth', 'kitchenFrameHeight', 'kitchenSill', 'kitchenLeft', 'frameGap', 'facadeSpan'],
   counter: ['counterWindow', 'counterSink', 'counterCooktop', 'counterHeight', 'upperHeight', 'sinkWidth', 'sinkDepth', 'cooktopWidth', 'cooktopDepth'],
   boiler: ['boilerWidth', 'boilerHeight', 'boilerDepth', 'boilerSide', 'boilerHead'],
-  entrance: ['hallDepth'], bathroom: [], wc: ['wcWidth', 'wcDepth'],
+  entrance: ['hallDepth'],
+  bathroom: ['bathAisleWidth', 'bathAisleLength', 'showerClearance', 'showerWidth', 'showerDepth', 'showerStep',
+    'vanityWidth', 'vanityDepth', 'bathDoorFrame', 'bathDoorLeaf'],
+  wc: ['wcWidth', 'wcDepth', 'wcShortDepth', 'wcReturnWidth'],
   balcony: ['balconyFrameWidth', 'balconyFrameHeight', 'balconySill', 'balconySide', 'balconyHead', 'balconyWidth', 'balconyDepth'],
 }
 
@@ -76,6 +79,18 @@ const labels: Record<SurveyKey, Phrase> = {
   boilerWidth: ['Ancho', 'Width', 'Largeur'], boilerHeight: ['Alto', 'Height', 'Hauteur'], boilerDepth: ['Fondo', 'Depth', 'Profondeur'],
   boilerSide: ['Distancia lateral', 'Side gap', 'Écart latéral'], boilerHead: ['Hasta el techo', 'Gap to ceiling', 'Écart au plafond'],
   hallDepth: depth, wcWidth: width, wcDepth: depth, balconyWidth: width, balconyDepth: ['Fondo del balcón', 'Balcony depth', 'Profondeur du balcon'],
+  bathAisleWidth: ['Paso frente a la mesada', 'Clearance at vanity', 'Passage devant la vasque'],
+  bathAisleLength: ['Largo del paso', 'Aisle length', 'Longueur du passage'],
+  showerClearance: ['Paso frente a la ducha', 'Clearance at shower', 'Passage devant la douche'],
+  showerWidth: ['Ducha · frente', 'Shower width', 'Largeur de douche'],
+  showerDepth: ['Ducha · fondo', 'Shower depth', 'Profondeur de douche'],
+  showerStep: ['Escalón de ducha', 'Shower step height', 'Hauteur de marche'],
+  vanityWidth: ['Mesada · frente total', 'Full vanity width', 'Largeur totale du plan vasque'],
+  vanityDepth: ['Mesada · fondo', 'Vanity depth', 'Profondeur du plan vasque'],
+  bathDoorFrame: ['Puerta con marco', 'Door including trim', 'Porte avec cadre'],
+  bathDoorLeaf: ['Hoja de puerta', 'Door leaf width', 'Largeur du vantail'],
+  wcShortDepth: ['Fondo hasta el saliente', 'Depth to return', 'Profondeur devant le décroché'],
+  wcReturnWidth: ['Ancho del saliente', 'Return width', 'Largeur du décroché'],
 }
 export const fieldName = (key: SurveyKey, locale: Locale) => labels[key][index[locale]]
 export const roomName = (key: Group, locale: Locale) => rooms[key][index[locale]]
@@ -111,6 +126,9 @@ export function surveyCopy(locale: Locale) {
     records: t('registros', 'entries', 'relevés'), open: t('A verificar', 'To verify', 'À vérifier'),
     source: t('Fuente', 'Source', 'Source'), group: t('Sector', 'Area', 'Zone'),
     dimensions: t('Medidas en cm', 'Measurements in cm', 'Mesures en cm'),
+    fittedNote: t('Elegí un ambiente para editar sus cotas. El paso se mide desde el frente de la mesada o de la ducha.',
+      'Select a room to edit its spans. Aisle widths start at the front of the vanity or shower.',
+      'Choisissez une pièce pour modifier ses cotes. Le passage se mesure depuis le bord du plan vasque ou de la douche.'),
     note: t('Tocá un ambiente para editar sus cotas. El baño se calcula con los ambientes vecinos.', 'Select a room to edit its spans. Bathroom dimensions follow adjacent rooms.', 'Sélectionnez une pièce pour modifier ses cotes. La salle d’eau dépend des pièces voisines.'),
     qualifier: t('≈ estimación o cálculo', '≈ estimated or calculated', '≈ estimation ou calcul'),
     measured: t('Medida', 'Measured', 'Mesurée'), provisional: t('Estimada', 'Estimate', 'Estimée'), derived: t('Calculada', 'Calculated', 'Calculée'),
@@ -130,9 +148,10 @@ export function surveyCopy(locale: Locale) {
     areas: t('Superficies', 'Areas', 'Surfaces'),
     modelArea: t('Rectángulo', 'Rectangle', 'Rectangle'),
     declaredArea: t('Plano inicial', 'Original plan', 'Plan initial'),
-    areaNote: t('Medidas libres antes de descontar salientes. El baño en L queda fuera de esta comparación.', 'Clear rectangular spans before deducting projections. The L-shaped bathroom is excluded.', 'Dimensions intérieures avant déduction des saillies. Salle d’eau en L exclue.'),
+    areaNote: t('Medidas libres antes de descontar salientes. Se excluyen los ambientes en L.', 'Clear rectangular spans before deducting projections. L-shaped rooms are excluded.', 'Dimensions intérieures avant déduction des saillies. Pièces en L exclues.'),
     limits: t('Paso antes de electrodomésticos y tiradores. Falta ubicar los salientes y confirmar muros, puertas y desagües.', 'Aisle before appliances and handles. Projections, walls, doors and drains still need checking.', 'Passage hors appareils et poignées. Vérifier les saillies, les murs, les portes et les évacuations.'),
     noResults: t('Sin coincidencias', 'No results', 'Aucun résultat'),
     pending: t('Pendiente', 'Pending', 'En attente'), history: t('Correcciones', 'Corrections', 'Corrections'),
+    bathAisle: t('Paso', 'Aisle', 'Passage'),
   }
 }

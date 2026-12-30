@@ -60,6 +60,8 @@ const openingFields = {
 
 export const DoorSchema = z.object({
   ...openingFields,
+  /** Total outside trim. The wall cutout remains the structural opening. */
+  frameWidth: positive.optional(),
   /** Threshold above this wall's bottom edge; absent means zero. */
   thresholdHeight: nonnegative.max(1_000).optional(),
   hinge: z.enum(['start', 'end']),
@@ -70,8 +72,18 @@ export const DoorSchema = z.object({
   finish: z.enum(['blue-gray', 'gray', 'white']).optional(),
   condition: z.enum(['damaged-panel']).optional(),
   evidence: z.string().optional(),
-})
+}).refine(door => door.frameWidth === undefined || door.frameWidth >= door.width, 'Frame narrower than opening')
 export type Door = z.infer<typeof DoorSchema>
+
+export const doorLeafAllowance = .045
+
+/** Measured trim is centred around the cutout. Retain the old pivot for
+ * estimated openings so existing walkthroughs keep their original swing. */
+export function doorLeafSpan(door: Door) {
+  const width = Math.max(.001, door.width - doorLeafAllowance)
+  const inset = door.frameWidth === undefined ? .024 : (door.width - width) / 2
+  return { width, hinge: door.hinge === 'start' ? inset : door.width - inset }
+}
 
 export const WindowSchema = z.object({
   ...openingFields,
@@ -140,6 +152,12 @@ export const ApartmentSchema = z.object({
     const length = Math.hypot(wall.to[0] - wall.from[0], wall.to[1] - wall.from[1])
     if (opening.offset + opening.width > length + tolerance) {
       context.addIssue({ code: 'custom', message: 'Opening extends beyond its wall', path: [...opening.path, 'width'] })
+    }
+    if ('frameWidth' in opening && opening.frameWidth !== undefined) {
+      const trim = (opening.frameWidth - opening.width) / 2
+      if (opening.offset < trim - tolerance || opening.offset + opening.width + trim > length + tolerance) {
+        context.addIssue({ code: 'custom', message: 'Door trim extends beyond its wall', path: [...opening.path, 'frameWidth'] })
+      }
     }
     if (opening.bottom + opening.height > wall.height + tolerance) {
       context.addIssue({ code: 'custom', message: 'Opening extends above its wall', path: [...opening.path, 'height'] })

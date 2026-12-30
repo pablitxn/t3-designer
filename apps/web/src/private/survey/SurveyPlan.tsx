@@ -1,4 +1,4 @@
-import { fixtureDimensions, type Apartment, type HomeSurvey, type Point2D, type ProjectSnapshot, type SurveyKey } from '@t3-designer/scene-schema'
+import { doorLeafSpan, fixtureDimensions, type Apartment, type HomeSurvey, type Point2D, type ProjectSnapshot, type SurveyKey } from '@t3-designer/scene-schema'
 import { useLocale } from '../../i18n/useLocale'
 import { type Group, roomName, surveyCopy } from './copy'
 import { estimated, planDimensions, readings } from './measurements'
@@ -22,17 +22,18 @@ function Walls({ apartment }: { apartment: Apartment }) {
     const thickness = wall.thickness * 100
     return <g key={wall.id} transform={'translate(' + x * 100 + ' ' + z * 100 + ') rotate(' + Math.atan2(dz, dx) * 180 / Math.PI + ')'}>
       <line x2={Math.hypot(dx, dz) * 100} stroke={wall.id.startsWith('projection-') ? '#ad643c' : '#293d3d'} strokeWidth={thickness}
-        strokeLinecap={wall.id.startsWith('projection-') ? 'butt' : 'square'} strokeDasharray={wall.baseElevation ? '6 4' : undefined} />
+        strokeLinecap={wall.id.startsWith('projection-') || wall.id.startsWith('shower-') || wall.id.startsWith('wc-') ? 'butt' : 'square'} strokeDasharray={wall.baseElevation ? '6 4' : undefined} />
       {apartment.windows.filter(item => item.wallId === wall.id).map(item =>
         <g key={item.id} transform={'translate(' + item.offset * 100 + ')'}>
           <rect y={-thickness / 2} width={item.width * 100} height={thickness} fill="#b3d5da" />
           <line x2={item.width * 100} stroke="#407b86" strokeWidth="3" />
         </g>)}
       {apartment.doors.filter(item => item.wallId === wall.id).map(item => {
-        const w = item.width * 100
+        const { width, hinge } = doorLeafSpan(item)
+        const w = width * 100
         return <g key={item.id} transform={'translate(' + item.offset * 100 + ')'}>
-          <rect y={-thickness / 2 - 1} width={w} height={thickness + 2} fill="#fcfaf4" />
-          {item.appearance !== 'passage' && <g fill="none" stroke="#536762" transform={'translate(' + (item.hinge === 'end' ? w : 0) + ') scale(' + (item.hinge === 'end' ? -1 : 1) + ' ' + item.opensToward + ')'}>
+          <rect y={-thickness / 2 - 1} width={item.width * 100} height={thickness + 2} fill="#fcfaf4" />
+          {item.appearance !== 'passage' && <g fill="none" stroke="#536762" transform={'translate(' + hinge * 100 + ') scale(' + (item.hinge === 'end' ? -1 : 1) + ' ' + item.opensToward + ')'}>
             <line y2={w} strokeWidth="3" />
             <path d={'M' + w + ' 0 A' + w + ' ' + w + ' 0 0 1 0 ' + w} strokeWidth="1.5" strokeDasharray="4 3" />
           </g>}
@@ -54,6 +55,7 @@ export function SurveyPlan({ scene, survey, group, onSelect }: {
   const left = roomEdges(a, 'bedroom-1'), right = roomEdges(a, 'bedroom-2'), living = roomEdges(a, 'living'), k = roomEdges(a, 'kitchen')
   const minZ = Math.min(left.north, right.north)
   const bottom = k.south + .09 + m.balconyDepth / 100
+  const kitchenFace = k.south - .09 - m.kitchenWidth / 100
   const assets = new Map(scene.assets.map(asset => [asset.id, asset]))
   const selected = group === 'counter' || group === 'boiler' ? 'kitchen' : group
   return <svg className="survey-plan" role="group" aria-label={surveyCopy(locale).title}
@@ -87,10 +89,16 @@ export function SurveyPlan({ scene, survey, group, onSelect }: {
         const id = room.id as Group, dim = ['bedroom-1', 'bedroom-2', 'living', 'kitchen'].includes(id) && planDimensions[id]
         const { west, east, north, south } = roomEdges(a, id)
         const x = id === 'bathroom' ? east - .57 : (west + east) / 2
-        const z = id === 'kitchen' ? north + (m.counterCooktop + (m.kitchenWidth - m.counterCooktop - m.counterWindow) / 2) / 100 + .05 : (north + south) / 2
+        const z = id === 'kitchen' ? kitchenFace + (m.counterCooktop + (m.kitchenWidth - m.counterCooktop - m.counterWindow) / 2) / 100 : (north + south) / 2
+        const fitted = survey.inputs.bathAisleWidth && (id === 'bathroom' || id === 'wc')
         return <g key={id} transform={'translate(' + x * 100 + ' ' + z * 100 + ')'}>
-          <text y={dim ? -4 : 7}>{roomName(id, locale)}</text>
+          <text y={fitted ? -13 : dim ? -4 : 7}>{roomName(id, locale)}</text>
           {dim && <text className="survey-sub" y="21">{value(dim[0])} × {value(dim[1])}</text>}
+          {fitted && <text className="survey-sub" y="8">
+            {id === 'bathroom' ? surveyCopy(locale).bathAisle : value('wcWidth') + ' ×'}
+            <tspan x="0" dy="18">{id === 'bathroom' ? value('bathAisleWidth') + ' × ' + value('bathAisleLength')
+              : value('wcShortDepth') + '/' + value('wcDepth')}</tspan>
+          </text>}
         </g>
       })}
       <Dimension start={left.west + .09} end={left.east - .05} side={minZ - .22} label={value('largeWidth')} />
@@ -98,7 +106,7 @@ export function SurveyPlan({ scene, survey, group, onSelect }: {
       <Dimension vertical start={left.north + .09} end={left.south - .05} side={left.west - .22} label={value('largeDepth')} />
       <Dimension vertical start={right.north + .09} end={right.south - .05} side={right.east + .46} label={value('smallDepth')} />
       <Dimension vertical start={living.north + .05} end={living.south - .09} side={right.east + .46} label={value('livingDepth')} />
-      <Dimension vertical start={k.north + .05} end={k.south - .09} side={-.22} label={value('kitchenWidth')} />
+      <Dimension vertical start={kitchenFace} end={k.south - .09} side={-.22} label={value('kitchenWidth')} />
       <Dimension start={.09} end={k.east - .05} side={k.south + .54} label={value('kitchenLength')} />
       <Dimension start={living.west + .05} end={living.east - .09} side={bottom + .39} label={value('livingWidth')} />
       <text x={(living.east - .09) * 100 - m.balconySide - m.balconyFrameWidth / 2} y={(k.south + .09) * 100 + m.balconyDepth / 2 + 7}>{roomName('balcony', locale)}</text>

@@ -53,8 +53,8 @@ function mixer(p: Parts, x: number, y: number, z: number) {
   p.curve(hose, .0076, '#b9b5aa', 'satin', 62, 10)
 }
 
-export function shower(p: Parts, tray: Bounds, east: number, height: number, cutaway: boolean) {
-  const x = tray.east, z = tray.south - .006, frame = tray.north + .014
+export function shower(p: Parts, tray: Bounds, east: number, height: number, cutaway: boolean, end: number) {
+  const x = tray.east, z = Math.min(tray.south - .006, end - .016), frame = tray.north + .014
   const sill = tray.top, h = cutaway ? 1 - sill : Math.min(height - sill - .21, 1.93)
   const length = Math.min(east - x - .04, tray.south - tray.north - .015)
   const mid = sill + h / 2

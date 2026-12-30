@@ -2,7 +2,8 @@ import type { Apartment, Fixture, HomeSurvey } from '@t3-designer/scene-schema'
 import { fixturesForApartment } from '../../data/current-state.ts'
 import { demoFixtures } from '../../data/demo-catalog.ts'
 import { metres } from './measurements.ts'
-import { roomEdges } from '../../lib/fixture-sizing.ts'
+import { bathroomLayout } from './bathroom.ts'
+import { floorFinishOffset, roomEdges } from '../../lib/fixture-sizing.ts'
 
 export { roomEdges }
 
@@ -12,8 +13,10 @@ const floor = .015, turn = Math.PI / 2
  * a tap above the worktop. The appliance depth and worktop depth are separate. */
 export function installed(apartment: Apartment, survey: HomeSurvey): Fixture[] {
   const m = metres(survey)
-  const k = roomEdges(apartment, 'kitchen'), living = roomEdges(apartment, 'living')
-  const west = k.west + .09, north = k.north + .05, south = k.south - .09, east = k.east - .05
+  const k = roomEdges(apartment, 'kitchen'), living = roomEdges(apartment, 'living'), wc = roomEdges(apartment, 'wc')
+  const west = k.west + .09, south = k.south - .09, east = k.east - .05
+  const kitchenStart = survey.inputs.bathAisleWidth ? k.south - .14 - m.kitchenWidth : k.north
+  const north = kitchenStart + .05
   const sinkEnd = west + m.counterSink
   const ovenEnd = sinkEnd + m.cooktopWidth
   const underWindow = east - .62 - sinkEnd, drawers = east - ovenEnd - .08
@@ -42,8 +45,8 @@ export function installed(apartment: Apartment, survey: HomeSurvey): Fixture[] {
   fit('k-boiler', [west + m.boilerSide + m.boilerWidth / 2, elevation, north + m.boilerDepth / 2], [m.boilerWidth, m.boilerHeight, m.boilerDepth])
   if (survey.inputs.upperHeight && (m.upperHeight <= 0 || m.upperHeight + m.counterHeight + .56 > m.kitchenHeight)) throw new RangeError('upperHeight')
   fit('k-upper', [west + .16, m.counterHeight + .56, sinkZ], survey.inputs.upperHeight ? [.80, m.upperHeight, .32] : undefined)
-  fit('b-glass', [roomEdges(apartment, 'wc').east + .05, floor, k.north - .91])
-  fit('living-radiator', [living.west + .05 + m.livingRadiatorDepth / 2, m.livingRadiatorTop - m.livingRadiatorHeight, k.north - .12 - m.livingRadiatorWidth / 2],
+  if (!survey.inputs.bathAisleWidth) fit('b-glass', [wc.east + .05, floor, k.north - .91])
+  fit('living-radiator', [living.west + .05 + m.livingRadiatorDepth / 2, m.livingRadiatorTop - m.livingRadiatorHeight, kitchenStart - .12 - m.livingRadiatorWidth / 2],
     [m.livingRadiatorWidth, m.livingRadiatorHeight, m.livingRadiatorDepth])
   for (const id of ['bedroom-1', 'bedroom-2']) {
     const window = apartment.windows.find(w => w.id === id + '-window')!
@@ -55,17 +58,27 @@ export function installed(apartment: Apartment, survey: HomeSurvey): Fixture[] {
     fit(id + '-radiator', [wall.from[0] + centre, small ? m.smallRadiatorBase : .10, wall.from[1] + distance],
       small ? [m.smallRadiatorWidth, m.smallRadiatorHeight, depth] : [.90, Math.min(.54, m.largeSill - .13), .1])
   }
-  if (apartment.id === 't3-visit') {
-    // Fit the unmeasured fittings to the enclosing faces. These are estimates,
-    // separate from the worksheet's independently editable readings.
-    const wc = roomEdges(apartment, 'wc'), hall = roomEdges(apartment, 'entrance')
-    const closet = roomEdges(apartment, 'closet')
+  const ceiling = apartment.floorRegions?.find(r => r.id === 'bathroom')?.ceilingElevation ?? 2.7
+  if (survey.inputs.bathAisleWidth) {
+    const start = wc.north + .05
+    const b = bathroomLayout(m, west, east, start, north)
+    const basinX = b.vanityBack + m.vanityDepth / 2
+    fit('b-shower', [(b.trayBack + b.trayEdge) / 2, floorFinishOffset, b.south - m.showerWidth / 2],
+      [m.showerWidth, m.showerStep, m.showerDepth])
+    fit('b-glass', [(b.vanityBack + b.trayEdge) / 2, floor, b.vanityEnd + b.glass / 2],
+      [b.trayEdge - b.vanityBack, ceiling - floor, b.glass])
+    fit('b-washer', [basinX, floor, start + b.washer / 2], [b.washer, .85, m.vanityDepth])
+    fit('b-vanity', [basinX, .12, b.vanityEnd - b.unit / 2], [b.unit, .895, m.vanityDepth])
+    fit('b-mirror', [b.vanityBack + .018, .925, start + m.vanityWidth / 2], [m.vanityWidth, 1, .035])
+    fit('b-towel', [east - .06, .5, start + m.bathDoorLeaf + .31])
+    fit('wc-toilet', [(west + b.wcEdge) / 2, floor, b.wcShort - .345])
+  } else if (apartment.id === 't3-visit') {
+    // Older visits have no independent bathroom readings.
     const vanityWall = wc.east + .05, end = k.north - .05
     const screenWidth = Math.min(.44, east - vanityWall - .66)
     const pivot = vanityWall + screenWidth
     const showerWidth = Math.min(.80, end - wc.south - .145)
     const trayBack = west + .018, rim = end - .02
-    const ceiling = apartment.floorRegions!.find(r => r.id === 'bathroom')!.ceilingElevation
     if (screenWidth < .24 || showerWidth < .6) throw new RangeError('wcWidth')
     fit('b-shower', [(trayBack + pivot) / 2, floor, rim - showerWidth / 2], [showerWidth, .15, pivot - trayBack])
     fit('b-glass', [vanityWall + screenWidth / 2, floor, rim - showerWidth - .044], [screenWidth, ceiling - floor, .088])
@@ -75,6 +88,9 @@ export function installed(apartment: Apartment, survey: HomeSurvey): Fixture[] {
     fit('b-washer', [vanityWall + .312, floor, vanityStart + .30])
     fit('b-vanity', [vanityWall + .26, .12, vanityStart + .61 + unit / 2], [unit, .895, .52])
     fit('b-mirror', [vanityWall + .022, .925, vanityStart + span / 2], [span, 1, .035])
+  }
+  if (apartment.id === 't3-visit') {
+    const hall = roomEdges(apartment, 'entrance'), closet = roomEdges(apartment, 'closet')
     fit('entry-electrics', [east - .19, 2.16, hall.north + .255], [.29, .385, .11])
     const radiator = result.find(f => f.id === 'bedroom-1-radiator')!
     const window = apartment.windows.find(w => w.id === 'bedroom-1-window')!

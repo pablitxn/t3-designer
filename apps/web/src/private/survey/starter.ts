@@ -25,7 +25,7 @@ export function starterSurvey(apartment: Apartment, title: string, source: strin
   const door = apartment.doors.find(d => d.id === 'bedroom-2-entry')!
   const leaf = apartment.doors.find(d => d.id === 'closet-entry')!
   const height = apartment.walls.find(w => w.kind === 'exterior')!.height
-  const sizes: Spans = {
+  const sizes: Partial<Spans> = {
     largeWidth: large.width, largeDepth: large.length, largeHeight: height,
     largeFrameWidth: first.width, largeFrameHeight: first.height, largeSill: first.sillHeight,
     largeLeft: first.left - large.west - .09, largeRight: large.east - .05 - first.right,

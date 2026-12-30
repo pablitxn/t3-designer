@@ -35,9 +35,8 @@ export function metres(survey: HomeSurvey): Spans {
   return values
 }
 
-/** Match the horizontal and vertical clear dimensions in the floor plan.
- * The WC and bathroom share an L-shaped boundary. The bathroom cannot be
- * described as a rectangular room and has no independent reading yet. */
+/** Match rectangular clear dimensions. The fitted bathroom has separate
+ * aisle spans and the WC has a return, so neither is a single rectangle. */
 export const planDimensions: Partial<Record<string, [SurveyKey, SurveyKey]>> = {
   'bedroom-1': ['largeWidth', 'largeDepth'], 'bedroom-2': ['smallWidth', 'smallDepth'],
   living: ['livingWidth', 'livingDepth'], kitchen: ['kitchenLength', 'kitchenWidth'],
@@ -48,14 +47,21 @@ export function estimated(survey: HomeSurvey, key: SurveyKey) {
   return survey.inputs[key]?.status !== 'measured' && !survey.corrections.some(c => c.key === key)
 }
 
-export function roomReadings(survey: HomeSurvey, format: (values: number[], digits: number) => string, pending: string) {
+export function roomReadings(survey: HomeSurvey, format: (values: number[], digits: number) => string, pending: string, aisle = '') {
   const m = metres(survey)
   const labels: Record<string, string> = { bathroom: pending }
-  for (const [id, keys] of Object.entries(planDimensions)) {
-    if (!keys) continue
-    const approximate = id === 'entrance' || keys.some(key => estimated(survey, key))
+  const line = (keys: SurveyKey[], inferred = false) => {
     const spans = keys.map(key => m[key])
-    labels[id] = (approximate ? '≈ ' : '') + format(spans, spans.some(value => Math.abs(value * 100 - Math.round(value * 100)) > .0001) ? 1 : 0)
+    const approximate = inferred || keys.some(key => estimated(survey, key))
+    const fractional = spans.some(value => Math.abs(value * 100 - Math.round(value * 100)) > .0001)
+    return (approximate ? '≈ ' : '') + format(spans, fractional ? 1 : 0)
+  }
+  for (const [id, keys] of Object.entries(planDimensions)) {
+    if (keys) labels[id] = line(keys, id === 'entrance')
+  }
+  if (survey.inputs.bathAisleWidth) {
+    labels.bathroom = [aisle, line(['bathAisleWidth', 'bathAisleLength'])].filter(Boolean).join(' ')
+    labels.wc = line(['wcWidth', 'wcShortDepth']) + ' / ' + line(['wcDepth'])
   }
   return labels
 }
@@ -108,7 +114,7 @@ export function areaComparisons(scene: ProjectSnapshot, survey: HomeSurvey) {
   const spans = metres(survey)
   return scene.apartment.rooms.flatMap(room => {
     const keys = planDimensions[room.id]
-    if (!keys || !room.reportedArea) return []
+    if (!keys || !room.reportedArea || (room.id === 'wc' && survey.inputs.wcShortDepth)) return []
     const model = spans[keys[0]] * spans[keys[1]]
     const approximate = room.id === 'entrance' || keys.some(key => estimated(survey, key))
     return [{ id: room.id, approximate, model, declared: room.reportedArea }]

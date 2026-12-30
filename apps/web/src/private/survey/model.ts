@@ -55,6 +55,15 @@ function recalibrate(previous: ArchitectureVariant, apartment: Apartment, survey
       }
       const from = roomEdges(previous.apartment, item.roomId), to = roomEdges(apartment, item.roomId)
       const [x, y, z] = item.position
+      // Changing only partition thickness moves the kitchen axis. Keep even
+      // unmatched, user-added kitchen pieces anchored to its finished face.
+      if (item.roomId === 'kitchen' && (survey.inputs.bathAisleWidth || previous.survey!.inputs.bathAisleWidth)) {
+        const face = (a: Apartment) => {
+          const wall = a.walls.find(w => w.id === 'bathroom-south')!
+          return wall.from[1] + wall.thickness / 2
+        }
+        return { ...item, position: [x + (to.west - from.west), y, z + (face(apartment) - face(previous.apartment))] }
+      }
       return { ...item, position: [x + (to.west - from.west), y, z + (to.north - from.north)] }
     })
     if (previous.apartment.id !== 't3-visit' && apartment.id === 't3-visit') {

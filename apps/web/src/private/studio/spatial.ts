@@ -55,6 +55,26 @@ export function dimensions(scene: ProjectSnapshot, survey: HomeSurvey | undefine
     const room = rooms.find(item => item.id === id)
     if (!room) continue
     const box = extent(room.polygon)
+    const y = scene.geometry.floor.elevation + 1.08
+    if (values && survey?.inputs.bathAisleWidth && (id === 'bathroom' || id === 'wc')) {
+      // The room extents include wall axes and a return. Anchor these
+      // dimensions to finished faces so the aisle is never the full room.
+      const north = box.z1 + .05, east = box.x2 - .05, west = box.x1 + .09
+      const span = (key: SurveyKey, x: number, z: number, vertical = false) => {
+        const { length, text, approximate } = measuredSpan(survey, values, key, 0, format)
+        lines.push({ key, text, approximate, start: [x, y, z], end: vertical ? [x, y, z + length] : [x + length, y, z] })
+      }
+      if (id === 'bathroom') {
+        span('bathAisleWidth', east - values.bathAisleWidth, north + values.vanityWidth / 2)
+        span('showerClearance', east - values.showerClearance, north + values.bathAisleLength - values.showerWidth / 2)
+        span('bathAisleLength', east - .13, north, true)
+      } else {
+        span('wcWidth', west, north + .14)
+        span('wcShortDepth', west + values.wcReturnWidth / 2, north, true)
+        span('wcDepth', west + (values.wcWidth + values.wcReturnWidth) / 2, north, true)
+      }
+      continue
+    }
     const keys = planDimensions[id]
     const w = measuredSpan(survey, values, id === 'entrance' ? undefined : keys?.[0], box.x2 - box.x1, format)
     const d = measuredSpan(survey, values, keys?.[1], box.z2 - box.z1, format)
@@ -62,7 +82,6 @@ export function dimensions(scene: ProjectSnapshot, survey: HomeSurvey | undefine
     const south = ['living', 'kitchen', 'wc', 'closet', 'bathroom'].includes(id)
     const west = ['bedroom-1', 'kitchen', 'wc', 'entrance'].includes(id)
     const end = south ? z + d.length + .13 : z - .13, side = west ? x - .13 : x + w.length + .13
-    const y = scene.geometry.floor.elevation + 1.08
     lines.push({ key: id + '-w', start: [x, y, end], end: [x + w.length, y, end], text: w.text, approximate: w.approximate },
       { key: id + '-d', start: [side, y, z], end: [side, y, z + d.length], text: d.text, approximate: d.approximate })
   }

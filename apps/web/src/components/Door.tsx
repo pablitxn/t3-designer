@@ -4,7 +4,7 @@ import { backendEnabled } from '../lib/build-mode'
 import { casing } from './visit/finishes'
 import { DoorLeaf } from './visit/DoorLeaf'
 import { useVisitMode } from './visit/context'
-import type { DesignCustomization, Door as DoorData, Wall as WallData } from '@t3-designer/scene-schema'
+import { doorLeafSpan, type DesignCustomization, type Door as DoorData, type Wall as WallData } from '@t3-designer/scene-schema'
 
 type DoorProps = {
   door: DoorData
@@ -120,8 +120,10 @@ export function Door({ door, wall, visibleWallHeight, customization }: DoorProps
   const height = Math.max(0, Math.min(door.height, visibleWallHeight))
   const hingeAtStart = door.hinge === 'start'
   const leafDirection = hingeAtStart ? 1 : -1
-  const leafWidth = door.width - 0.045
-  const hingeX = door.offset + (hingeAtStart ? 0.024 : door.width - 0.024)
+  const { width: leafWidth, hinge } = doorLeafSpan(door)
+  const hingeX = door.offset + hinge
+  const trim = door.frameWidth === undefined ? .052 : (door.frameWidth - door.width) / 2
+  const trimCenter = (trim - .014) / 2
   const swing = (customization ? customization.openness * Math.PI / 2 : (Math.PI * 76) / 180) * door.opensToward * -leafDirection
   const frameColor = visit ? casing(door.id, 1) : customization?.color ?? (door.finish === 'blue-gray' ? '#526f80' : door.finish === 'white' ? '#e3e6dc' : '#a2afa9')
   const leafColor = customization?.color ?? (door.finish === 'blue-gray' ? '#d0d5ca' : '#b7c0b6')
@@ -138,10 +140,10 @@ export function Door({ door, wall, visibleWallHeight, customization }: DoorProps
       ))}
       {[-1, 1].map((side) => (
         <group key={side}>
-          {[door.offset - 0.019, door.offset + door.width + 0.019].map((x) => (
+          {[door.offset - trimCenter, door.offset + door.width + trimCenter].map((x) => (
             <group key={x}>
               <mesh position={[x, height / 2, side * (wall.thickness / 2 + 0.014)]} castShadow receiveShadow>
-                <boxGeometry args={[0.066, height, 0.027]} />
+                <boxGeometry args={[trim + .014, height, 0.027]} />
                 <meshStandardMaterial color={visit ? casing(door.id, side) : frameColor} roughness={0.62} />
               </mesh>
               <mesh position={[x, height / 2, side * (wall.thickness / 2 + 0.031)]} receiveShadow>
@@ -153,11 +155,11 @@ export function Door({ door, wall, visibleWallHeight, customization }: DoorProps
           {visibleWallHeight >= door.height + 0.07 && (
             <group position={[door.offset + door.width / 2, door.height + 0.02, side * (wall.thickness / 2 + 0.014)]}>
               <mesh castShadow receiveShadow>
-                <boxGeometry args={[door.width + 0.105, 0.075, 0.027]} />
+                <boxGeometry args={[door.frameWidth ?? door.width + 0.105, 0.075, 0.027]} />
                 <meshStandardMaterial color={visit ? casing(door.id, side) : frameColor} roughness={0.62} />
               </mesh>
               <mesh position={[0, 0.016, side * 0.017]} receiveShadow>
-                <boxGeometry args={[door.width + 0.105, 0.025, 0.013]} />
+                <boxGeometry args={[door.frameWidth ?? door.width + 0.105, 0.025, 0.013]} />
                 <meshStandardMaterial color={visit ? casing(door.id, side) : frameColor} roughness={0.58} />
               </mesh>
             </group>

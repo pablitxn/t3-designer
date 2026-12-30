@@ -1,5 +1,5 @@
 import { polygonBounds, polygonCentroid, segmentWall, wallLength, wallRotation } from '@t3-designer/geometry'
-import { fixtureDimensions, isFixtureMovable, pointInEditorPolygon, type FoundationCandidate, type Point2D, type ProjectSnapshot, type Room } from '@t3-designer/scene-schema'
+import { doorLeafSpan, fixtureDimensions, isFixtureMovable, pointInEditorPolygon, type FoundationCandidate, type Point2D, type ProjectSnapshot, type Room } from '@t3-designer/scene-schema'
 import { stairGuardSegments } from './stair-guards.ts'
 import { publicAssets } from '../data/public-assets.ts'
 import { isMonsteraRug } from '../lib/monstera-rug.ts'
@@ -120,14 +120,15 @@ export function buildWalkWorld(snapshot: ProjectSnapshot, doorStates = initialWa
       const distance = door.offset + door.width / 2
       const customization = snapshot.customization?.doors[door.id]
       const hingeAtStart = door.hinge === 'start'
-      const hingeDistance = door.offset + (hingeAtStart ? .024 : door.width - .024)
+      const leaf = doorLeafSpan(door)
+      const hingeDistance = door.offset + leaf.hinge
       const direction = hingeAtStart ? 1 : -1
       doors.push({ id: door.id, center: [wall.from[0] + ux * distance, wall.from[1] + uz * distance], elevation: (wall.baseElevation ?? 0) + (door.thresholdHeight ?? 0),
         normal: [-uz, ux], exterior: wall.kind === 'exterior', clearance: wall.thickness / 2 + WALK_RADIUS + .08,
         ...((customization?.style ?? door.appearance ?? 'panel') === 'passage' ? {} : { leaf: {
           hinge: [wall.from[0] + ux * hingeDistance, wall.from[1] + uz * hingeDistance] as Point2D,
           rotation: angle, direction, swingSign: door.opensToward * -direction,
-          width: Math.max(.001, door.width - .045), bottom: (wall.baseElevation ?? 0) + (door.thresholdHeight ?? 0) + .025, top: (wall.baseElevation ?? 0) + (door.thresholdHeight ?? 0) + door.height - .025,
+          width: leaf.width, bottom: (wall.baseElevation ?? 0) + (door.thresholdHeight ?? 0) + .025, top: (wall.baseElevation ?? 0) + (door.thresholdHeight ?? 0) + door.height - .025,
           initialOpenness: resolveWalkDoorOpenness(undefined, door.id, customization?.openness ?? 1),
         } }) })
     }
