@@ -21,16 +21,22 @@ RUN pnpm --filter @t3-designer/api... install --prod --frozen-lockfile --ignore-
 # Download tools/archive stay in this stage; the pinned checksum is checked
 # before extraction. This image uses linux/amd64.
 FROM ${NODE_RUNTIME_IMAGE} AS blender
-RUN test "$(dpkg --print-architecture)" = amd64 \
-    && apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates curl xz-utils \
-    && curl --fail --location --retry 3 --proto '=https' --tlsv1.2 \
-       https://download.blender.org/release/Blender5.2/blender-5.2.6-linux-x64.tar.xz \
-       --output /tmp/blender.tar.xz \
-    && echo 'cb46b4a3f2cb033e4a1813d024ca5b184bd8738194e5aca8e6d313cd8a4cde4e  /tmp/blender.tar.xz' | sha256sum --check --strict \
-    && mkdir /opt/blender \
-    && tar -xJf /tmp/blender.tar.xz --strip-components=1 -C /opt/blender \
-    && rm /tmp/blender.tar.xz
+# RWTH Aachen is on Blender's mirror list. Retry transport failures only.
+# A checksum mismatch at either source stops the build before extraction.
+RUN set -eu; \
+    test "$(dpkg --print-architecture)" = amd64; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends ca-certificates curl xz-utils; \
+    fetch_blender() { \
+      curl --fail --show-error --silent --location --retry 3 --remove-on-error \
+        --connect-timeout 15 --max-time 600 --proto '=https' --proto-redir '=https' --tlsv1.2 \
+        --output /tmp/blender.tar.xz "$1/release/Blender5.2/blender-5.2.6-linux-x64.tar.xz"; \
+    }; \
+    fetch_blender https://download.blender.org || fetch_blender https://ftp.halifax.rwth-aachen.de/blender; \
+    echo 'cb46b4a3f2cb033e4a1813d024ca5b184bd8738194e5aca8e6d313cd8a4cde4e  /tmp/blender.tar.xz' | sha256sum --check --strict; \
+    mkdir /opt/blender; \
+    tar -xJf /tmp/blender.tar.xz --strip-components=1 -C /opt/blender; \
+    rm /tmp/blender.tar.xz
 
 # These are complete optional packages, including their vendored dependencies.
 # The offline renderer never installs extensions, downloads data or builds docs.
