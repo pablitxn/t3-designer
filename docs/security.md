@@ -176,8 +176,10 @@ It does not read an installation's database or demonstrate its recoverability.
 The dependency check covers production and the full lockfile. Both web outputs
 must pass their publication audits. The GitHub image jobs save a scan, image
 identity and CycloneDX inventory in `artifacts/security/<target>`. The GitLab
-job generates a lockfile inventory without a Docker daemon. An inventory alone
-does not qualify an image for deployment. The runtime gate matches the scan and
+`dependency-inventory` job generates a lockfile inventory without a Docker daemon.
+Download `artifacts/security/workspace.cdx.json` from the exact release job within
+seven days. Compare its resolved components with the release lockfile and
+review the reported advisories. The runtime gate separately matches the scan and
 SBOM to the exported image configuration digest. It requires an OS inventory,
 checks Node and Python coverage for the API, and blocks an unsupported OS
 or any critical or high advisory, including unpatched ones. Review every

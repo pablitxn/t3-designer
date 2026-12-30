@@ -76,6 +76,8 @@ dependency-inventory:
     - trivy fs --offline-scan --include-dev-deps --no-progress --scanners vuln --format cyclonedx --output artifacts/security/workspace.cdx.json pnpm-lock.yaml
     - test -s artifacts/security/workspace.cdx.json
   artifacts:
+    # Keep the original file downloadable for release verification as well as report ingestion.
+    paths: [artifacts/security/workspace.cdx.json]
     reports:
       cyclonedx: artifacts/security/workspace.cdx.json
     expire_in: 7 days
