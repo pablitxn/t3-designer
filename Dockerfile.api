@@ -6,8 +6,10 @@ ARG NODE_RUNTIME_IMAGE=node:26.15.1-bookworm-slim@sha256:91800df00693b328158b9ed
 ARG RUNTIME_IMAGE=ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
 FROM ${NODE_IMAGE} AS dependencies
 WORKDIR /app
-RUN npm install --global --ignore-scripts pnpm@12.31.0
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY package.json scripts/ci/install-pnpm.mjs ./
+RUN node install-pnpm.mjs /opt/t3-pnpm
+ENV PATH="/opt/t3-pnpm:${PATH}"
+COPY pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/api/package.json apps/api/package.json
 COPY packages/asset-schema/package.json packages/asset-schema/package.json
 COPY packages/scene-model/package.json packages/scene-model/package.json

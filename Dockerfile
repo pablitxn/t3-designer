@@ -3,8 +3,10 @@ ARG NODE_IMAGE=node:26.15.1-bookworm@sha256:46b1474ea201f33d5e7e48161021d9951de2
 ARG NGINX_IMAGE=nginx:1.30.9-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
 FROM ${NODE_IMAGE} AS build
 WORKDIR /app
-RUN npm install --global --ignore-scripts pnpm@12.31.0
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY package.json scripts/ci/install-pnpm.mjs ./
+RUN node install-pnpm.mjs /opt/t3-pnpm
+ENV PATH="/opt/t3-pnpm:${PATH}"
+COPY pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/api/package.json apps/api/package.json
 COPY apps/web/package.json apps/web/package.json
 COPY packages/asset-schema/package.json packages/asset-schema/package.json

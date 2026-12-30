@@ -58,6 +58,13 @@ the source and builds on ordinary runners.
 
 ## Validation and release
 
+The Linux CI jobs and image builders install the native pnpm executable from
+the platform archive. This avoids launching the shell fallback through Turbo.
+When updating `packageManager`, update the version and the SHA-512 digests for
+both Linux architectures in `scripts/ci/install-pnpm.mjs`. Verify each against
+the corresponding npm registry integrity value before running the build.
+Workspace installs use the frozen lockfile with dependency scripts disabled.
+
 ```sh
 pnpm audit:dependencies
 pnpm audit:english

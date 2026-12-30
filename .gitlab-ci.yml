@@ -27,7 +27,8 @@ workflow:
 .node:
   image: node:26.15.1-bookworm@sha256:46b1474ea201f33d5e7e48161021d9951de265d886ec0e638ebfb430ac3e84be
   before_script:
-    - npm install --global --ignore-scripts pnpm@12.31.0
+    - node scripts/ci/install-pnpm.mjs /tmp/t3-pnpm
+    - export PATH="/tmp/t3-pnpm:$PATH"
     - pnpm install --frozen-lockfile --ignore-scripts
 
 quality:

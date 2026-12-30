@@ -48,6 +48,7 @@
 !assets/scenes/t3-project.json
 !scripts/
 !scripts/ci/
+!scripts/ci/install-pnpm.mjs
 !scripts/ci/smoke-runtime.sh
 !scripts/ci/smoke-api-runtime.mjs
 !scripts/ci/smoke-blender-runtime.mjs

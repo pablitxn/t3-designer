@@ -20,7 +20,9 @@ jobs:
         with:
           node-version: '26.15.1'
           package-manager-cache: false
-      - run: npm install --global --ignore-scripts pnpm@12.31.0
+      - run: |
+          node scripts/ci/install-pnpm.mjs "$RUNNER_TEMP/t3-pnpm"
+          echo "$RUNNER_TEMP/t3-pnpm" >> "$GITHUB_PATH"
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - run: pnpm audit:dependencies
       - run: pnpm audit:history
@@ -69,7 +71,9 @@ jobs:
         with:
           node-version: '26.15.1'
           package-manager-cache: false
-      - run: npm install --global --ignore-scripts pnpm@12.31.0
+      - run: |
+          node scripts/ci/install-pnpm.mjs "$RUNNER_TEMP/t3-pnpm"
+          echo "$RUNNER_TEMP/t3-pnpm" >> "$GITHUB_PATH"
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - run: pnpm --filter @t3-designer/web exec playwright install --with-deps --only-shell chromium
       - run: pnpm build:full --outDir artifacts/ci-full
@@ -134,7 +138,9 @@ jobs:
         with:
           node-version: '26.15.1'
           package-manager-cache: false
-      - run: npm install --global --ignore-scripts pnpm@12.31.0
+      - run: |
+          node scripts/ci/install-pnpm.mjs "$RUNNER_TEMP/t3-pnpm"
+          echo "$RUNNER_TEMP/t3-pnpm" >> "$GITHUB_PATH"
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - run: pnpm --filter @t3-designer/web exec playwright install --with-deps ${{ matrix.role == 'viewer' && '--no-shell' || '--only-shell' }} chromium
       - run: node ci-webgl.mjs
