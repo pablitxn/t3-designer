@@ -9,6 +9,7 @@ import { addPartition, duplicateArchitecture, duplicateLayout, getActiveArchitec
 import { applyRenovation, availableRenovations } from '../../../apps/web/src/editor/renovations.ts'
 import { wardrobeSlot } from '../../../apps/web/src/lib/wardrobe-slot.ts'
 import { fixtureBounds, fixtureScale, floorFinishOffset, showerLanding } from '../../../apps/web/src/lib/fixture-sizing.ts'
+import { visitProfile, roomMode } from '../../../apps/web/src/components/visit/context.ts'
 import { fittedParts, slots } from '../../../apps/web/src/components/visit/fitted-parts.ts'
 import { beddingGeometry } from '../../../apps/web/src/components/visit/bedding.ts'
 import { bathroom, bathroomCounter, installedSlot, kitchenReturns, toilet } from '../../../apps/web/src/components/visit/services.ts'
@@ -131,6 +132,21 @@ test('measured service clearances survive refits, serialization and unrelated ed
       const lines = dimensions(fitted, data, room, null, String)
       assert.deepEqual(lines.map(l => Math.round(100 * Math.hypot(l.start[0] - l.end[0], l.start[2] - l.end[2]))), expected)
     }
+  }
+})
+
+test('the measured bathroom reuses the visit fittings without changing the catalog kitchen or legacy finishes', () => {
+  const { prior, scene } = visitTemplate()
+  const measured = applySurvey(prior, serviceSurvey())
+  for (const cutaway of [true, false]) {
+    const mode = cutaway ? 'cutaway' : 'full'
+    assert.equal(visitProfile(prior.apartment, cutaway), null)
+    const profile = visitProfile(measured.apartment, cutaway)
+    assert.equal(roomMode(profile, 'bathroom'), mode)
+    assert.equal(roomMode(profile, 'wc'), mode)
+    assert.equal(roomMode(profile, 'kitchen'), null)
+    assert.equal(roomMode(profile), null)
+    assert.equal(roomMode(visitProfile(scene.apartment, cutaway), 'kitchen'), mode)
   }
 })
 

@@ -8,8 +8,33 @@ import { useRenovations } from './context'
 import { wardrobeSlot } from '../../lib/wardrobe-slot'
 import { wardrobe } from './wardrobe'
 
-export function VisitDetails({ apartment, fixtures, cutaway }: { apartment: Apartment; fixtures: Fixture[]; cutaway: boolean }) {
-  const { kitchenTerrazzo, bathroomTerrazzo, backlitMirror, wardrobe: fitted } = useRenovations()
+type ServiceProps = { apartment: Apartment; fixtures: Fixture[]; cutaway: boolean }
+
+export function VisitBathroom({ apartment, fixtures, cutaway }: ServiceProps) {
+  const { bathroomTerrazzo, backlitMirror } = useRenovations()
+  const bath = useMemo(() => {
+    const parts = new Parts()
+    bathroom(parts, apartment, fixtures, cutaway, backlitMirror)
+    return parts
+  }, [apartment, fixtures, cutaway, backlitMirror])
+  const counter = useMemo(() => bathroomCounter(fixtures, bathroomTerrazzo), [fixtures, bathroomTerrazzo])
+  const wc = useMemo(() => {
+    const parts = new Parts()
+    toilet(parts, apartment, fixtures, cutaway)
+    return parts
+  }, [apartment, fixtures, cutaway])
+  const vanity = fixtures.find(f => f.id === 'b-vanity' && f.assetId === 'bathroom-vanity')
+  return <>
+    <Batches parts={bath} name="Shower fittings and wall tiling" />
+    <Batches parts={wc} name="Cistern inlet and recess" />
+    {vanity && <group position={vanity.position} rotation-y={vanity.rotation}>
+      <Batches parts={counter} name="Laundry counter" />
+    </group>}
+  </>
+}
+
+export function VisitDetails({ apartment, fixtures, cutaway }: ServiceProps) {
+  const { kitchenTerrazzo, wardrobe: fitted } = useRenovations()
   const closet = useMemo(() => {
     const slot = fitted && wardrobeSlot(apartment)
     if (!slot) return
@@ -22,15 +47,7 @@ export function VisitDetails({ apartment, fixtures, cutaway }: { apartment: Apar
     kitchenReturns(parts, fixtures, cutaway, kitchenTerrazzo)
     return parts
   }, [fixtures, cutaway, kitchenTerrazzo])
-  const bath = useMemo(() => {
-    const parts = new Parts()
-    bathroom(parts, apartment, fixtures, cutaway, backlitMirror)
-    return parts
-  }, [apartment, fixtures, cutaway, backlitMirror])
-  const counter = useMemo(() => bathroomCounter(fixtures, bathroomTerrazzo), [fixtures, bathroomTerrazzo])
   const installation = useMemo(() => {
-    const wc = new Parts()
-    toilet(wc, apartment, fixtures, cutaway)
     const hall = new Parts()
     if (!cutaway) hallServices(hall, apartment, fixtures)
     const rooms = ['bedroom-1', 'bedroom-2'].map(id => {
@@ -38,20 +55,15 @@ export function VisitDetails({ apartment, fixtures, cutaway }: { apartment: Apar
       heating(parts, apartment, fixtures, id, cutaway)
       return { id, parts }
     })
-    return { wc, hall, rooms }
+    return { hall, rooms }
   }, [apartment, fixtures, cutaway])
-  const vanity = fixtures.find(f => f.id === 'b-vanity' && f.assetId === 'bathroom-vanity')
   return <group name="Fitted services">
     {closet && <group rotation-y={Math.PI / 2} position={[(closet.slot.west + closet.slot.east) / 2, closet.slot.bottom, (closet.slot.north + closet.slot.south) / 2]}>
       <Batches parts={closet.parts} name="Fitted bedroom wardrobe" />
     </group>}
     <Batches parts={kitchen} name="Counter returns and backsplash" />
-    <Batches parts={bath} name="Shower fittings and wall tiling" />
-    <Batches parts={installation.wc} name="Cistern inlet and recess" />
+    <VisitBathroom apartment={apartment} fixtures={fixtures} cutaway={cutaway} />
     <Batches parts={installation.hall} name="Service cupboard and intercom" />
     {installation.rooms.map(({ id, parts }) => <Batches key={id} parts={parts} name={id + ' services'} />)}
-    {vanity && <group position={vanity.position} rotation-y={vanity.rotation}>
-      <Batches parts={counter} name="Laundry counter" />
-    </group>}
   </group>
 }

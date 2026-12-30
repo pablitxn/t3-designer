@@ -1,4 +1,4 @@
-import { RenovationContext, VisitMode, useRenovations } from '../components/visit/context'
+import { RenovationContext, visitProfile, VisitMode, useRenovations } from '../components/visit/context'
 import { Component, Suspense, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { apartmentBounds, polygonBounds } from '@t3-designer/geometry'
@@ -303,7 +303,7 @@ function ApartmentInterior({ snapshot, doorStates, levelId, sun, fixtures, previ
   const doors = useMemo(() => Object.fromEntries(apartment.doors.map(door => [door.id, touringCustomization.doors[door.id].openness])), [apartment.doors, touringCustomization])
   const visit = apartment.id === 't3-visit'
   const services = fittedT3(apartment) && <ServiceDetails apartment={apartment} fixtures={snapshot.fixtures} cutaway={false} />
-  return <VisitMode.Provider value={visit ? 'full' : null}>
+  return <VisitMode.Provider value={visitProfile(apartment, false)}>
     <InteriorLight snapshot={snapshot} doors={doors} contacts={contacts} daylight={skyIntensity(snapshot, sun)}>
       <ApartmentSurfaces apartment={apartment} floor={geometry.floor} ceiling={geometry.ceiling} includeCeiling
         customization={previewFloors ? { ...touringCustomization, floors: { ...customization?.floors, ...previewFloors } } : customization} />

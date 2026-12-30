@@ -8,7 +8,8 @@ import { fittedT3, fixtureBounds as installedBounds, showerLanding } from '../li
 import { previewApartment } from '../data/demo-preview'
 import { DemoShower } from './DemoShower'
 import { DemoVanity } from './DemoVanity'
-import { VisitDetails } from './visit/VisitDetails'
+import { hasFittedBathroom } from './visit/context'
+import { VisitBathroom, VisitDetails } from './visit/VisitDetails'
 
 type Vec3 = [number, number, number]
 type Rect = { west: number; east: number; north: number; south: number }
@@ -110,7 +111,10 @@ function CounterFiller({ rect, name, top }: { rect: Rect; name: string; top: num
 export function ServiceDetails({ apartment, cutaway, fixtures = currentFixtures }: { apartment: Apartment; cutaway: boolean; fixtures?: Fixture[] }) {
   if (backendEnabled && apartment.id === 't3-visit') return <VisitDetails apartment={apartment} fixtures={fixtures} cutaway={cutaway} />
   const preview = apartment === previewApartment || fittedT3(apartment)
+  const fittedBathroom = backendEnabled && hasFittedBathroom(apartment)
   const kitchen = roomBounds(apartment, 'kitchen')
+  const shared = apartment.walls.find(w => w.id === 'bathroom-south')
+  const kitchenNorth = (kitchen?.north ?? 0) + (shared?.thickness ?? .10) / 2
   const bathroom = roomBounds(apartment, 'bathroom')
   const entrance = roomBounds(apartment, 'entrance')
   const wc = roomBounds(apartment, 'wc')
@@ -160,24 +164,24 @@ export function ServiceDetails({ apartment, cutaway, fixtures = currentFixtures 
 
       {kitchen && sink && drawers && splashTop > splashBottom && (
         <group name="Kitchen ceramic backsplashes">
-          <Backsplash position={[(sink.west + drawers.east) / 2, (splashBottom + splashTop) / 2, kitchen.north + 0.055]}
+          <Backsplash position={[(sink.west + drawers.east) / 2, (splashBottom + splashTop) / 2, kitchenNorth + .005]}
             width={drawers.east - sink.west} height={splashTop - splashBottom} />
           <Backsplash side
-            position={[kitchen.west + 0.095, (splashBottom + splashTop) / 2, (kitchen.north + kitchen.south) / 2]}
-            width={kitchen.south - kitchen.north - 0.16} height={splashTop - splashBottom} />
+            position={[kitchen.west + 0.095, (splashBottom + splashTop) / 2, (kitchenNorth + kitchen.south - .05) / 2]}
+            width={kitchen.south - kitchenNorth - .11} height={splashTop - splashBottom} />
         </group>
       )}
 
-      {shower && bathroom && (
+      {fittedBathroom ? <VisitBathroom apartment={apartment} fixtures={fixtures} cutaway={cutaway} /> : shower && bathroom && (
         <DemoShower position={[(shower.west + shower.east) / 2, shower.bottom, shower.south]} cutaway={cutaway}
           east={preview ? bathroom.east - .05 : undefined} landing={fittedT3(apartment) ? showerLanding(fixtures) : undefined} />
       )}
 
-      {preview ? <DemoVanity fixtures={fixtures} cutaway={cutaway} /> : washer && (
+      {!fittedBathroom && (preview ? <DemoVanity fixtures={fixtures} cutaway={cutaway} /> : washer && (
         <group name="P02 butcher-block washer cap">
           <WasherCap washer={washer} />
         </group>
-      )}
+      ))}
 
       {entrance && wc && (
         <group name="P01 approximate lifted entrance flooring">
@@ -220,7 +224,7 @@ export function ServiceDetails({ apartment, cutaway, fixtures = currentFixtures 
         </group>
       )}
 
-      {!cutaway && bathroom && (
+      {!fittedBathroom && !cutaway && bathroom && (
         <group name="P02 bathroom surface pipework">
           {[0, 1].map(index => (
             <Pipe key={index} name={`Bathroom high pipe ${index + 1}`}

@@ -1,4 +1,4 @@
-import { RenovationContext, VisitMode } from '../components/visit/context'
+import { RenovationContext, visitProfile, VisitMode } from '../components/visit/context'
 import { FixtureModel } from '../components/FixtureModel'
 import { worktopInset } from '../lib/worktop'
 import { fittedT3, fixturePose } from '../lib/fixture-sizing'
@@ -201,7 +201,7 @@ export function ProjectScene({ snapshot, onChange, readOnly, foundationModels }:
                 <WalkSky sun={snapshot.solar.selected} rotationY={snapshot.placement.rotationY} />
                 <ProjectContext snapshot={snapshot} />
               </>}
-              <VisitMode.Provider value={snapshot.apartment.id === 't3-visit' ? lowWalls ? 'cutaway' : 'full' : null}>
+              <VisitMode.Provider value={visitProfile(snapshot.apartment, lowWalls)}>
               <RenovationContext.Provider value={{ ...snapshot.customization?.renovations, artificialEnabled: snapshot.customization?.lighting.artificialEnabled !== false }}>
               {regional ? <ApartmentSurfaces apartment={snapshot.apartment} floor={snapshot.geometry.floor} ceiling={snapshot.geometry.ceiling} customization={snapshot.customization} /> : <Volume polygon={snapshot.geometry.floor.polygon} base={snapshot.geometry.floor.elevation - snapshot.geometry.floor.thickness} height={snapshot.geometry.floor.thickness} color="#c5c8b9" />}
               {dwelling?.target === 'dwelling' && dwelling.connections.filter(connection => connection.fromLevelId === foundationModels?.activeLevelId || connection.toLevelId === foundationModels?.activeLevelId).map((connection, index) => connection.geometry && <Staircase key={connection.id ?? index} geometry={connection.geometry} yOffset={-elevation} />)}

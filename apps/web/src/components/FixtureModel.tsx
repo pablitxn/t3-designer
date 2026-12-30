@@ -53,7 +53,7 @@ export type BindFixture = (model: Object3D, clip?: AnimationClip, fitted?: boole
 type ModelProps = { url: string; fullHeight?: boolean; inset?: [number, number]; storage?: StorageControl; liveReflection?: boolean; lightActive?: boolean; fixture?: Fixture; asset?: Asset; bindFixture?: BindFixture; walkLight?: LightSource }
 
 export function FixtureModel({ fixture, asset, ...props }: ModelProps) {
-  const visit = useVisitMode()
+  const visit = useVisitMode(fixture?.roomId)
   const catalog = <CatalogModel {...props} fixture={fixture} asset={asset} />
   return backendEnabled && visit && fixture && asset
     ? <VisitFixture fixture={fixture} asset={asset} {...props} cutaway={visit === 'cutaway'}>{catalog}</VisitFixture>

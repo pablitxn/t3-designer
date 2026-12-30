@@ -1,4 +1,4 @@
-import { RenovationContext, VisitMode } from '../components/visit/context'
+import { RenovationContext, visitProfile, VisitMode } from '../components/visit/context'
 import { FixtureModel } from '../components/FixtureModel'
 import type { StorageControl } from '../components/useStorageControl'
 import { worktopInset } from '../lib/worktop'
@@ -216,7 +216,7 @@ function EditorWorld(props: EditorSceneProps) {
   const floor = scene.geometry.floor
   const regional = !!(scene.apartment.floorRegions?.length || scene.apartment.floorOpenings?.length)
   const gridSize = Math.max(20, Math.ceil(Math.max(bounds.width, bounds.depth) * 2))
-  return <VisitMode.Provider value={scene.apartment.id === 't3-visit' ? cutaway ? 'cutaway' : 'full' : null}>
+  return <VisitMode.Provider value={visitProfile(scene.apartment, cutaway)}>
     <RenovationContext.Provider value={{ ...scene.customization?.renovations, artificialEnabled: scene.customization?.lighting.artificialEnabled !== false }}>
     {props.tools
       ? <SceneTools mode={props.mode} tools={props.tools} controls={controls} objects={objects} selected={selectedId}
