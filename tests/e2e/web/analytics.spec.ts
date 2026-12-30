@@ -4,7 +4,7 @@ import { creditFixture } from './credit-fixture'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { stripTypeScriptTypes } from 'node:module'
-import { expect, test, type Page, type Request, type Route } from '@playwright/test'
+import { expect, test, type BrowserContext, type Page, type Request, type Route } from '@playwright/test'
 import type { Job } from '@t3-designer/asset-schema'
 import { ProjectSnapshotSchema } from '@t3-designer/scene-schema'
 import { CONSENT_KEY as consentKey, POLICY_VERSION } from '../../../apps/web/src/lib/analytics-policy.ts'
@@ -40,12 +40,12 @@ type Payload = Record<string, unknown> & { url: string; name?: string }
 type CollectorRequest = { type: string; payload: Payload }
 type Capture = { scripts: Request[]; posts: Request[]; payloads: CollectorRequest[] }
 
-async function interceptAnalytics(page: Page, options: {
+async function interceptAnalytics(scope: Page | BrowserContext, options: {
   script?: (route: Route) => Promise<void>
   collector?: (route: Route) => Promise<void>
 } = {}): Promise<Capture> {
   const capture: Capture = { scripts: [], posts: [], payloads: [] }
-  await page.route('**/umami/**', async route => {
+  await scope.route('**/umami/**', async route => {
     const request = route.request()
     if (new URL(request.url()).pathname === '/umami/script.js') {
       capture.scripts.push(request)
@@ -686,17 +686,23 @@ for (const variant of privacyLanguages) {
 }
 
 test('privacy is a genuine link that supports opening a separate browser tab', async ({ page, context }) => {
-  const capture = await interceptAnalytics(page)
+  // Observe both tabs from the first request, including the new document's startup.
+  const capture = await interceptAnalytics(context)
   await page.goto('/#apartment')
   await preferences(page)
   const link = page.getByTestId('privacy-policy')
   await expect(link).toHaveAttribute('href', '/privacy')
   await expect(link).toHaveRole('link')
-  const opened = context.waitForEvent('page')
-  await link.click({ button: 'middle' })
-  const other = await opened
-  await expect(other).toHaveURL(/\/privacy$/)
+  const [other] = await Promise.all([
+    context.waitForEvent('page'),
+    link.click({ button: 'middle' }),
+  ])
+  expect(other).not.toBe(page)
+  await expect(other).toHaveURL(new URL('/privacy', page.url()).href)
+  await other.waitForLoadState('domcontentloaded')
   await expect(other.getByTestId('privacy-page')).toBeVisible()
+  await expect(other.locator('#privacy-page-title')).toBeFocused()
+  await idle(other)
   await expect(page).toHaveURL(/#apartment$/)
   await other.close()
   expect(capture.scripts).toHaveLength(0)
