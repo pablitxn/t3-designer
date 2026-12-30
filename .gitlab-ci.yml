@@ -64,13 +64,18 @@ quality:
     paths: [apps/web/dist/]
     expire_in: 7 days
 
-# The portable Kubernetes runner has no Docker socket. Inventory the lockfile
-# here. Runtime scanning runs on the Docker runner and again before promotion.
-dependency-inventory:
-  stage: quality
+# Keep the scanner separate from the Node setup so an installation can route
+# each image to a compatible runner without changing the checks.
+.inventory:
   image:
     name: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
     entrypoint: [""]
+
+# The portable Kubernetes runner has no Docker socket. Inventory the lockfile
+# here. Runtime scanning runs on the Docker runner and again before promotion.
+dependency-inventory:
+  extends: .inventory
+  stage: quality
   script:
     - mkdir -p artifacts/security
     - trivy fs --offline-scan --include-dev-deps --no-progress --scanners vuln --format cyclonedx --output artifacts/security/workspace.cdx.json pnpm-lock.yaml
