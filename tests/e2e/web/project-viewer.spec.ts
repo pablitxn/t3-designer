@@ -443,8 +443,12 @@ test('walkthrough renders existing assets, moves, pauses, cancels input and keep
     finally { map.style.pointerEvents = original }
   })).toBe(true)
   await fits(page); await captureWebGL(page, info, 'walkthrough')
-  await page.reload(); await expect(page.getByTestId('walkthrough')).toBeVisible()
-  await page.getByRole('button', { name: /Volver al diseño/ }).click()
+  await page.reload()
+  // The header appears before WebGL initializes. A reload must create a
+  // usable, paused scene without carrying the previous visit into it.
+  await expect(walk).toHaveAttribute('data-active', 'false')
+  await expect(walk.getByRole('button', { name: /Entrar al departamento/ })).toBeEnabled({ timeout: 45_000 })
+  await walk.getByRole('button', { name: /Volver al diseño/ }).click()
   await expect(page.locator('.studioGrid')).toBeVisible()
   await page.goBack(); await expect(page.getByTestId('walkthrough')).toBeVisible()
   await page.goForward(); await expect(page.locator('.studioGrid')).toBeVisible()

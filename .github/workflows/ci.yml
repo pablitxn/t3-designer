@@ -126,8 +126,14 @@ jobs:
             command: T3_QA_WEBGL=true pnpm test:owner
           - role: shared-editor
             command: pnpm test:shared-editor --project chromium-mobile-narrow --project chromium-mobile-wide --project chromium-desktop
-          - role: viewer
-            command: pnpm test:viewer
+          # Keep the three viewer shards on independent software renderers.
+          # Playwright partitions the full suite, including future projects.
+          - role: viewer-1
+            command: pnpm test:viewer --shard=1/3
+          - role: viewer-2
+            command: pnpm test:viewer --shard=2/3
+          - role: viewer-3
+            command: pnpm test:viewer --shard=3/3
           - role: anonymous-webgl
             command: pnpm test:anonymous:webgl
     steps:
@@ -142,11 +148,10 @@ jobs:
           node scripts/ci/install-pnpm.mjs "$RUNNER_TEMP/t3-pnpm"
           echo "$RUNNER_TEMP/t3-pnpm" >> "$GITHUB_PATH"
       - run: pnpm install --frozen-lockfile --ignore-scripts
-      - run: pnpm --filter @t3-designer/web exec playwright install --with-deps ${{ matrix.role == 'viewer' && '--no-shell' || '--only-shell' }} chromium
+      - run: pnpm --filter @t3-designer/web exec playwright install --with-deps ${{ startsWith(matrix.role, 'viewer-') && '--no-shell' || '--only-shell' }} chromium
       - run: node ci-webgl.mjs
         working-directory: apps/web
-      # Only these three configurations allocate a disposable API per worker or test.
-      - run: ${{ matrix.command }} --workers=${{ (matrix.role == 'admin' || matrix.role == 'shared-editor' || matrix.role == 'viewer') && 2 || 1 }}
+      - run: ${{ matrix.command }} --workers=${{ (matrix.role == 'admin' || matrix.role == 'shared-editor') && 2 || 1 }}
         env:
           T3_CI_PREBUILT: 'true'
           NODE_ENV: development
