@@ -135,6 +135,10 @@ test('only the owner can edit the library without running a job or changing a pi
   const route = `/api/projects/${f.projectId}/assets`
   const pinned = JSON.parse(await status(await f.post(route, 'alice', { assetId: asset.id }), 201)).asset
   assert.equal(pinned.label, edited.library.name)
+  const matches = `${route}?library=matches`
+  assert.deepEqual(JSON.parse(await status(await f.send(matches, 'alice'), 200)), { matches: [{ id: pinned.id, libraryId: asset.id }] })
+  assert.deepEqual(JSON.parse(await status(await f.send(matches, 'bob'), 200)), { matches: [] })
+  await status(await f.send(matches, null), 401)
   assert.doesNotMatch(JSON.stringify(pinned), /My private note|New description|library/)
   const cleared = JSON.parse(await status(await patch('alice', { version: 1, name: 'Changed again', comments: '' }), 200)).asset
   assert.deepEqual(cleared.library, { ...edited.library, version: 2, name: 'Changed again', comments: '' })

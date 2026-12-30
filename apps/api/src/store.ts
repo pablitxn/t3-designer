@@ -394,6 +394,13 @@ export class AssetStore {
     } catch (error) { this.db.exec('ROLLBACK'); throw error }
   }
 
+  /** Resolve the caller's own revisions without exposing another member's library IDs. */
+  libraryMatches(projectId: string, userId: string) {
+    return this.db.prepare(`SELECT p.id, p.asset_id FROM project_assets p JOIN resource_owners o
+      ON o.kind='asset' AND o.resource_id=p.asset_id WHERE p.project_id=? AND o.user_id=?`)
+      .all(projectId, userId).map(row => ({ id: String(row.id), libraryId: String(row.asset_id) }))
+  }
+
   projectAssets(projectId: string): ProjectAsset[] {
     return this.db.prepare('SELECT * FROM project_assets WHERE project_id=? ORDER BY created_at').all(projectId).map(row => ({
       id: String(row.id), projectId: String(row.project_id), sourceAssetId: String(row.asset_id), label: String(row.label),

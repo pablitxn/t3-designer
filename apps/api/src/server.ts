@@ -338,6 +338,10 @@ export function createApi(options: {
         return
       }
       if (!projectAssetsMatch[2] && method === 'GET') {
+        if (url.searchParams.get('library') === 'matches') {
+          sendJson(response, 200, { matches: store.libraryMatches(projectId, user.id) })
+          return
+        }
         sendJson(response, 200, { assets: store.projectAssets(projectId).map(({ id, projectId, label, dimensions, url }) => ({ id, projectId, label, dimensions, url })) }); return
       }
       if (!projectAssetsMatch[2] && method === 'POST') {

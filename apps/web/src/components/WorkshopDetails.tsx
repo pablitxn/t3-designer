@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { lazy, Suspense, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { assetConfiguration, libraryName, type Asset, type Job, type LibraryEdit, type RevisionInput } from '@t3-designer/asset-schema'
 import type { Orientation } from '@t3-designer/scene-schema'
@@ -11,6 +11,8 @@ import { AssetRevision, type RevisionDraft } from './AssetRevision'
 import { ReferenceComparison } from './ReferenceImages'
 import { StudioIcon } from './StudioIcon'
 import { OrientationControls } from './OrientationControls'
+
+const AssetVisit = lazy(() => import('./asset-visit/AssetVisit'))
 
 function ExportOptions({ files }: { files: Asset['files'] }) {
   const { t } = useTranslation('assets')
@@ -89,6 +91,10 @@ export function WorkshopDetails({ asset, entry, job, draft, disabled, creditsUna
   const { t } = useTranslation('assets')
   const { formatDimensions } = useUnits()
   const [preview, setPreview] = useState<Preview>(() => modelOrientation(asset).some(Boolean) ? 'model' : 'image')
+  const [visit, setVisit] = useState<'model' | 'design' | undefined>(() => {
+    const query = new URLSearchParams(window.location.search)
+    return query.get('assetId') === asset.id && query.get('view') === 'ar' ? 'model' : undefined
+  })
   const [view, setView] = useState('preview')
   const views = [
     { key: 'preview', label: t('views.overview'), url: asset.files.preview },
@@ -124,6 +130,8 @@ export function WorkshopDetails({ asset, entry, job, draft, disabled, creditsUna
     setFeedback(undefined)
     setEditor(field === 'name' ? { field, name, version } : { field: 'details', description, comments, version, orientation, originalPreview: preview })
     requestAnimationFrame(() => {
+      // A quick tap or keystroke can already have focused a field in the new form.
+      if (form.current?.contains(document.activeElement)) return
       if (field === 'name') nameInput.current?.select()
       else if (field === 'details') form.current?.querySelector<HTMLButtonElement>('.orientation-presets button')?.focus({ preventScroll: true })
       else (field === 'comments' ? comment : descriptionInput).current?.focus()
@@ -221,6 +229,28 @@ export function WorkshopDetails({ asset, entry, job, draft, disabled, creditsUna
           {views.map(item => <button key={item.key} type="button" aria-pressed={current.key === item.key}
             onClick={() => setView(item.key)}><img alt="" src={item.url} />{item.label}</button>)}
         </div>}
+        <div className="asset-visit-actions">
+          <button type="button" className="workshop-primary" disabled={locked} onClick={() => setVisit('model')}>
+            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+              <path d="M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5M6.5 9 12 6l5.5 3v6L12 18l-5.5-3ZM7 9l5 3 5-3m-5 3v6" strokeLinejoin="round" />
+            </svg>{t('visit.enter')}
+          </button>
+          <button type="button" className="asset-button" disabled={locked} onClick={() => setVisit('design')}>
+            <StudioIcon name="apartment" />{t('visit.compare')}
+          </button>
+        </div>
+        {visit && <Suspense fallback={<p role="status">{t('library.loading')}</p>}>
+          <AssetVisit asset={asset} entry={entry} initialView={visit} onClose={id => {
+            const url = new URL(window.location.href)
+            if (url.searchParams.get('view') === 'ar') {
+              url.searchParams.delete('view')
+              url.searchParams.set('assetId', id)
+              window.history.replaceState(window.history.state, '', url)
+            }
+            setVisit(undefined)
+            onSelect(id)
+          }} />
+        </Suspense>}
         {config?.product === 'couchie-wine' && <div className="asset-modes">
           {alternative && <div role="group" aria-label={t('edit.mode')}>
             {entry.modes.map(item => <button key={item.mode} type="button" aria-pressed={item.mode === config.mode}

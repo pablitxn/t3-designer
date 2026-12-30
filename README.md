@@ -120,6 +120,12 @@ The workflow keeps the evidence beside the result:
 4. **Use it.** Download the **GLB**, editable **`.blend`** source and manifest,
    or add the selected version to a private project's library and place it.
 
+From **My assets**, choose **View in my space** to try one object at its
+authored size on a horizontal surface. No project is required. Use Chrome
+on a compatible Android device or Safari on iPhone. **Compare in 3D** opens
+a temporary preview in a saved layout without changing the project.
+See [device setup, scale checks and limitations](docs/qa/asset-visit.md).
+
 The public **Objects** gallery has 23 independent studies inspired by IKEA,
 including a swivel pod chair, potted plants and two original framed prints.
 Orbit the models, inspect rugs from above, compare dimensions and saved

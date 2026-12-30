@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
 import { creditFixture } from './credit-fixture'
 import { closeSettings, openAccountSection } from './settings-helpers'
@@ -36,6 +37,90 @@ async function workshop(page: Page) {
   })
   return state
 }
+
+async function visitFixture(page: Page, width = .82) {
+  const state = await workshop(page)
+  const chair: Asset = {
+    id: 'one', jobId: 'job-live', kind: 'wingback-chair', dimensions: [width, 1.01, .96],
+    createdAt: state.jobs[0].createdAt, label: 'STRANDMON', warnings: [], fidelityStatus: 'draft',
+    source: { url: productUrl, description: 'Sillón de prueba', dimensionalStatus: 'manufacturer-specified' },
+    files: { model: '/api/assets/one/files/model.glb', preview: emptyImage, blend: '#blend', manifest: '#manifest', request: '#request' },
+  }
+  await page.route('**/api/assets', route => route.fulfill({ json: { assets: [chair] } }))
+  await page.route('**/api/assets/one/files/model.glb', route => route.fulfill({
+    contentType: 'model/gltf-binary',
+    body: readFileSync(new URL('../../../apps/web/public/demo-assets/strandmon-v1/model.glb', import.meta.url)),
+  }))
+  await page.route('**/api/projects', route => {
+    state.requests.push('GET /api/projects')
+    return route.fulfill({ json: { projects: [] } })
+  })
+  return state
+}
+
+test('a visit works without a project and requests AR only on a deliberate tap', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  const state = await visitFixture(page)
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'xr', { value: {
+      isSessionSupported: async (mode: string) => mode === 'immersive-ar',
+      requestSession: async (mode: string) => {
+        document.documentElement.dataset.requested = mode
+        throw new DOMException('Denied', 'NotAllowedError')
+      },
+    } })
+  })
+  await page.goto('/app/assets?assetId=one&view=ar')
+  const visit = page.getByRole('dialog', { name: 'STRANDMON' })
+  const launch = visit.getByRole('button', { name: 'Abrir cámara a escala 1:1' })
+  await expect(launch).toBeInViewport({ ratio: .99 })
+  await expect(visit).toContainText('82 × 96 × 101 cm')
+  expect(await visit.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)
+  expect(state.requests).not.toContain('GET /api/projects')
+  expect(await page.locator('html').getAttribute('data-requested')).toBeNull()
+  await launch.click()
+  await expect(page.locator('html')).toHaveAttribute('data-requested', 'immersive-ar')
+  await expect(visit.getByRole('alert')).toContainText('No se autorizó')
+  await visit.getByRole('button', { name: 'Mi diseño 3D' }).click()
+  await expect(visit).toContainText('Todavía no hay diseños 3D')
+  await expect(launch).toBeEnabled()
+  await page.keyboard.press('Escape')
+  await expect(visit).toHaveCount(0)
+  await expect(page).not.toHaveURL(/view=ar/)
+  expect(state.requests.some(path => !path.startsWith('GET '))).toBe(false)
+})
+
+test('Quick Look receives one local USDZ link at fixed scale', async ({ page }) => {
+  await visitFixture(page)
+  await page.addInitScript(() => {
+    const supports = DOMTokenList.prototype.supports
+    DOMTokenList.prototype.supports = function (token) { return token === 'ar' || supports.call(this, token) }
+  })
+  await page.goto('/app/assets?assetId=one')
+  await page.getByRole('button', { name: 'Ver en mi espacio' }).click()
+  const visit = page.getByRole('dialog', { name: 'STRANDMON' })
+  const open = visit.getByRole('link', { name: 'Abrir cámara a escala 1:1' })
+  await expect(open).toHaveAttribute('rel', 'ar')
+  await expect(open).toHaveAttribute('href', /^blob:.*#allowsContentScaling=0$/)
+  const result = await open.evaluate(async node => {
+    const url = (node as HTMLAnchorElement).href.split('#')[0]
+    const blob = await (await fetch(url)).blob()
+    return [node.childNodes.length, node.firstElementChild?.tagName, blob.type, blob.size > 0]
+  })
+  expect(result).toEqual([1, 'IMG', 'model/vnd.usdz+zip', true])
+  await visit.getByRole('button', { name: 'Cerrar visor' }).click()
+  await expect(visit).toHaveCount(0)
+})
+
+test('a mismatch between the GLB and the listing disables both AR handoffs', async ({ page }) => {
+  await visitFixture(page, 82)
+  await page.goto('/app/assets?assetId=one')
+  await page.getByRole('button', { name: 'Comparar en 3D' }).click()
+  const visit = page.getByRole('dialog', { name: 'STRANDMON' })
+  await expect(visit.getByRole('alert')).toContainText('No pudimos comprobar la escala')
+  await expect(visit.getByText('1:1', { exact: true })).toBeHidden()
+  await expect(visit.locator('.visit-actions')).toHaveCount(0)
+})
 
 for (const width of [320, 893]) test(`generation status and balances live inside settings without losing a draft at ${width}px`, async ({ page }) => {
   await page.setViewportSize({ width, height: width === 320 ? 568 : 930 })

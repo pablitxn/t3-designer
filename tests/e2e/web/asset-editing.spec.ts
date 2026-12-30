@@ -201,6 +201,7 @@ test('concurrent changes never silently overwrite an edit and the latest note ca
   await expect(page.getByText('Actualizado en otra ventana')).toBeVisible()
   await click(page, 'Editar detalles')
   await notes.fill('')
+  await expect(notes).toHaveValue('')
   await click(page, 'Guardar')
   await expect(page.getByRole('button', { name: 'Agregar comentario' })).toBeVisible()
   await expect(page.getByText(/La versión 1 y sus archivos|Objeto seleccionado · Versión/i)).toHaveCount(0)

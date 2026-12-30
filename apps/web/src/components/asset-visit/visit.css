@@ -1,0 +1,207 @@
+html:has(.asset-visit[open]) { overflow: hidden; }
+.asset-visit {
+  width: min(1050px, calc(100vw - 42px));
+  max-width: none;
+  max-height: calc(100dvh - 48px);
+  margin: auto;
+  padding: 0;
+  background: var(--workshop-bg);
+  color: var(--workshop-text);
+  border: 1px solid var(--workshop-border);
+  border-radius: 22px;
+  box-shadow: 0 24px 80px #10181240;
+  overscroll-behavior: contain;
+}
+.asset-visit::backdrop { background: #10191482; backdrop-filter: blur(5px); }
+.visit-shell { padding: 22px; }
+.visit-shell header { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 0 2px; }
+.visit-shell header .asset-icon { width: 44px; height: 44px; background: var(--workshop-surface); border-radius: 50%; }
+.visit-shell p, .visit-shell small, .visit-comparison label {
+  font-size: 13px;
+  line-height: 1.45;
+  margin: 0;
+  color: var(--workshop-muted);
+}
+.visit-shell h2 { font-size: clamp(20px, 2.4vw, 26px); font-weight: 620; line-height: 1.2; margin: 4px 0 0; letter-spacing: -.03em; overflow-wrap: anywhere; }
+.visit-tabs { display: flex; margin: 18px 0 16px; padding: 4px; background: var(--workshop-surface); border-radius: 12px; }
+.visit-tabs button, .visit-modes button, .visit-canvas button {
+  background: transparent;
+  color: var(--workshop-muted);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 560;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  min-height: 44px;
+  flex: 1;
+}
+.visit-tabs button[aria-pressed=true] {
+  background: var(--workshop-bg);
+  border-color: var(--workshop-border);
+  box-shadow: 0 2px 6px #0000000a;
+  color: var(--workshop-text);
+}
+.visit-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(265px, 29%, 330px);
+  grid-template-areas: "stage info" "stage actions";
+  grid-template-rows: auto 1fr;
+  gap: 18px 24px;
+}
+.visit-grid aside { grid-area: info; min-width: 0; }
+.visit-size { display: flex; gap: 16px; align-items: center; padding: 4px 0 18px; border-bottom: 1px solid var(--workshop-border); }
+.visit-grid:has(.visit-actions) .visit-size > span { display: grid; }
+.visit-size > span {
+  display: none; place-items: center; width: 46px; height: 46px; flex-shrink: 0;
+  font-size: 16px; font-weight: 620;
+  color: var(--workshop-accent); background: var(--settings-accent-soft); border-radius: 50%;
+}
+.visit-size small { display: block; font-size: 12px; }
+.visit-size strong { display: block; font-size: clamp(15px, 1.7vw, 19px); margin: 3px 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.visit-modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 16px; }
+.visit-modes button {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 3px;
+  min-width: 0;
+  padding: 7px 4px;
+  font-size: 12px;
+  line-height: 1.2;
+  background: var(--workshop-bg);
+  border-color: var(--workshop-border);
+}
+.visit-modes button:hover { border-color: var(--workshop-muted); }
+.visit-modes button[aria-pressed=true] {
+  background: var(--settings-accent-soft);
+  color: var(--workshop-accent);
+  border-color: var(--workshop-accent);
+  box-shadow: inset 0 0 0 .5px var(--workshop-accent);
+}
+.visit-modes img { width: 100%; max-width: 118px; min-width: 0; height: 65px; object-fit: contain; }
+.visit-stage { grid-area: stage; min-width: 0; min-height: 412px; position: relative; border-radius: 14px; overflow: hidden; }
+.visit-stage:has(> .visit-comparison) { overflow: visible; }
+.visit-stage > .workshop-model { min-height: 0; background: #f3efe7; }
+.visit-stage > .workshop-model .workshop-model-guide { color: #47493e; }
+.visit-actions { grid-area: actions; align-self: end; display: grid; gap: 10px; }
+.visit-actions .asset-button { min-height: 44px; }
+.visit-actions .workshop-primary { min-height: 50px; padding: 9px 14px; text-decoration: none; text-align: center; }
+.visit-actions a[rel="ar"] { position: relative; }
+.visit-actions a[rel="ar"]::after { content: attr(aria-label); }
+.visit-actions a[rel="ar"] img { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
+.visit-download, .visit-legend button {
+  display: inline-flex; align-items: center; justify-self: start;
+  min-height: 42px; padding: 0;
+  border: 0; background: transparent; color: var(--workshop-accent); text-decoration: underline;
+  text-underline-offset: 3px; font: inherit; font-size: 13px; font-weight: 550; text-align: left;
+}
+.visit-shell .visit-error { color: var(--workshop-alert); }
+.visit-comparison {
+  display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px;
+  grid-template-rows: auto 1fr auto;
+  min-height: 100%;
+}
+.visit-comparison label { position: relative; display: grid; align-self: start; min-width: 0; gap: 4px; font-weight: 500; font-size: 12px; }
+.visit-comparison label::after {
+  content: ""; pointer-events: none; position: absolute; bottom: 20px; right: 12px;
+  width: 7px; height: 7px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg);
+}
+.visit-comparison select {
+  font: inherit; color: var(--workshop-text); background: var(--workshop-bg);
+  appearance: none; font-size: 14px; padding: 8px 26px 8px 9px; height: 44px;
+  border: 1px solid var(--field-border); border-radius: 10px; width: 100%; min-width: 0; text-overflow: ellipsis;
+}
+.visit-canvas { grid-column: 1 / -1; height: clamp(325px, 47dvh, 545px); position: relative; border-radius: 12px; overflow: hidden; }
+.visit-canvas-tools { position: absolute; top: 10px; right: 10px; display: flex; gap: 6px; }
+.visit-canvas button { flex: none; padding: 8px 11px; background: var(--workshop-bg); color: var(--workshop-text); box-shadow: 0 2px 9px #1112; min-height: 42px; font-size: 12px; }
+.visit-legend { align-self: end; }
+.visit-legend button { min-height: 32px; }
+.visit-empty { display: grid; min-height: 240px; place-content: center; text-align: center; padding: 18px; grid-column: 1 / -1; }
+.visit-grid > .visit-empty { grid-area: stage; }
+.visit-grid > .visit-error { grid-area: actions; }
+/* A modal and its backdrop can remain in the browser's top layer during WebXR. */
+.asset-visit:has(.visit-xr:not([hidden])),
+.asset-visit:has(.visit-xr:not([hidden]))::backdrop {
+  visibility: hidden; background: transparent; backdrop-filter: none; box-shadow: none;
+}
+.visit-xr:not([hidden]) {
+  visibility: visible;
+  display: flex; flex-direction: column; justify-content: space-between; align-items: center;
+  position: fixed; inset: 0; text-align: center; pointer-events: none; background: transparent;
+  padding: calc(18px + env(safe-area-inset-top)) 14px calc(22px + env(safe-area-inset-bottom));
+}
+.visit-xr p, .visit-xr button {
+  background: #122c22e8; color: white; border: 1px solid #ffffff30;
+  border-radius: 16px; line-height: 1.35; padding: 12px 16px; margin: 0; font-size: 15px;
+}
+.visit-xr button { pointer-events: auto; font-weight: 600; min-height: 48px; }
+.visit-xr > div { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px; }
+@media (max-width: 800px) {
+  .asset-visit { width: min(620px, calc(100vw - 20px)); max-height: calc(100dvh - 24px); border-radius: 16px; }
+  .visit-shell { padding: 14px; }
+  .visit-grid { display: flex; flex-direction: column; gap: 10px; }
+  .visit-tabs { margin: 12px 0; }
+  .visit-stage, .visit-grid > .visit-empty { order: -1; min-height: 0; border-radius: 12px; }
+  .visit-stage:has(> .workshop-model) { height: clamp(225px, 36dvh, 410px); }
+  .visit-size { padding: 0; border: 0; gap: 10px; }
+  .visit-size > span { width: 40px; height: 40px; font-size: 14px; }
+  .visit-size strong { margin: 0; font-size: 16px; }
+  .visit-modes { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; margin-top: 10px; }
+  .visit-modes button { font-size: 11.5px; padding: 4px 2px; }
+  .visit-modes span { display: flex; align-items: center; min-height: 28px; }
+  .visit-modes img { width: 100%; height: 38px; }
+  /* Keep the launch tap in reach while a short screen scrolls through the comparison. */
+  .visit-actions { display: contents; }
+  .visit-actions .workshop-primary {
+    position: sticky; bottom: 8px; z-index: 1; order: 1; box-shadow: 0 0 0 8px var(--workshop-bg);
+  }
+  .visit-actions .visit-download { align-self: start; }
+  .visit-comparison { gap: 8px; }
+  .visit-comparison select { font-size: 16px; }
+  .visit-canvas { height: clamp(218px, 31dvh, 395px); }
+  .visit-canvas-tools { top: 6px; right: 6px; gap: 4px; }
+  .visit-canvas button { padding: 7px 10px; }
+  .visit-legend p { font-size: 12px; }
+}
+@media (max-width: 800px) and (max-height: 690px) {
+  .visit-stage:has(> .workshop-model) { height: clamp(165px, 32dvh, 220px); }
+  .visit-tabs { margin: 8px 0; }
+}
+@media (max-width: 380px) {
+  .visit-shell { padding: 10px; }
+  .visit-modes button { font-size: 10.5px; }
+  .visit-shell h2 { font-size: 18px; }
+  .visit-modes img { height: 32px; }
+  .visit-tabs button { font-size: 13px; }
+  .visit-canvas button { font-size: 11px; }
+}
+/* A sideways phone needs the camera action beside the preview. */
+@media (min-width: 560px) and (max-height: 520px) {
+  .asset-visit { width: min(1050px, calc(100vw - 18px)); max-height: calc(100dvh - 12px); border-radius: 14px; }
+  .visit-shell { position: relative; padding: 8px 12px; }
+  .visit-shell header > div { max-width: 37%; }
+  .visit-shell h2 { font-size: 17px; margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .visit-shell header p, .visit-actions p, .visit-legend p { font-size: 12px; }
+  .visit-tabs { position: absolute; top: 8px; right: 68px; width: min(47%, 350px); margin: 0; padding: 2px; }
+  .visit-tabs button { font-size: 13px; padding: 2px 6px; min-height: 40px; }
+  .visit-grid {
+    display: grid; grid-template-columns: minmax(0, 1fr) clamp(208px, 33vw, 310px); margin-top: 8px;
+    grid-template-areas: "stage info" "stage actions"; gap: 8px 14px;
+  }
+  .visit-stage { min-height: 0; }
+  .visit-stage:has(> .workshop-model) { height: auto; min-height: calc(100dvh - 88px); }
+  .visit-size { border: 0; padding: 0; gap: 8px; }
+  .visit-size small { font-size: 11px; }
+  .visit-size strong { font-size: 15px; margin: 0; }
+  .visit-size > span { width: 36px; height: 36px; font-size: 13px; }
+  .visit-modes { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; margin-top: 7px; }
+  .visit-modes button { display: flex; padding: 3px; gap: 5px; align-items: center; justify-content: center; min-height: 42px; font-size: 11px; }
+  .visit-modes img { width: 35%; height: 32px; }
+  .visit-actions { display: flex; flex-direction: column; align-self: start; gap: 5px; }
+  .visit-actions .workshop-primary { position: relative; bottom: auto; box-shadow: none; order: -1; min-height: 44px; }
+  .visit-comparison { gap: 6px; }
+  .visit-comparison select { font-size: 14px; }
+  .visit-canvas { height: max(175px, calc(100dvh - 222px)); }
+  .visit-canvas-tools { top: 6px; right: 6px; }
+  .visit-canvas button { font-size: 11px; padding: 5px 8px; min-height: 36px; }
+}

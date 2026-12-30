@@ -46,7 +46,9 @@ export type EditorSceneProps = {
   snap: number
   projectId: string
   /** Frame one fixture in a planning comparison or a local inspection. */
-  focus?: Pick<Fixture, 'id' | 'position' | 'rotation'> & { dimensions: NonNullable<Fixture['dimensions']>; detail?: 'storage' | 'drawers' | 'drawer' | 'mirror' | 'furniture' | 'pendant' | 'floor-lamp' | 'rug'; roomView?: boolean }
+  focus?: Pick<Fixture, 'id' | 'position' | 'rotation'> & { dimensions: NonNullable<Fixture['dimensions']>; detail?: 'storage' | 'drawers' | 'drawer' | 'mirror' | 'furniture' | 'visit' | 'pendant' | 'floor-lamp' | 'rug'; roomView?: boolean }
+  /** A non-serializable private preview. Project URLs retain their ordinary allowlist. */
+  visitPreview?: { replaceId?: string; content: ReactNode }
   cutaway?: boolean
   /** Neutral studio light is a viewing option. The saved solar study stays intact. */
   lighting?: 'scene' | 'studio'
@@ -163,7 +165,7 @@ function SceneCamera({ scene, mode, controls, cutaway, focus }: Pick<EditorScene
         const distance = .59 * span / Math.tan(camera.fov * Math.PI / 360)
         orbit.target.set(x, y + h, z)
         camera.position.setFromSphericalCoords(distance, .57, focus.rotation + 1.18).add(orbit.target)
-      } else if (focus.detail === 'furniture') {
+      } else if (focus.detail === 'furniture' || focus.detail === 'visit') {
         // Fit the enclosing sphere even when the nearest splayed foot faces the camera.
         const framing = Math.tan(camera.fov * Math.PI / 360) * .88
         const halfFov = Math.atan(framing * Math.min(aspect, 1))
@@ -172,7 +174,10 @@ function SceneCamera({ scene, mode, controls, cutaway, focus }: Pick<EditorScene
         // the camera behind nearby cabinets or the balcony frame.
         const polar = aspect < 1 ? Math.asin(Math.sin(1.09) * Math.sin(halfFov) / Math.sin(Math.atan(framing))) : 1.09
         orbit.target.set(x, y + h / 2, z)
-        camera.position.setFromSphericalCoords(radius, polar, focus.rotation - 1.03).add(orbit.target)
+        // In the visit panel, keep the front and usable footprint in view.
+        const angle = focus.rotation - (focus.detail === 'visit' ? .34 : 1.03)
+        const low = focus.detail === 'visit' && h < Math.max(w, d) * .2
+        camera.position.setFromSphericalCoords(radius, low ? Math.min(polar, .84) : polar, angle).add(orbit.target)
       } else {
         const mirror = focus.detail === 'mirror', storage = focus.detail === 'storage'
         const distance = mirror ? Math.max(1.1, h * 1.62, w * 1.62 / aspect)
@@ -239,7 +244,9 @@ function EditorWorld(props: EditorSceneProps) {
     })}
     {!bed && fittedT3(scene.apartment) && <><ArchitecturalDetails apartment={scene.apartment} cutaway={cutaway} />
       <ServiceDetails apartment={scene.apartment} fixtures={scene.fixtures} cutaway={cutaway} /></>}
+    {props.visitPreview?.content}
     {scene.fixtures.map(fixture => {
+      if (fixture.id === props.visitPreview?.replaceId) return null
       // When the foreground wall is cut, furniture in the next room would
       // otherwise appear to occupy the same space as the open drawers.
       if (room && fixture.roomId !== room) return null
@@ -265,7 +272,7 @@ export function EditorScene(props: EditorSceneProps) {
   const { t } = useTranslation('workspace')
   const selection = props.focus?.id ?? props.selectedId
   const fallback = <div className="canvas-fallback">{t('apartment.canvasFallback')}</div>
-  return <div className="editor-scene" style={{ height: '100%', minHeight: props.tools || props.cover ? 0 : 420, position: 'relative' }}>
+  return <div className="editor-scene" style={{ height: '100%', minHeight: props.tools || props.cover || props.visitPreview ? 0 : 420, position: 'relative' }}>
     <WebGLGuard fallback={<FloorPlanFallback scene={props.scene} mode={props.mode}
       cutaway={props.cutaway} selectedId={selection} onSelect={props.cover || props.tools?.locked ? undefined : props.onSelect}
       focusRoomId={props.tools?.room ?? undefined} showGrid={props.cover ? false : props.tools?.grid}
