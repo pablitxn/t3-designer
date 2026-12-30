@@ -12,7 +12,7 @@ function research(): FoundationOfficialResearch {
 }
 function project(): ProjectDocument {
   const foundations = createProjectFoundations(); Object.assign(foundations.building, { countryCode: 'AR', region: 'Córdoba', address: 'Dirección sintética' })
-  return { id: '861d161a-b6d0-4686-a2d5-b74d2bfb43c8', name: 'Parcela', ownerId: 'owner', role: 'owner', revision: 1, notes: '', createdAt: '2026-10-08T12:00:00Z', updatedAt: '2026-10-08T12:00:00Z', stage: 'setup', foundations, scene: null, foundationModels: null }
+  return { id: '861d161a-b6d0-4686-a2d5-b74d2bfb43c8', name: 'Parcela', ownerId: 'owner', role: 'owner', canDuplicate: true, canViewBudget: true, revision: 1, notes: '', createdAt: '2026-10-08T12:00:00Z', updatedAt: '2026-10-08T12:00:00Z', stage: 'setup', foundations, scene: null, foundationModels: null }
 }
 test('partial acquisition checkpoints and returns exact cadastral evidence without model inference or a fabricated candidate', async () => {
   const value = research(), checkpoints: FoundationOfficialResearch[] = []

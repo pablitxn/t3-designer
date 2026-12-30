@@ -15,12 +15,12 @@ export function polygonShape(points: SitePoint[], holes: SitePoint[][] = []) {
   const shape = new Shape()
   points.forEach(([x, z], i) => i ? shape.lineTo(x, -z) : shape.moveTo(x, -z))
   shape.closePath()
-  shape.holes = holes.map(ring => {
+  shape.holes.push(...holes.map(ring => {
     const path = new Path()
     ring.forEach(([x, z], i) => i ? path.lineTo(x, -z) : path.moveTo(x, -z))
     path.closePath()
     return path
-  })
+  }))
   return shape
 }
 

@@ -135,6 +135,9 @@ export async function startOwnerQA() {
     for (const { email, name, tier, grant } of fixtures) {
       const invite = await accounts.createInvitation(email, admin.id, false, tier)
       const user = await accounts.acceptInvitation({ token: invite.token, email, name, password })
+      if (email.startsWith('viewer-qa')) {
+        await database.db.updateTable('user').set({ emailVerified: database.bool(true) }).where('id', '=', user.id).execute()
+      }
       if (grant) await credits.grant(user.id, { amount: 8000, ...grant })
     }
     if (!webgl) for (const tier of tiers) {

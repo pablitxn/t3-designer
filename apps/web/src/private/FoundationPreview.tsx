@@ -14,7 +14,7 @@ const Volume = memo(function Volume({ footprint, holes = [], height, elevation, 
   const shape = useMemo(() => {
     const shape = new Shape()
     footprint.forEach(([x, z], i) => i ? shape.lineTo(x, -z) : shape.moveTo(x, -z)); shape.closePath()
-    shape.holes = holes.map(points => { const hole = new Path(); points.forEach(([x, z], i) => i ? hole.lineTo(x, -z) : hole.moveTo(x, -z)); hole.closePath(); return hole })
+    shape.holes.push(...holes.map(points => { const hole = new Path(); points.forEach(([x, z], i) => i ? hole.lineTo(x, -z) : hole.moveTo(x, -z)); hole.closePath(); return hole }))
     return shape
   }, [footprint, holes])
   return <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, elevation, 0]}><extrudeGeometry args={[shape, { depth: height, bevelEnabled: false }]} /><meshStandardMaterial color={target ? '#91a680' : '#d4d8ce'} transparent opacity={target ? 1 : .7} /></mesh>

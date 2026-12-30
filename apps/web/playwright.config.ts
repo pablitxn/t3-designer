@@ -8,8 +8,11 @@ const port = Number(process.env.T3_E2E_PORT ?? 4173)
 const baseURL = `http://127.0.0.1:${port}`
 // Compile before launching Chromium to keep the CI container within 2 GiB.
 const prebuilt = process.env.CI === 'true' && process.env.T3_CI_PREBUILT === 'true'
+// Render checks read the active Fiber store from the dedicated QA build.
+// Direct Playwright invocations can select the same build as the package script.
+const webgl = process.env.npm_lifecycle_event === 'test:e2e:webgl' || process.env.T3_QA_WEBGL === 'true'
 const server = prebuilt
-  ? './node_modules/.bin/vite preview --mode full --outDir artifacts/ci-full'
+  ? `./node_modules/.bin/vite preview --mode full --outDir ${webgl ? 'artifacts/ci-webgl' : 'artifacts/ci-full'}`
   : 'pnpm dev:full'
 
 export default defineConfig({

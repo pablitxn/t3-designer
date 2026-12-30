@@ -16,8 +16,8 @@ with the signed-in name, email, balance and **Sign out** action. Select
 the pencil to change the avatar in this browser. Credits, usage and any
 invitation or user management controls appear in that dialog according to
 the account's permissions. Opening it from a project preserves the current
-view and draft. On each project row, the calendar opens planning, the copy
-button duplicates the saved project and the arrow or name opens the project.
+view and draft. The calendar and copy actions appear when the owner grants
+planning and duplication respectively. The arrow or name opens the project.
 
 New accounts receive no private projects or library data automatically.
 **New project** starts with an empty dwelling and building. The form does
@@ -25,7 +25,7 @@ not offer a copy of the demo or import a public layout. Existing projects,
 including those created from a furnished example, keep their saved designs.
 The separate conceptual generator can still create an estimated scene.
 
-Better Auth 1.7.7 is the MIT-licensed, self-hosted library. There is no paid auth
+Better Auth is the MIT-licensed, self-hosted library. There is no paid auth
 service, Google integration or external identity account required.
 New screens use Tailwind; the existing public demo keeps its visual styling.
 
@@ -69,10 +69,10 @@ from 1 to 30 days. Standard members cannot create invitations.
 The outstanding limit counts both unused personal invitations and remaining
 places in active shared links. Acceptance, revocation or expiry frees places.
 
-Deliver invitation
-links privately: possession of an unused link plus its bound email permits
-activation. Email ownership has not been independently verified by SMTP in this
-beta. There is no open registration endpoint.
+Deliver invitation links privately. An unused link and the required email
+permit activation. To receive a new project or more permissions, verify
+the mailbox separately in **Settings → Security**. See the [security
+guide](../security.md) for delivery options. There is no open registration endpoint.
 
 If someone loses their password, the operator can prepare a short-lived recovery
 link from the server:
@@ -116,7 +116,10 @@ socket/forwarding chain and test two distinct clients before exposing the beta.
 Each project has an owner and optional editor/viewer memberships. Owners manage
 members; editors save content; viewers only read. Global administrator status
 does not grant access to everybody's private projects. Sharing requires an
-existing account, so account invitation and project membership stay separate.
+existing, active account. Owners grant budget and duplication rights separately.
+Existing memberships keep both capabilities until the owner changes the grant.
+An independent copy survives revocation. A copy excludes planning when the
+recipient cannot view the budget.
 
 Saves include the last observed revision. A stale save returns 409; reload before
 trying again instead of silently overwriting someone else's work. Scene documents

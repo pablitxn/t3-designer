@@ -7,6 +7,7 @@ export type Section = typeof sections[number]
 export type StudioControls = {
   section: Section
   projectName: string
+  canViewBudget: boolean
   role: 'owner' | 'editor' | 'viewer'
   go: (section: Section) => void
   layouts: boolean

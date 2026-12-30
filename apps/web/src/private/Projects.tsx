@@ -1,6 +1,6 @@
 import { memo, useCallback, useMemo, useRef, useState, type FormEvent } from 'react'
 import { StudioIcon } from '../components/StudioIcon'
-import { goTo, mutate, type Project, type ProjectSummary } from './api'
+import { goTo, mayDuplicate, mayViewBudget, mutate, type Project, type ProjectSummary } from './api'
 import { DeleteProjectDialog, ProjectMenu } from './ProjectManagement'
 import { useProjectList, type ProjectIdentity } from './useProjectList'
 import type { PrivateCopy } from './copy'
@@ -107,11 +107,11 @@ const ProjectRow = memo(function ProjectRow({ project, c, dateFormat, duplicate,
       <time dateTime={project.updatedAt}>{c.updated} {Number.isNaN(updated.getTime()) ? updated.toString() : dateFormat.format(updated)}</time>
     </div>
     <div className="project-actions">
-      <button type="button" className={button} aria-label={c.duplicate} title={c.duplicate} disabled={busy}
-        onClick={() => { void duplicate(project) }}><WorkspaceIcon name="copy" size={18} /></button>
-      <RouteLink href={`/app/projects/${project.id}#planning`} className="project-open project-plan" aria-label={c.planning} title={c.planning}>
+      {mayDuplicate(project) && <button type="button" className={button} aria-label={c.duplicate} title={c.duplicate} disabled={busy}
+        onClick={() => { void duplicate(project) }}><WorkspaceIcon name="copy" size={18} /></button>}
+      {mayViewBudget(project) && <RouteLink href={`/app/projects/${project.id}#planning`} className="project-open project-plan" aria-label={c.planning} title={c.planning}>
         <StudioIcon name="calendar" size={18} />
-      </RouteLink>
+      </RouteLink>}
       <RouteLink href={`/app/projects/${project.id}`} className="project-open" aria-label={c.open} title={c.open}>
         <WorkspaceIcon name="arrow" size={20} />
       </RouteLink>

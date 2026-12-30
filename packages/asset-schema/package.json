@@ -9,13 +9,13 @@
   },
   "scripts": {
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "node ../../node_modules/@typescript/native/bin/tsc --noEmit",
     "test": "node --test ../../tests/units/asset-schema/*.test.ts"
   },
   "dependencies": {
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/node": "^24.19.2"
+    "@types/node": "^26.6.12"
   }
 }

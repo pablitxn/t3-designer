@@ -46,7 +46,7 @@ function rectangle(x: number, y: number, width: number, height: number) {
 export function apartmentFacadeGeometry() {
   return panels.map(({ from, length, angle, courtyard, openings }) => {
     const shape = rectangle(0, -apartmentSlab, length, wallHeight + apartmentSlab)
-    shape.holes = openings.map(({ center, width, height, sill }) => rectangle(center - width / 2, sill, width, height))
+    for (const { center, width, height, sill } of openings) shape.holes.push(rectangle(center - width / 2, sill, width, height))
     const depth = courtyard ? .04 : .14
     return new ExtrudeGeometry(shape, { depth, bevelEnabled: false })
       .translate(0, -wallHeight, (courtyard ? .012 : 0) - depth)

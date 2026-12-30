@@ -68,7 +68,7 @@ export async function startSharedEditorScenario() {
     scene.fixtures = [{ ...scene.fixtures[0], position: [2, .015, 7] }]
     const project = await projects.createGenerated(owner, scene)
     await database.db.updateTable('t3_project').set({ notes: 'Fictional shared project' }).where('id', '=', project.id).execute()
-    await database.db.insertInto('t3_project_member').values({ projectId: project.id, userId: editor.id, role: 'editor', createdAt: new Date().toISOString() }).execute()
+    await database.db.insertInto('t3_project_member').values({ projectId: project.id, userId: editor.id, role: 'editor', canDuplicate: 1, canViewBudget: 1, createdAt: new Date().toISOString() }).execute()
     const own = await projects.create(editor, { name: `Own editor ${suffix}` })
     return { owner, editor, project, own }
   }

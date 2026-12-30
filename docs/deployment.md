@@ -5,6 +5,10 @@ application without accounts or backend calls. `pnpm build:full` additionally
 includes account routes and private project UI; it requires an independently
 configured API. Both outputs are written to `apps/web/dist/`.
 
+Review the [security and migration guide](security.md) before upgrading. Keep
+the web application and API on compatible versions. Validate both the final
+image digest and its inventory before deployment.
+
 ## Static demo
 
 ```sh
@@ -55,18 +59,36 @@ the source and builds on ordinary runners.
 ## Validation and release
 
 ```sh
+pnpm audit:dependencies
+pnpm audit:english
+pnpm audit:history
 pnpm check
-pnpm build:full
+pnpm build:full --outDir artifacts/ci-full
+pnpm audit:full
 pnpm test:e2e:fast
 pnpm test:analytics
 pnpm test:accounts
 pnpm test:demo
 ```
 
+The full build uses a separate output directory to keep the audited demo
+intact. For packaged deployments run the [database and image
+checks](security.md#browser-policy-and-releases) as well.
+
 Install the pinned Playwright Chromium with
 `pnpm --filter @t3-designer/web exec playwright install --with-deps chromium`.
-Rendered WebGL coverage is available separately through `pnpm test:e2e:webgl`;
-record the environment and browser used when retaining visual evidence.
+Use `pnpm test:e2e:webgl` for rendered WebGL checks during development.
+To test the browser policy with the production bundler, run the following
+from the repository root. The QA build exposes the active React Three Fiber
+module for the tests. Keep it separate from the published build.
+
+```sh
+(cd apps/web && node ci-webgl.mjs)
+CI=true T3_CI_PREBUILT=true pnpm test:e2e:webgl
+```
+
+For direct Playwright invocations, also set `T3_QA_WEBGL=true` when running
+only the rendered tests. Record the environment and browser with the results.
 
 Test the default demo with backend and operator networks unavailable. Test the
 full mode with disposable accounts and your reverse proxy: activation/login,

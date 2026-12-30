@@ -182,7 +182,7 @@ explains how to reproduce it.
 
 ## Quick start
 
-Use **Node.js 24+**, **pnpm 12.15.0** (the repository pin), and a browser with
+Use **Node.js 24+**, **pnpm 12.31.0** (the repository pin), and a browser with
 **WebGL 2** enabled.
 
 ```sh
@@ -228,6 +228,11 @@ the account setup in that guide. Uploaded/generated files use a persistent local
 volume. MinIO/S3 storage is not integrated into this stack.
 
 ### Accounts, credits and generation
+
+To share a project with a new member, ask them to verify their email in
+**Settings → Security**. Owners choose the role and separately allow budget
+access and independent copies. See [security controls](docs/security.md)
+for existing access, administrator activity and inference limits.
 
 Administrators and gifted premium members can create invitation links. Standard
 accounts start with **100 credits for 15 days**; gifted premium accounts receive

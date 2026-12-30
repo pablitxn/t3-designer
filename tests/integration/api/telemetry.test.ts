@@ -4,7 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import test, { type TestContext } from 'node:test'
 import { SpanStatusCode } from '@opentelemetry/api'
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http'
-import { InMemorySpanExporter, type ReadableSpan, type SpanExporter } from '@opentelemetry/sdk-trace-base'
+import { InMemorySpanExporter, type ReadableSpan, type SpanExporter } from '@opentelemetry/sdk-trace'
 import { configureTelemetry, GenerationTelemetry, installTelemetry, isTelemetryEnabled, recordCreditTrace, recordOperationTrace, telemetryConfig, traceEvent, traceStep } from '../../../apps/api/src/telemetry.ts'
 import { beginUsageCall, invalidateUsageCall, UsageStore, withUsage, type UsageOperationMetadata } from '../../../apps/api/src/usage.ts'
 

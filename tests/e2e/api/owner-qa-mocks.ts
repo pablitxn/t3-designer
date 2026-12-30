@@ -9,7 +9,7 @@ import { buildGeneratedProjectScene } from '../../../apps/api/src/project-genera
 import type { Planner, Renderer } from '../../../apps/api/src/worker.ts'
 
 // Test-only injection. Neither production entry point nor provider adapters import this module.
-export const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aD1sAAAAASUVORK5CYII=', 'base64')
+export const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADElEQVQImWP4//8/AAX+Av5Y8msOAAAAAElFTkSuQmCC', 'base64')
 export const demoInput = { name: 'Escenario sintético', prompt: 'Un ambiente rectangular para pruebas', kind: 'apartment' as const, width: 8, depth: 6, storeyHeight: 2.8, floors: 1, latitude: -34.6, longitude: -58.4, timeZone: 'America/Argentina/Buenos_Aires' }
 export function demoScene(id: string) {
   return buildGeneratedProjectScene(id, demoInput, { summary: 'Fixture de QA; no generado por un modelo', assumptions: ['Geometría sintética'], rooms: [{ name: 'Ambiente QA', x: 0, z: 0, width: 8, depth: 6 }] })

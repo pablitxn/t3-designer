@@ -14,7 +14,7 @@ function foundations(): ProjectFoundations {
   return result
 }
 function project(value = foundations()): ProjectDocument {
-  return { id: projectId, name: 'Casa', notes: '', ownerId: 'owner', role: 'owner', revision: 1, createdAt: '2026-10-07T12:00:00Z', updatedAt: '2026-10-07T12:00:00Z', stage: 'setup', foundations: value, scene: null, foundationModels: null }
+  return { id: projectId, name: 'Casa', notes: '', ownerId: 'owner', role: 'owner', canDuplicate: true, canViewBudget: true, revision: 1, createdAt: '2026-10-07T12:00:00Z', updatedAt: '2026-10-07T12:00:00Z', stage: 'setup', foundations: value, scene: null, foundationModels: null }
 }
 function dwelling(): Extract<FoundationCandidate, { target: 'dwelling' }> {
   const polygon: [number, number][] = [[0, 0], [8, 0], [8, 3], [4, 3], [4, 6], [0, 6]]
@@ -273,6 +273,7 @@ test('building generation and review receive the same saved images and level lab
   const reads: string[] = [], attached: Parameters<typeof openaiVisualTurn>[0][] = []
   const generate = createFoundationGenerator({ references: { file: async id => { reads.push(id); return { path: `/fixture/${id}.png`, mime: 'image/png' } } },
     acquireGeodata: unavailableGeodata, turn: async input => {
+      assert.doesNotMatch(JSON.stringify(input), /Ground floor plan|Shared section|Upper plan/)
       attached.push(structuredClone(input.slice(1)))
       return attached.length === 1 ? ready(building()) : accept
     } })

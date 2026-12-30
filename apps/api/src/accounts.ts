@@ -2,13 +2,15 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { isIP } from 'node:net'
 import { betterAuth } from 'better-auth'
-import { hashPassword } from 'better-auth/crypto'
+import { hashPassword, verifyPassword } from 'better-auth/crypto'
 import { getMigrations } from 'better-auth/db/migration'
 import { z } from 'zod'
 import type { Transaction } from 'kysely'
 import type { AppDatabase, AccountUserRow, AppTables } from './app-database.ts'
 import { CreditService, CreditError, type CreditConfig } from './credits.ts'
 import { AccountError } from './account-error.ts'
+import { emailVerification, type VerificationSender } from './email-verification.ts'
+import { recordSecurity, reportSecurity, securityHistory, type SecurityEvent } from './security-events.ts'
 
 export { AccountError }
 export interface User { id: string; email: string; name: string; role: 'admin' | 'user'; tier?: 'standard' | 'premium'; canInvite?: boolean }
@@ -74,6 +76,7 @@ function requestHeaders(request: IncomingMessage): Headers {
 
 export async function createAccounts(options: {
   database: AppDatabase; baseURL: string; secret: string; trustedOrigins?: string[]; production?: boolean; trustedProxyIPs?: string[]; credits?: CreditService; creditConfig?: Partial<CreditConfig>
+  sendVerification?: VerificationSender
 }) {
   const { database } = options
   const db = database.db
@@ -116,6 +119,7 @@ export async function createAccounts(options: {
   await migration.runMigrations()
   await database.migrateApp()
   const credits = options.credits ?? new CreditService(database, options.creditConfig)
+  const verification = emailVerification(database, options.sendVerification)
   await credits.backfill()
   async function enrichedUser(row: Pick<AccountUserRow, 'id' | 'email' | 'name' | 'role'>): Promise<User> {
     const account = await db.selectFrom('t3_credit_account').select('tier').where('userId', '=', row.id).executeTakeFirst()
@@ -131,9 +135,9 @@ export async function createAccounts(options: {
       throw new AccountError(403, 'La solicitud debe venir de la aplicación.')
     }
   }
-  async function rateLimit(request: IncomingMessage, scope: string, max = 30, discriminator = ''): Promise<void> {
+  async function rateLimit(request: IncomingMessage, scope: string, max = 30, discriminator = '', accountWide = false): Promise<void> {
     const now = Date.now()
-    const key = digest(`${scope}:${rateLimitClientIP(request, trustedProxyIPs)}:${discriminator}:${Math.floor(now / 60_000)}`)
+    const key = digest(`${scope}:${accountWide ? 'account' : rateLimitClientIP(request, trustedProxyIPs)}:${discriminator}:${Math.floor(now / 60_000)}`)
     const row = await db.insertInto('t3_rate_limit').values({ key, count: 1, expiresAt: new Date(now + 120_000).toISOString() })
       .onConflict(oc => oc.column('key').doUpdateSet(eb => ({ count: eb('t3_rate_limit.count', '+', 1) })))
       .returning('count').executeTakeFirstOrThrow()
@@ -152,14 +156,31 @@ export async function createAccounts(options: {
     if (!user) throw new AccountError(401, 'Iniciá sesión para continuar.')
     return user
   }
-  async function requireAdmin(request: IncomingMessage): Promise<User> {
+  const recentWindow = 15 * 60_000
+  async function requireRecentAdmin(request: IncomingMessage, user: User) {
+    if (user.role !== 'admin' || request.method !== 'POST') return
+    const active = await auth.api.getSession({ headers: requestHeaders(request) })
+    if (!active || active.user.id !== user.id) throw new AccountError(401, 'Iniciá sesión para continuar.')
+    const age = Date.now() - new Date(active.session.createdAt).getTime()
+    if (age >= 0 && age < recentWindow) return
+    const recent = await db.selectFrom('t3_recent_auth').select('sessionId').where('sessionId', '=', active.session.id)
+      .where('expiresAt', '>', new Date().toISOString()).executeTakeFirst()
+    if (!recent) throw new AccountError(428, 'Confirmá tu contraseña para continuar.')
+  }
+  async function requireAdmin(request: IncomingMessage, event: SecurityEvent): Promise<User> {
     const user = await requireUser(request)
+    event.actorId = user.id
+    await rateLimit(request, 'admin-' + request.method, request.method === 'POST' ? 30 : 60, user.id, true)
     if (user.role !== 'admin') throw new AccountError(403, 'Solo el administrador puede hacer esto.')
+    await requireRecentAdmin(request, user)
     return user
   }
-  async function requireInviter(request: IncomingMessage): Promise<User> {
+  async function requireInviter(request: IncomingMessage, event?: SecurityEvent): Promise<User> {
     const actor = await requireUser(request)
+    if (event) event.actorId = actor.id
+    if (request.method === 'POST') await rateLimit(request, 'inviter', 30, actor.id, true)
     if (!actor.canInvite) throw new AccountError(403, 'Solo administradores e invitados premium pueden invitar.')
+    await requireRecentAdmin(request, actor)
     return actor
   }
   async function allocateInvitations(transaction: Transaction<AppTables>, creator: string, places: number, now: string) {
@@ -197,6 +218,7 @@ export async function createAccounts(options: {
         await transaction.insertInto('t3_bootstrap').values({ id: 'first-admin', invitationId: row.id }).execute()
       }
       await transaction.insertInto('t3_invitation').values(row).execute()
+      await recordSecurity(transaction, { action: 'invite.create', actorId: creator, targetId: row.id, permission: bootstrap ? 'premium' : tier })
     })
     return { invitation: { id: row.id, email: row.email, tier: row.tier, expiresAt: row.expiresAt }, token }
   }
@@ -210,6 +232,7 @@ export async function createAccounts(options: {
       // Issuing a replacement invalidates older recovery links for this user.
       await transaction.deleteFrom('t3_recovery').where('userId', '=', user.id).execute()
       await transaction.insertInto('t3_recovery').values({ id: randomUUID(), tokenHash: digest(token), userId: user.id, expiresAt, usedAt: null }).execute()
+      await recordSecurity(transaction, { action: 'recovery.issue', targetId: user.id })
     })
     return { email: normalizedEmail, token, expiresAt }
   }
@@ -229,6 +252,9 @@ export async function createAccounts(options: {
       await transaction.updateTable('account').set({ password, updatedAt: database.authDate() }).where('userId', '=', recovery.userId).where('providerId', '=', 'credential').execute()
       await transaction.deleteFrom('session').where('userId', '=', recovery.userId).execute()
       await transaction.deleteFrom('t3_recovery').where('userId', '=', recovery.userId).execute()
+      await transaction.deleteFrom('t3_email_verification').where('userId', '=', recovery.userId).execute()
+      await recordSecurity(transaction, { action: 'recovery.reset', actorId: recovery.userId, targetId: recovery.userId })
+      await recordSecurity(transaction, { action: 'sessions.revoke', actorId: recovery.userId, targetId: recovery.userId })
     })
   }
   async function inviteMetadata(token: string) {
@@ -257,6 +283,7 @@ export async function createAccounts(options: {
     await db.transaction().execute(async tx => {
       await allocateInvitations(tx, actor.id, input.maxUses, now.toISOString())
       await tx.insertInto('t3_invite_link').values(link).execute()
+      await recordSecurity(tx, { action: 'invite.link', actorId: actor.id, targetId: link.id, permission: tier })
     })
     const visible = { id: link.id, createdBy: link.createdBy, tier: link.tier, createdAt: link.createdAt, expiresAt: link.expiresAt, revokedAt: link.revokedAt, maxUses: link.maxUses, uses: link.uses }
     return { link: visible, token }
@@ -289,6 +316,7 @@ export async function createAccounts(options: {
       const tier = invite.tier === 'premium' || user.role === 'admin' ? 'premium' : 'standard'
       await credits.initialize(user.id, tier, transaction)
       if (link) await transaction.insertInto('t3_invite_redemption').values({ linkId: link.id, userId: user.id, createdAt: now.toISOString() }).execute()
+      await recordSecurity(transaction, { action: 'invite.accept', actorId: user.id, targetId: invite.id, permission: tier })
       return { ...publicUser(user), tier, canInvite: tier === 'premium' || user.role === 'admin' }
     })
   }
@@ -297,44 +325,105 @@ export async function createAccounts(options: {
     if (!result.ok) throw new AccountError(401, 'Email o contraseña incorrectos, o cuenta suspendida.')
     const user = await db.selectFrom('user').selectAll().where('email', '=', input.email).executeTakeFirst()
     if (!user || user.suspended) throw new AccountError(401, 'No se pudo iniciar sesión.')
+    await reportSecurity(db, { action: 'sign-in', actorId: user.id })
     response.setHeader('Set-Cookie', result.headers.getSetCookie())
     accountJson(response, 200, { user: await enrichedUser(user) })
   }
   async function handle(request: IncomingMessage, response: ServerResponse): Promise<boolean> {
-    const path = new URL(request.url ?? '/', base.origin).pathname
+    const url = new URL(request.url ?? '/', base.origin)
+    const path = url.pathname
     if (path !== '/api/me' && !path.startsWith('/api/account') && !path.startsWith('/api/auth')) return false
+    let event: SecurityEvent | undefined
     try {
       checkRequest(request)
       const method = request.method ?? 'GET'
       if (path === '/api/me' && method === 'GET') { accountJson(response, 200, { user: await requireUser(request) }); return true }
+      if (path === '/api/account/security-events' && method === 'GET') {
+        event = { action: 'events.read' }
+        const actor = await requireAdmin(request, event)
+        await rateLimit(request, 'security-events', 30, actor.id, true)
+        const page = await securityHistory(db, url.searchParams)
+        // Record after selecting the page so the current read cannot shift its cursor.
+        await recordSecurity(db, event)
+        accountJson(response, 200, page); return true
+      }
+      if (path === '/api/account/reauthenticate' && method === 'POST') {
+        const user = await requireUser(request)
+        event = { action: 'reauthenticate', actorId: user.id }
+        if (user.role !== 'admin') throw new AccountError(403, 'Solo para administración.')
+        await rateLimit(request, 'reauthenticate', 5, user.id, true)
+        const { password } = parseInput(z.object({ password: z.string().min(1).max(128) }).strict(), await accountBody(request))
+        const account = await db.selectFrom('account').select('password').where('userId', '=', user.id).where('providerId', '=', 'credential').executeTakeFirst()
+        if (!account?.password || !await verifyPassword({ hash: account.password, password })) throw new AccountError(403, 'Contraseña incorrecta.')
+        const active = await auth.api.getSession({ headers: requestHeaders(request) })
+        if (!active || active.user.id !== user.id) throw new AccountError(401, 'Iniciá sesión para continuar.')
+        await db.transaction().execute(async tx => {
+          const expiresAt = new Date(Date.now() + recentWindow).toISOString()
+          await tx.insertInto('t3_recent_auth').values({ sessionId: active.session.id, expiresAt })
+            .onConflict(oc => oc.column('sessionId').doUpdateSet({ expiresAt })).execute()
+          await recordSecurity(tx, { action: 'reauthenticate', actorId: user.id })
+        })
+        accountJson(response, 200, { ok: true }); return true
+      }
+      if (path === '/api/account/email-verification') {
+        const user = await requireUser(request)
+        if (method === 'GET') {
+          const current = await db.selectFrom('user').select('emailVerified').where('id', '=', user.id).executeTakeFirstOrThrow()
+          const pending = await db.selectFrom('t3_email_verification').select('expiresAt').where('userId', '=', user.id)
+            .where('codeHash', '!=', '').where('expiresAt', '>', new Date().toISOString()).executeTakeFirst()
+          accountJson(response, 200, { verified: Boolean(current.emailVerified), delivery: Boolean(options.sendVerification), expiresAt: pending?.expiresAt ?? null }); return true
+        }
+        if (method === 'POST') {
+          await rateLimit(request, 'verification', 20)
+          await rateLimit(request, 'verification-user', 6, user.id, true)
+          const input = parseInput(z.discriminatedUnion('action', [
+            z.object({ action: z.literal('request') }).strict(), z.object({ action: z.literal('cancel') }).strict(),
+            z.object({ action: z.literal('confirm'), code: z.string().trim().regex(/^[A-Za-z0-9_-]{22}$/) }).strict(),
+          ]), await accountBody(request))
+          event = { action: input.action === 'request' ? 'email.issue' : input.action === 'cancel' ? 'email.cancel' : 'email.confirm', actorId: user.id, targetId: user.id }
+          if (input.action === 'request') { accountJson(response, 200, await verification.request(user)); return true }
+          if (input.action === 'confirm') await verification.confirm(user, input.code)
+          else await verification.cancel(user)
+          accountJson(response, 200, { ok: true }); return true
+        }
+      }
       if (path === '/api/account/sign-in' && method === 'POST') {
         await rateLimit(request, 'sign-in', 20)
+        event = { action: 'sign-in' }
         const input = parseInput(z.object({ email: emailSchema, password: z.string().min(1).max(128) }).strict(), await accountBody(request))
         await rateLimit(request, 'sign-in-email', 5, input.email)
         await signIn(request, response, input); return true
       }
       if (path === '/api/account/sign-out' && method === 'POST') {
         await accountBody(request)
+        const user = await authorize(request)
         const result = await auth.api.signOut({ headers: requestHeaders(request), asResponse: true })
+        if (user) await reportSecurity(db, { action: 'sign-out', actorId: user.id }, result.ok ? 'success' : 'failed')
         response.setHeader('Set-Cookie', result.headers.getSetCookie())
         accountJson(response, 200, { ok: true }); return true
       }
       if (path === '/api/account/accept-invitation' && method === 'POST') {
         await rateLimit(request, 'accept-invitation', 10)
+        event = { action: 'invite.accept' }
         const input = parseInput(z.object({ token: z.string().regex(/^[A-Za-z0-9_-]{43}$/), email: emailSchema, name: z.string().trim().min(1).max(100), password: passwordSchema }).strict(), await accountBody(request))
         await acceptInvitation(input)
+        event = { action: 'sign-in' }
         await signIn(request, response, input); return true
       }
       if (path === '/api/account/reset-password' && method === 'POST') {
         await rateLimit(request, 'reset-password', 10)
+        event = { action: 'recovery.reset' }
         const input = parseInput(z.object({ token: z.string().regex(/^[A-Za-z0-9_-]{43}$/), password: passwordSchema }).strict(), await accountBody(request))
         await resetPassword(input.token, input.password)
         accountJson(response, 200, { ok: true }); return true
       }
       if (path === '/api/account/users' && method === 'GET') {
-        await requireAdmin(request)
+        event = { action: 'users.read' }
+        await requireAdmin(request, event)
         const users = await db.selectFrom('user').selectAll().orderBy('createdAt').execute()
-        accountJson(response, 200, { users: await Promise.all(users.map(async user => ({ ...await enrichedUser(user), suspended: Boolean(user.suspended) }))) }); return true
+        const directory = await Promise.all(users.map(async user => ({ ...await enrichedUser(user), suspended: Boolean(user.suspended) })))
+        await recordSecurity(db, event)
+        accountJson(response, 200, { users: directory }); return true
       }
       if (path === '/api/account/invitation' && method === 'POST') {
         await rateLimit(request, 'invitation-info', 30)
@@ -348,7 +437,8 @@ export async function createAccounts(options: {
         accountJson(response, 200, { invitations: await query.execute() }); return true
       }
       if (path === '/api/account/invitations' && method === 'POST') {
-        const actor = await requireInviter(request)
+        event = { action: 'invite.create' }
+        const actor = await requireInviter(request, event)
         await rateLimit(request, 'invite', 10, actor.id)
         const input = parseInput(z.object({ email: emailSchema, role: z.literal('user').optional(), tier: z.enum(['standard', 'premium']).default('standard') }).strict(), await accountBody(request))
         if (input.tier === 'premium' && actor.role !== 'admin') throw new AccountError(403, 'Solo el administrador puede regalar acceso premium.')
@@ -361,66 +451,96 @@ export async function createAccounts(options: {
         accountJson(response, 200, { links: await query.execute() }); return true
       }
       if (path === '/api/account/invitation-links' && method === 'POST') {
-        const actor = await requireInviter(request)
+        event = { action: 'invite.link' }
+        const actor = await requireInviter(request, event)
         await rateLimit(request, 'invite-link', 10, actor.id)
         const input = parseInput(z.object({ maxUses: z.number().int().min(1).max(100), expiresInDays: z.number().int().min(1).max(30).optional(), tier: z.enum(['standard', 'premium']).optional() }).strict(), await accountBody(request))
         accountJson(response, 201, await createInvitationLink(actor, input)); return true
       }
       const revoke = /^\/api\/account\/(invitations|invitation-links)\/([a-f0-9-]{36})\/revoke$/.exec(path)
       if (revoke && method === 'POST') {
-        const actor = await requireInviter(request)
+        event = { action: 'invite.revoke' }
+        const actor = await requireInviter(request, event)
         await accountBody(request)
         const now = new Date().toISOString()
-        if (revoke[1] === 'invitations') {
-          let query = db.updateTable('t3_invitation').set({ revokedAt: now }).where('id', '=', revoke[2]).where('usedAt', 'is', null)
+        await db.transaction().execute(async tx => {
+          const personal = revoke[1] === 'invitations'
+          let query = tx.updateTable(personal ? 't3_invitation' : 't3_invite_link').set({ revokedAt: now })
+            .where('id', '=', revoke[2]).where('revokedAt', 'is', null)
+          if (personal) query = query.where('usedAt', 'is', null)
           if (actor.role !== 'admin') query = query.where('createdBy', '=', actor.id)
-          if (!(await query.returning('id').executeTakeFirst())) throw new AccountError(404, 'Invitación no encontrada.')
-        } else {
-          let query = db.updateTable('t3_invite_link').set({ revokedAt: now }).where('id', '=', revoke[2])
-          if (actor.role !== 'admin') query = query.where('createdBy', '=', actor.id)
-          if (!(await query.returning('id').executeTakeFirst())) throw new AccountError(404, 'Enlace no encontrado.')
-        }
+          const row = await query.returning('id').executeTakeFirst()
+          if (!row) throw new AccountError(404, 'Invitación no encontrada.')
+          await recordSecurity(tx, { action: 'invite.revoke', actorId: actor.id, targetId: row.id })
+        })
         accountJson(response, 200, { ok: true }); return true
       }
       const creditManagement = /^\/api\/account\/users\/([a-zA-Z0-9-]+)\/(tier|credits)$/.exec(path)
       if (creditManagement && method === 'POST') {
-        const actor = await requireAdmin(request)
+        event = { action: creditManagement[2] === 'tier' ? 'tier.change' : 'credits.grant' }
+        const actor = await requireAdmin(request, event)
         const target = await db.selectFrom('user').select(['id', 'role']).where('id', '=', creditManagement[1]).executeTakeFirst()
         if (!target) throw new AccountError(404, 'Usuario no encontrado.')
+        event.targetId = target.id
         if (creditManagement[2] === 'tier') {
           const input = parseInput(z.object({ tier: z.enum(['standard', 'premium']) }).strict(), await accountBody(request))
           if (target.role === 'admin' && input.tier !== 'premium') throw new AccountError(403, 'El administrador conserva acceso premium.')
-          await credits.setTier(target.id, input.tier)
+          await db.transaction().execute(async tx => {
+            await credits.setTier(target.id, input.tier, tx)
+            await recordSecurity(tx, { action: 'tier.change', actorId: actor.id, targetId: target.id, permission: input.tier })
+          })
         } else {
           const input = parseInput(z.object({ amount: z.number().int().min(1).max(100000), reason: z.string().trim().min(5).max(240), requestId: z.uuid() }).strict(), await accountBody(request))
-          await credits.grant(target.id, { amount: input.amount, sourceKey: `admin:${actor.id}:${input.requestId}`, reason: input.reason })
+          await db.transaction().execute(async tx => {
+            await credits.grant(target.id, { amount: input.amount, sourceKey: `admin:${actor.id}:${input.requestId}`, reason: input.reason },
+              tx, () => recordSecurity(tx, { action: 'credits.grant', actorId: actor.id, targetId: target.id }))
+          })
         }
         accountJson(response, 200, await credits.summary(target.id)); return true
       }
       const management = /^\/api\/account\/users\/([a-zA-Z0-9-]+)\/(suspend|revoke-sessions)$/.exec(path)
       if (management && method === 'POST') {
-        const actor = await requireAdmin(request)
+        event = { action: management[2] === 'suspend' ? 'account.suspend' : 'sessions.revoke' }
+        const actor = await requireAdmin(request, event)
         const user = await db.selectFrom('user').selectAll().where('id', '=', management[1]).executeTakeFirst()
         if (!user) throw new AccountError(404, 'Usuario no encontrado.')
+        event.targetId = user.id
         if (management[2] === 'suspend') {
           const input = parseInput(z.object({ suspended: z.boolean() }).strict(), await accountBody(request))
+          if (!input.suspended) event.action = 'account.restore'
           if (user.id === actor.id || user.role === 'admin') throw new AccountError(403, 'No se puede suspender al administrador.')
           await db.transaction().execute(async transaction => {
             await transaction.updateTable('user').set({ suspended: database.bool(input.suspended), updatedAt: database.authDate() }).where('id', '=', user.id).execute()
-            if (input.suspended) await transaction.deleteFrom('session').where('userId', '=', user.id).execute()
+            if (input.suspended) {
+              await transaction.deleteFrom('session').where('userId', '=', user.id).execute()
+              await transaction.deleteFrom('t3_email_verification').where('userId', '=', user.id).execute()
+              await transaction.deleteFrom('t3_recovery').where('userId', '=', user.id).execute()
+              await recordSecurity(transaction, { action: 'sessions.revoke', actorId: actor.id, targetId: user.id })
+            }
+            await recordSecurity(transaction, { action: input.suspended ? 'account.suspend' : 'account.restore', actorId: actor.id, targetId: user.id })
           })
-        } else { await accountBody(request); await db.deleteFrom('session').where('userId', '=', user.id).execute() }
+        } else {
+          await accountBody(request)
+          await db.transaction().execute(async tx => {
+            await tx.deleteFrom('session').where('userId', '=', user.id).execute()
+            await recordSecurity(tx, { action: 'sessions.revoke', actorId: actor.id, targetId: user.id })
+          })
+        }
         accountJson(response, 200, { ok: true }); return true
       }
       // Explicit allowlist: never expose Better Auth signup, social providers,
       // account linking, email changes or administrative routes accidentally.
       accountJson(response, 404, { error: 'Ruta no encontrada.' })
     } catch (error) {
+      const status = error instanceof AccountError || error instanceof CreditError ? error.status : 500
+      if (event && status !== 429 && (event.actorId || ['sign-in', 'invite.accept', 'recovery.reset'].includes(event.action))) {
+        await reportSecurity(db, event, status < 500 ? 'denied' : 'failed')
+      }
       if (error instanceof AccountError || error instanceof CreditError) accountJson(response, error.status, { error: error.message })
       else accountJson(response, 500, { error: 'No se pudo completar la solicitud de cuenta.' })
     }
     return true
   }
-  return { handle, authorize, requireUser, checkRequest, rateLimit, credits, createInvitationLink, inviteMetadata, createInvitation: invitation, createBootstrapInvitation: (email: string) => invitation(email, null, true), acceptInvitation, createRecovery }
+  return { handle, authorize, requireUser, checkRequest, rateLimit, credits, createInvitationLink, inviteMetadata, createInvitation: invitation, createBootstrapInvitation: (email: string) => invitation(email, null, true), acceptInvitation, createRecovery, issueVerification: verification.operatorIssue }
 }
 export type Accounts = Awaited<ReturnType<typeof createAccounts>>

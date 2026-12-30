@@ -10,6 +10,8 @@ services:
       - "127.0.0.1:${T3_WEB_PORT:-8080}:8080"
     environment:
       T3_API_UPSTREAM: api:8787
+      T3_CSP_MODE: ${T3_CSP_MODE:-enforce}
+      T3_CSP_ANALYTICS_ORIGIN: ${T3_CSP_ANALYTICS_ORIGIN:-}
     depends_on:
       api:
         condition: service_healthy
@@ -33,7 +35,20 @@ services:
       T3_PUBLIC_URL: http://127.0.0.1:${T3_WEB_PORT:-8080}
       T3_DATABASE_URL: postgresql://t3:${T3_POSTGRES_PASSWORD:?Run pnpm local:setup first}@db:5432/t3
       T3_AUTH_SECRET: ${T3_AUTH_SECRET:?Run pnpm local:setup first}
+      T3_SMTP_HOST: ${T3_SMTP_HOST:-}
+      T3_SMTP_PORT: ${T3_SMTP_PORT:-}
+      T3_SMTP_USER: ${T3_SMTP_USER:-}
+      T3_SMTP_PASSWORD: ${T3_SMTP_PASSWORD:-}
+      T3_SMTP_FROM: ${T3_SMTP_FROM:-}
       T3_GENERATION_ENABLED: ${T3_GENERATION_ENABLED:-false}
+      T3_AI_GLOBAL_DAILY_TOKENS: ${T3_AI_GLOBAL_DAILY_TOKENS:-10000000}
+      T3_AI_USER_DAILY_TOKENS: ${T3_AI_USER_DAILY_TOKENS:-2000000}
+      T3_AI_INPUT_RESERVE: ${T3_AI_INPUT_RESERVE:-128000}
+      T3_AI_GLOBAL_DAILY_USD: ${T3_AI_GLOBAL_DAILY_USD:-}
+      T3_AI_USER_DAILY_USD: ${T3_AI_USER_DAILY_USD:-}
+      T3_AI_INPUT_USD_PER_MILLION: ${T3_AI_INPUT_USD_PER_MILLION:-}
+      T3_AI_OUTPUT_USD_PER_MILLION: ${T3_AI_OUTPUT_USD_PER_MILLION:-}
+      T3_AI_SEARCH_USD_PER_THOUSAND: ${T3_AI_SEARCH_USD_PER_THOUSAND:-}
       T3_INFERENCE_PROVIDER: openai
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       T3_OPENAI_MODEL: ${T3_OPENAI_MODEL:-gpt-6-astra}
@@ -53,7 +68,7 @@ services:
       - no-new-privileges:true
     cap_drop: [ALL]
   db:
-    image: postgres:17-bookworm
+    image: postgres:17-bookworm@sha256:b05ed042e6779f57c6a9b67eb475035c254a7ac8b6dfb1280491aa5bd83da3b8
     environment:
       POSTGRES_USER: t3
       POSTGRES_DB: t3

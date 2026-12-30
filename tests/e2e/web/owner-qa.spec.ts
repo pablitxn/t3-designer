@@ -8,7 +8,7 @@ import { expect, test, type Page } from '@playwright/test'
 import type { Project } from '../../../apps/web/src/private/api'
 
 const password = 'Synthetic-QA-password-2026'
-const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aD1sAAAAASUVORK5CYII=', 'base64')
+const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADElEQVQImWP4//8/AAX+Av5Y8msOAAAAAElFTkSuQmCC', 'base64')
 const save = (page: Page) => page.getByRole('button', { name: 'Guardar cambios', exact: true })
 function fixtureEmail(email: string) {
   if (!['owner-standard@example.test', 'owner-premium@example.test', 'viewer-qa@example.test'].includes(email)) return email
@@ -292,9 +292,10 @@ test('OWNER-07 sharing validation, two account isolation, editor, viewer and rev
     await expect(viewer.getByLabel(/^Notas del proyecto/)).toHaveValue('Privado de la cuenta estándar')
     await expect(save(viewer)).toHaveCount(0)
     expect((await other.request.put(`/api/projects/${id}`, { headers: { Origin: baseURL! }, data: { revision: 2, notes: 'forbidden' } })).status()).toBe(403)
-    await page.getByLabel('Correo de la persona', { exact: true }).fill(fixtureEmail('viewer-qa@example.test'))
+    await page.getByRole('button', { name: 'Editar acceso', exact: true }).click()
     await page.getByRole('combobox', { name: 'Permiso', exact: true }).selectOption('editor')
-    await page.getByRole('button', { name: 'Compartir proyecto', exact: true }).click()
+    await page.getByRole('button', { name: 'Actualizar acceso', exact: true }).click()
+    await expect(page.getByRole('button', { name: 'Compartir proyecto', exact: true })).toBeEnabled()
     await viewer.reload()
     await viewer.getByLabel(/^Notas del proyecto/).fill('Cambio autorizado del editor')
     await saved(viewer)
@@ -566,6 +567,7 @@ test('OWNER-14 plan limits, sharing, reader copy and revoked original retain ind
     await login(reader, 'viewer-qa@example.test')
     expect((await other.request.get(imageURL)).status()).toBe(404)
     await page.getByLabel('Correo de la persona', { exact: true }).fill(fixtureEmail('viewer-qa@example.test'))
+    await page.getByRole('checkbox', { name: 'Permitir copias independientes' }).check()
     await page.getByRole('button', { name: 'Compartir proyecto', exact: true }).click()
     await expect(page.getByText(fixtureEmail('viewer-qa@example.test'), { exact: true })).toBeVisible()
     await reader.goto(url)

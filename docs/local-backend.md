@@ -3,10 +3,12 @@
 The complete public demo works with `pnpm demo` and does not require this guide.
 Use the backend when you want accounts, private projects, invitations or Blender
 generation. Your installation uses your own database, storage and API credentials.
+See [security controls](security.md) to enable email verification by SMTP or
+deliver one-time codes manually before sharing a project.
 
 ## Docker Compose
 
-Prerequisites: Docker with Compose v2, Node.js 24+ and pnpm 12.15.0. The pinned
+Prerequisites: Docker with Compose v2, Node.js 24+ and pnpm 12.31.0. The pinned
 Blender image is `linux/amd64`; ARM hosts need Docker's x64 emulation. CPU rendering
 can be slower under emulation. Provide several GiB of disk and RAM for image builds.
 

@@ -8,6 +8,7 @@
 
 - [Run the local backend](local-backend.md) with Docker or a native process, create the first administrator and keep data between runs.
 - [Deploy the application](deployment.md) with static hosting, optional API requirements and release validation.
+- [Operate security controls](security.md) for mailbox proof, sharing, activity, retention, inference limits and image checks.
 - [Configure an installation](__to_reconciliate/site-configuration.md), [check analytics and privacy](__to_reconciliate/analytics.md) and [trace generation attempts](__to_reconciliate/observability.md).
 - [Try the public demo](__to_reconciliate/public-demo.md), [share a private project](__to_reconciliate/private-projects.md), [edit a layout](__to_reconciliate/apartment-editor.md) and [walk through it](__to_reconciliate/walkthrough.md).
 - [Generate objects in the workshop](__to_reconciliate/local-asset-workshop.md), [assemble a Blender scene](workflows/blender.md) and [capture README media](workflows/readme-media.md).
@@ -76,6 +77,7 @@ in draft until review.
 | SPEC-0008 | [Walk through a home](../specs/SPEC-0008-walkthrough/requirements.md) | draft | [Tasks and tests](../specs/SPEC-0008-walkthrough/tasks.md) |
 | SPEC-0009 | [Calibrate a private home from a furnished example](../specs/SPEC-0009-measured-home/requirements.md) | draft | [Tasks and tests](../specs/SPEC-0009-measured-home/tasks.md) |
 | SPEC-0010 | [Plan home purchases and renovation work](../specs/SPEC-0010-home-planning/requirements.md) | draft | [Tasks and tests](../specs/SPEC-0010-home-planning/tasks.md) |
+| SPEC-0011 | [Review security activity](../specs/SPEC-0011-security-activity/requirements.md) | draft | [Tasks and tests](../specs/SPEC-0011-security-activity/tasks.md) |
 
 ## Pending reconciliation
 

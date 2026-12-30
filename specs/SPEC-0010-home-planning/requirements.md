@@ -22,7 +22,7 @@ are outside this feature.
 
 | ID | Condition | Required result | Exception |
 | --- | --- | --- | --- |
-| R-01 | A member opens planning. | Use one list for the private project across floors and layouts. Apply the project permissions and save rules. | A separate project copy has its own list. |
+| R-01 | A member with planning access opens planning. | Use one list for the private project across floors and layouts. Apply the project permissions and save rules. | A separate project copy starts without the list if the member has no planning access. |
 | R-02 | An editor records a purchase or work. | Keep its name, room, category, quantity, unit, optional unit estimate, supplier, link and notes. Support changes, removal and search by room or category. | A price, a room and a model can be unknown. An explicit zero price means free. |
 | R-03 | An item is on the wishlist. | Keep it out of the budget and spending totals until the editor includes it. Moving an item keeps the same entry. | An item with actual spending must have that amount cleared before it can return to the wishlist. |
 | R-04 | A member reviews costs. | Use one currency for the plan. Sum quantity times unit estimate per included item. Keep actual amounts as line totals. For work in progress, project at least the spend to date. For completed work, use the actual total instead of the estimate. Show any balance or excess against an optional limit. | Flag unknown amounts. Keep known subtotals visible. Filters must leave the project totals intact. |
@@ -65,13 +65,20 @@ are outside this feature.
 
 - **Given** two members of a private project
 - **When** one saves while the other has an older draft
-- **Then** the older draft cannot overwrite that save. A viewer can inspect costs and cannot edit the plan. A nonmember cannot read it. Editing a project copy leaves the original intact.
+- **Then** the older draft cannot overwrite that save. A viewer with planning permission can inspect costs and cannot edit the plan. A nonmember cannot read it. Editing a project copy leaves the original intact.
+
+### AC-07 · Share only the design (R-01)
+
+- **Given** an editor works on a shared project with a budget
+- **When** the owner removes planning permission and the project refreshes
+- **Then** the editor cannot see the purchases, prices or suppliers.
+  The editor can still save design changes without changing the budget.
 
 ## Related features
 
 | Rule owner | Rule ID | Affected criteria here | Effect of a change |
 | --- | --- | --- | --- |
-| [SPEC-0002](../SPEC-0002-private-projects/requirements.md) | R-01, R-03, R-04 | AC-01 to AC-06 | Check access, copies, saves and revision conflicts. |
+| [SPEC-0002](../SPEC-0002-private-projects/requirements.md) | R-01, R-03, R-04, R-07 | AC-01 to AC-07 | Check access, copies, saves and revision conflicts. |
 | [SPEC-0005](../SPEC-0005-model-review/requirements.md) | R-03, R-04 | AC-01, AC-04 | Check catalog availability after model acceptance and preserve costs across design corrections. |
 | [SPEC-0006](../SPEC-0006-variants-layouts/requirements.md) | R-02, R-03 | AC-04, AC-05 | Check layout independence and the saved selection. |
 | [SPEC-0007](../SPEC-0007-furniture-placement/requirements.md) | R-01, R-02, R-03 | AC-04, AC-05 | Check model identity, ordinary placement locks and valid positions. |

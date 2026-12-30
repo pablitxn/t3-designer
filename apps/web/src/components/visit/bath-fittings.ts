@@ -22,7 +22,7 @@ export function vanityTop(parts: Parts, size: XYZ, bottom: number, extension: nu
   slab.closePath()
   const hole = new Path()
   hole.absarc(0, -.024, r, 0, Math.PI * 2, true)
-  slab.holes = [hole]
+  slab.holes.push(hole)
   parts.add(new ExtrudeGeometry(slab, { depth: .03, bevelThickness: .002, bevelSize: .0018, bevelSegments: 2, curveSegments: 28 })
     .rotateX(-Math.PI / 2).translate(0, h - .032, 0), terrazzo ? '#ffffff' : walnut, terrazzo ? 'terrazzo' : 'timber')
 }

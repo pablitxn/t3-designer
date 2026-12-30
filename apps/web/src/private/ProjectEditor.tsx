@@ -1,4 +1,4 @@
-import { lazy, memo, Suspense, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { lazy, memo, Suspense, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react'
 import { furnishedTemplate } from './survey/model'
 import { surveyCopy } from './survey/copy'
 import { ProjectAssetPicker } from './ProjectAssetPicker'
@@ -7,7 +7,8 @@ import { ProjectFoundations } from './ProjectFoundations'
 import { updateFoundationFloor } from '@t3-designer/scene-model/foundation-scenes'
 import { getFoundationsCopy } from './foundations-copy'
 import type { PrivateCopy } from './copy'
-import { mutate, PrivateApiError, request, type Project, type ProjectMember } from './api'
+import { Sharing } from './Sharing'
+import { mayViewBudget, mutate, PrivateApiError, request, type Project } from './api'
 import { button, Field, Feedback, input, muted, panel, primary } from './ui'
 import { useLocale } from '../i18n/useLocale'
 import { RouteLink } from './WorkspaceNavigation'
@@ -41,25 +42,6 @@ function DeferredDetails({ id, title, initiallyOpen = false, children }: {
 
 const readOnlyChange = () => undefined
 
-function Sharing({ project, c }: { project: Project; c: PrivateCopy }) {
-  const [members, setMembers] = useState<ProjectMember[] | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  useEffect(() => { const abort = new AbortController(); void request<{ members: ProjectMember[] }>(`/api/projects/${project.id}/members`, { signal: abort.signal }).then(data => setMembers(data.members)).catch(() => { if (!abort.signal.aborted) setError(c.shareFailed) }); return () => abort.abort() }, [project.id, c.shareFailed])
-  async function share(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); if (busy) return
-    const form = event.currentTarget; const data = new FormData(form); setBusy(true); setError('')
-    try { await mutate(`/api/projects/${project.id}/members`, { email: String(data.get('email')).trim(), role: data.get('role') }); const response = await request<{ members: ProjectMember[] }>(`/api/projects/${project.id}/members`); setMembers(response.members); form.reset() }
-    catch { setError(c.shareFailed) } finally { setBusy(false) }
-  }
-  async function remove(member: ProjectMember) {
-    if (busy) return; setBusy(true); setError('')
-    try { await mutate(`/api/projects/${project.id}/members/${member.userId}`, {}, 'DELETE'); setMembers(previous => previous?.filter(item => item.userId !== member.userId) ?? []) }
-    catch { setError(c.shareFailed) } finally { setBusy(false) }
-  }
-  return <section className={`${panel} tw:p-5`}><h2 className="tw:mt-0 tw:text-lg tw:font-medium">{c.shared}</h2><p className={`${muted} tw:text-xs tw:leading-6`}>{c.shareIntro}</p><form className="tw:flex tw:flex-col tw:gap-4" onSubmit={event => { void share(event) }}><Field label={c.memberEmail}><input className={input} name="email" type="email" required maxLength={254} disabled={busy} /></Field><Field label={c.access}><select className={input} name="role" disabled={busy}><option value="viewer">{c.viewer}</option><option value="editor">{c.editor}</option></select></Field><button className={button} disabled={busy}>{busy ? c.pending : c.addMember}</button></form><Feedback message={error} error />{members?.length === 0 && <p className={`${muted} tw:text-xs tw:leading-5`}>{c.noMembers}</p>}{members?.map(member => <div key={member.userId} className="tw:mt-4 tw:border-0 tw:border-t tw:border-solid tw:border-[var(--settings-border)] tw:pt-4"><p className="tw:mb-1 tw:break-all tw:text-sm">{member.email}</p><p className={`${muted} tw:mt-0 tw:text-xs`}>{c[member.role]}</p><button className={button} disabled={busy} onClick={() => { void remove(member) }}>{c.remove}</button></div>)}</section>
-}
-
 export default function ProjectEditor({ id, c }: { id: string; c: PrivateCopy }) {
   const { locale } = useLocale()
   const f = getFoundationsCopy(locale)
@@ -82,7 +64,11 @@ export default function ProjectEditor({ id, c }: { id: string; c: PrivateCopy })
   const [trialSelection, setTrialSelection] = useState<TrialSelection>()
   const { section, go, designVisited, targetId, sectionNav, showPlanning, showDesign } = useProjectNavigation(surveyDraft, planningDraft || editingCell)
   const walking = section === 'walkthrough'
-  const planning = section === 'planning'
+  const budget = !!project && mayViewBudget(project)
+  const planning = section === 'planning' && budget
+  useEffect(() => {
+    if (project && !budget && section === 'planning') showDesign()
+  }, [project, budget, section, showDesign])
   const generation = useRef(0)
   const denyAccess = useCallback(() => {
     generation.current++
@@ -97,12 +83,19 @@ export default function ProjectEditor({ id, c }: { id: string; c: PrivateCopy })
   // Opening a form must not cancel an in-flight permission check. Inspect
   // the latest draft status when the response arrives, even after a save.
   const refreshMember = useEffectEvent((current: Project) => {
-    if (current.role !== project?.role) {
+    const financialChange = project && mayViewBudget(current) !== mayViewBudget(project)
+    if (current.role !== project?.role || financialChange) {
       generation.current++
-      setDirty(false); setConflict(false); setNotice('')
+      setPlanningDraft(false); setEditingCell(false); setTrialSelection(undefined)
+      if (current.role !== project?.role) { setDirty(false); setConflict(false); setNotice('') }
     }
-    setProject(previous => previous && previous.role === current.role &&
-      (dirty || hasDraft || previous.revision >= current.revision) ? previous : current)
+    setProject(previous => {
+      if (!previous || previous.role !== current.role || (!dirty && !hasDraft && previous.revision < current.revision)) return current
+      if (!financialChange && previous.canDuplicate === current.canDuplicate) return previous
+      // Keep unrelated unsaved design edits, but drop stale financial data immediately.
+      return { ...previous, canDuplicate: current.canDuplicate, canViewBudget: current.canViewBudget,
+        planning: financialChange ? current.planning : previous.planning }
+    })
   })
   useEffect(() => {
     // An owner can archive or delete the open project in a different tab.
@@ -162,7 +155,7 @@ export default function ProjectEditor({ id, c }: { id: string; c: PrivateCopy })
     if (!project || busy || uploading || surveyDraft || !dirty || !project.name.trim()) return
     if (project.foundations && !ProjectFoundationsSchema.safeParse(project.foundations).success) { setError(f.invalidFields); return }
     setBusy(true); setError(''); setNotice(''); const version = generation.current
-    try { const data = await mutate<{ project: Project }>(`/api/projects/${id}`, { revision: project.revision, name: project.name.trim(), notes: project.notes, planning: project.planning, ...(project.scene ? { scene: project.scene } : {}), ...(project.foundations ? { foundations: project.foundations } : {}), ...(project.foundationModels?.levels.length ? { levels: project.foundationModels.levels, activeLevelId: project.foundationModels.activeLevelId } : {}) }, 'PUT'); if (generation.current === version) { setProject(data.project); setDirty(false); setConflict(false); setNotice(c.saved) } }
+    try { const data = await mutate<{ project: Project }>(`/api/projects/${id}`, { revision: project.revision, name: project.name.trim(), notes: project.notes, ...(budget ? { planning: project.planning } : {}), ...(project.scene ? { scene: project.scene } : {}), ...(project.foundations ? { foundations: project.foundations } : {}), ...(project.foundationModels?.levels.length ? { levels: project.foundationModels.levels, activeLevelId: project.foundationModels.activeLevelId } : {}) }, 'PUT'); if (generation.current === version) { setProject(data.project); setDirty(false); setConflict(false); setNotice(c.saved) } }
     catch (reason) {
       if (generation.current === version) {
         if (reason instanceof PrivateApiError && [403, 404].includes(reason.status)) {
@@ -192,7 +185,7 @@ export default function ProjectEditor({ id, c }: { id: string; c: PrivateCopy })
       initialTargetId={targetId} onCatalogChange={changeScene} onChange={next => change({ ...project, planning: next })}
       onKeep={(next, selection) => { setTrialSelection(selection); changeScene(next); showDesign() }} />
   const level = ready && (project.foundationModels?.levels.length ?? 0) > 1 && <Field label={f.level}><select className={input} value={project.foundationModels!.activeLevelId ?? ''} disabled={busy || conflict || walking || surveyDraft || proposalDraft || planningDraft} onChange={event => selectFloor(event.target.value)}>{project.foundationModels!.levels.map(level => <option key={level.id} value={level.id}>{level.name}</option>)}</select></Field>
-  const share = project.role === 'owner' && <Sharing project={project} c={c} />
+  const share = project.role === 'owner' && <Sharing id={project.id} c={c} />
   const metadata = <aside className="tw:grid tw:min-w-0 tw:items-start tw:gap-5 tw:md:grid-cols-2"><section className={`${panel} tw:p-5`}><h2 className="tw:mt-0 tw:text-lg tw:font-medium">{c.details}</h2><div className="tw:flex tw:flex-col tw:gap-5"><Field label={c.projectName}><input className={input} value={project.name} maxLength={120} required readOnly={!editable} disabled={busy || uploading || conflict} onChange={event => change({ ...project, name: event.target.value })} /></Field><Field label={c.notes} help={c.notesHelp}><textarea className={`${input} tw:min-h-36 tw:resize-y tw:font-[inherit]`} value={project.notes} maxLength={12000} placeholder={c.notesPlaceholder} readOnly={!editable} disabled={busy || uploading || conflict} onChange={event => change({ ...project, notes: event.target.value })} /></Field></div></section>{ready && scene && editable && <ProjectAssetPicker projectId={project.id} scene={scene} onChange={changeScene} disabled={busy || conflict} onBusyChange={setBusy} />}</aside>
   const workshops = (project.foundations || project.foundationModels) && <>
       {ready && project.foundations && <DeferredDetails title={f.reviewTitle}>
@@ -209,7 +202,7 @@ export default function ProjectEditor({ id, c }: { id: string; c: PrivateCopy })
       surveyDraft={surveyDraft} planningDraft={planningDraft} proposalDraft={proposalDraft} onProposalChange={setProposalDraft}
       save={disabled || surveyDraft || planningDraft || (!dirty && !editingCell) || !project.name.trim() ? undefined : () => { void save() }}
       details={metadata} tools={workshops} level={level} sharing={share} preloadPlan={HomePlanning.preload}
-      addToBudget={disabled ? undefined : additions => {
+      addToBudget={disabled || !budget ? undefined : additions => {
         const previous = project.planning ?? emptyPlan
         const fresh = additions.filter(row => !previous.items.some(item => item.id === row.id))
         const next = HomePlanSchema.safeParse({ ...previous, items: [...previous.items, ...fresh] })
@@ -222,8 +215,8 @@ export default function ProjectEditor({ id, c }: { id: string; c: PrivateCopy })
         {plan}
         {designVisited && <ApartmentEditor key={project.foundationModels?.activeLevelId ?? project.id}
           snapshot={scene} foundationModels={project.foundationModels} workspace={workspace} projectId={project.id}
-          planning={project.planning ?? emptyPlan} onBusyChange={setBusy} onCatalogChange={changeScene}
-          surveyDraft={surveyDraft} onSurveyDraft={setSurveyDraft} onPlan={showPlanning} trialSelection={trialSelection}
+          planning={budget ? project.planning ?? emptyPlan : emptyPlan} onBusyChange={setBusy} onCatalogChange={changeScene}
+          surveyDraft={surveyDraft} onSurveyDraft={setSurveyDraft} onPlan={budget ? showPlanning : undefined} trialSelection={trialSelection}
           readOnly={disabled} onChange={changeScene}
           building={<ProjectScene snapshot={scene} foundationModels={project.foundationModels} readOnly onChange={readOnlyChange} />}
           energy={<ProjectEnergy snapshot={scene} readOnly={disabled} onChange={changeScene} />}
@@ -254,9 +247,9 @@ export default function ProjectEditor({ id, c }: { id: string; c: PrivateCopy })
       <button type="button" aria-pressed={!planning} onClick={showDesign}>
         <StudioIcon name="plan" size={18} />{c.scene}
       </button>
-      <button type="button" disabled={surveyDraft} aria-pressed={planning} onPointerEnter={HomePlanning.preload} onFocus={HomePlanning.preload} onClick={() => showPlanning()}>
+      {budget && <button type="button" disabled={surveyDraft} aria-pressed={planning} onPointerEnter={HomePlanning.preload} onFocus={HomePlanning.preload} onClick={() => showPlanning()}>
         <StudioIcon name="calendar" size={18} />{c.planning}
-      </button>
+      </button>}
     </div>}
     {plan}
     {designVisited && <div className="tw:flex tw:flex-col tw:gap-5" style={planning ? { display: 'none' } : undefined}>

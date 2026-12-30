@@ -5,6 +5,7 @@ import { AvatarSettings, ProfileAvatar } from '../components/ProfileAvatar'
 import type { SettingsSection } from '../components/SettingsDialog'
 import type { CreditSummary } from './account-api'
 import { getAccountCopy } from './account-copy'
+import { securityCopy } from './security-copy'
 import { goTo, request, type AccountUser } from './api'
 import { getPrivateCopy } from './copy'
 import { getUsageCopy } from './usage-copy'
@@ -13,7 +14,7 @@ import { WorkspaceIcon } from './WorkspaceIcon'
 import { WorkshopSettings } from './WorkshopSettings'
 import './account-settings.css'
 
-const { ArchivedProjects, CreditWallet, People, UsagePage } = pages
+const { ArchivedProjects, CreditWallet, People, SecuritySettings, UsagePage } = pages
 
 type AccountProps = {
   user: AccountUser; language: string; linkedSection?: string
@@ -98,6 +99,8 @@ function AccountDialog({ user, language, linkedSection, initialSection, onClose,
   const a = getAccountCopy(language)
   const usage = getUsageCopy(language)
   const sections: SettingsSection[] = [
+    { id: 'security', label: securityCopy(language).title, icon: <WorkspaceIcon name="security" />,
+      content: <SecuritySettings key={user.id} user={user} language={language} /> },
     { id: 'archive', label: c.archivedProjects, description: c.archiveDescription, icon: <WorkspaceIcon name="archive" />,
       content: <ArchivedProjects c={c} language={language} /> },
     { id: 'generation', label: t('workshop.generation'), icon: <WorkspaceIcon name="assets" />,

@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useId, useState } from 'react'
 import { request } from './api'
 import { getUsageCopy, type UsageCopy } from './usage-copy'
+import { InferenceBudget } from './InferenceBudget'
 import { operationTokens, usageLinks, usagePeriod, usageQuery, type UsageCall, type UsageFilters, type UsageOperation, type UsageResponse } from './usage-api'
 import { button, Field, Feedback, input, muted, panel } from './ui'
 
@@ -90,6 +91,7 @@ export function UsagePage({ language }: { language: string }) {
     <Feedback message={invalidDates ? c.invalidDates : error} error />
     {loading && !invalidDates && <p role="status" className={`${muted} tw:text-sm`}>{c.loading}</p>}
     {data && <div aria-busy={loading}>
+      {data.dailyBudget && <InferenceBudget language={language} personal={data.dailyBudget} global={data.globalBudget} />}
       <p className={`${muted} tw:mb-4 tw:text-xs tw:leading-5`}>{c.totalsNote}</p>
       <div className="tw:grid tw:gap-4 tw:sm:grid-cols-2">
         <section className={`${panel} tw:p-5`} aria-label={c.credits}><h2 className={`${muted} tw:m-0 tw:text-sm tw:font-normal`}>{c.credits}</h2><p className="tw:mb-1 tw:mt-3 tw:text-3xl tw:font-medium" data-testid="usage-credits-consumed">{number(data.totals.creditsConsumed)}</p><p className={`${muted} tw:mb-4 tw:mt-0 tw:text-xs`}>{c.consumed}</p><p className="tw:mb-0 tw:text-xs tw:leading-6">{c.reserved}: {number(data.totals.creditsReserved)}<br />{c.refunded}: {number(data.totals.creditsRefunded)}</p></section>

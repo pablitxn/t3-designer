@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import sharp from 'sharp'
 import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -13,16 +14,18 @@ test('foundation visual turns dispatch to the local subscription with high reaso
   const directory = await mkdtemp(join(tmpdir(), 't3-codex-foundation-')), original = process.env
   try {
     const command = join(directory, 'fake-codex'), capture = join(directory, 'captured.json')
-    await writeFile(command, `#!${process.execPath}\nimport {writeFileSync} from 'node:fs';\nlet prompt='';process.stdin.on('data',chunk=>prompt+=chunk);process.stdin.on('end',()=>{writeFileSync(${JSON.stringify(capture)},JSON.stringify({args:process.argv.slice(2),prompt,apiKeyPresent:!!process.env.OPENAI_API_KEY,codexKeyPresent:!!process.env.CODEX_API_KEY,otherSecretPresent:!!process.env.DATABASE_URL}));process.stdout.write(JSON.stringify({type:'item.completed',item:{id:'reply',type:'agent_message',text:'{"summary":"Plano analizado"}'}})+'\\n');});\n`)
+    await writeFile(command, `#!${process.execPath}\nimport {writeFileSync,readFileSync} from 'node:fs';\nlet prompt='';process.stdin.on('data',chunk=>prompt+=chunk);process.stdin.on('end',()=>{writeFileSync(${JSON.stringify(capture)},JSON.stringify({args:process.argv.slice(2),prompt,image:readFileSync(process.argv[process.argv.indexOf('--image')+1]).toString('base64'),apiKeyPresent:!!process.env.OPENAI_API_KEY,codexKeyPresent:!!process.env.CODEX_API_KEY,otherSecretPresent:!!process.env.DATABASE_URL}));process.stdout.write(JSON.stringify({type:'item.completed',item:{id:'reply',type:'agent_message',text:'{"summary":"Plano analizado"}'}})+'\\n');});\n`)
     await chmod(command, 0o700)
     process.env = { ...original, NODE_ENV: 'development', T3_INFERENCE_PROVIDER: 'codex-local', T3_CODEX_BIN: command, T3_CODEX_MODEL: 'fixture-model', OPENAI_API_KEY: 'unused-test-secret', CODEX_API_KEY: 'unused-test-secret', DATABASE_URL: 'unused-test-secret' }
     let started = 0
     const imagePath = join(directory, 'private-plan.png')
+    await sharp({ create: { width: 5, height: 3, channels: 3, background: 'white' } })
+      .withMetadata({ orientation: 6, exif: { IFD0: { Make: 'PrivateCamera' } } }).toFile(imagePath)
     const answer = await runVisualTurn([{ type: 'text', text: 'Inspect this floor plan and return its summary.' }, { type: 'local_image', path: imagePath }], outputSchema,
       { ...options(), workingDirectory: directory, reasoningEffort: 'high', maxOutputTokens: 24000, timeoutMs: 30 * 60_000, onInference: () => started++ }, false,
       (async () => { throw new Error('Hosted API must not be called for subscription inference') }) as typeof fetch)
     assert.equal(answer, '{"summary":"Plano analizado"}'); assert.equal(started, 1)
-    const captured = JSON.parse(await readFile(capture, 'utf8')) as { args: string[]; prompt: string; apiKeyPresent: boolean; codexKeyPresent: boolean; otherSecretPresent: boolean }
+    const captured = JSON.parse(await readFile(capture, 'utf8')) as { args: string[]; prompt: string; image: string; apiKeyPresent: boolean; codexKeyPresent: boolean; otherSecretPresent: boolean }
     assert.match(captured.prompt, /floor plan/)
     assert.equal(captured.apiKeyPresent, false); assert.equal(captured.codexKeyPresent, false); assert.equal(captured.otherSecretPresent, false)
     assert.ok(captured.args.includes('model_reasoning_effort="high"'))
@@ -33,7 +36,13 @@ test('foundation visual turns dispatch to the local subscription with high reaso
     assert.ok(captured.args.includes('read-only'))
     assert.ok(captured.args.includes('approval_policy="never"'))
     assert.ok(captured.args.includes('--ephemeral')); assert.ok(captured.args.includes('--ignore-user-config'))
-    assert.ok(captured.args.includes(imagePath))
+    assert.ok(captured.args.includes('--image'))
+    assert.ok(!captured.args.includes(imagePath))
+    const staged = captured.args[captured.args.indexOf('--image') + 1]
+    assert.match(staged, /t3-inference-.*\.png$/)
+    const meta = await sharp(Buffer.from(captured.image, 'base64')).metadata()
+    assert.deepEqual([meta.width, meta.height, meta.exif, meta.orientation], [3, 5, undefined, undefined])
+    await assert.rejects(readFile(staged), { code: 'ENOENT' })
     assert.equal(captured.args.some(argument => /max_output_tokens/.test(argument)), false, 'the SDK has no supported token-budget option; do not invent a flag')
   } finally { process.env = original; await rm(directory, { recursive: true, force: true }) }
 })

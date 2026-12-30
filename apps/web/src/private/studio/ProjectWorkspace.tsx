@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { useLocale } from '../../i18n/useLocale'
-import type { Project } from '../api'
+import { mayViewBudget, type Project } from '../api'
 import { getPrivateCopy } from '../copy'
 import { RouteLink } from '../WorkspaceNavigation'
 import { surveyCopy } from '../survey/copy'
@@ -82,7 +82,7 @@ export function ProjectWorkspace({ section, go, project, dirty, busy, save, erro
           <span className="project-id">{project.name}<small title={active}>{s.layout} · {active}</small></span><Icon name="down" size={15} />
         </Button>
       </div>
-      <nav aria-label={s.sections}>{(Object.keys(tabs) as (keyof typeof tabs)[]).map(key =>
+      <nav aria-label={s.sections}>{(Object.keys(tabs) as (keyof typeof tabs)[]).filter(key => key !== 'planning' || mayViewBudget(project)).map(key =>
         <Button key={key} active={view === key} disabled={locked && key !== view}
           onPointerEnter={key === 'planning' ? preloadPlan : undefined} onFocus={key === 'planning' ? preloadPlan : undefined}
           onClick={() => navigate(key)}>{tabs[key]}{key === 'renovations' && proposalDraft && <i title={s.reviewDraft} />}</Button>
@@ -101,7 +101,7 @@ export function ProjectWorkspace({ section, go, project, dirty, busy, save, erro
       </div>
     </header>}
     <div className="studio-main">
-      {children({ section, go, projectName: project.name, role: project.role,
+      {children({ section, go, projectName: project.name, role: project.role, canViewBudget: mayViewBudget(project),
         showPermissions: sharing ? () => setPanel('share') : undefined, layouts: panel === 'layouts', showLayouts, showTools, save, previewName: setPreviewName, addToBudget, onProposalChange })}
     </div>
     {panel === 'menu' && <Modal title={project.name} className="side" close={close}>

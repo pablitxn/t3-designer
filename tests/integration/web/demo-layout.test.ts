@@ -191,7 +191,7 @@ test('the demo catalog adds only the latest drafts, with separate footprints ins
   assert.equal(defaultAdded.length, 12)
   assert.ok(defaultAdded.includes(chair.id) && defaultAdded.includes(bed.id))
   assert.ok(!defaultAdded.includes(optionalChair.id))
-  const footprints = []
+  const footprints: { id: string; x: number; z: number; width: number; depth: number }[] = []
   for (const entry of demoFixtureCatalog) {
     assert.deepEqual(AssetSchema.parse(entry.asset), entry.asset)
     assert.deepEqual(FixtureSchema.parse(entry.fixture), entry.fixture)

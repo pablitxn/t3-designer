@@ -12,7 +12,7 @@ to share a project.
 
 ## Scope
 
-This spec covers registration, account activation and return sign-in.
+This spec covers registration, account activation, email verification and return sign-in.
 It includes personal invitations and shared invitation links. The public
 demo is available without an account. The first administrator account,
 password recovery, billing and project permissions are outside this scope.
@@ -28,6 +28,7 @@ New members need a valid invitation to create a private account (R-04).
 | R-03 | The sender creates a shared link. | Each new account uses one place. The sender sets the number of places and an expiry period of 1 to 30 days. | A failed attempt to create an account leaves the place available. |
 | R-04 | A person opens or accepts an invitation. | The invitation must still be valid. The sender must still have permission to invite. | An expired, revoked or fully used link cannot create an account. |
 | R-05 | A person accepts a valid invitation with a name, email address and password. | T3 creates the account and opens its empty workspace. The person can sign in again with the email address and password. | Activation grants no access to the sender's projects. |
+| R-06 | A member wants to verify an email address. | Require a single-use code sent to that address. Accept it for 15 minutes. | A personal invitation and an active session alone do not verify an address. Without automatic delivery an operator can send the code to that mailbox. |
 
 ### Invitation limits (R-01, R-03)
 
@@ -76,6 +77,13 @@ use no places.
 - **When** the recipient activates an account, signs out and signs in again
 - **Then** the recipient can use T3 without the invitation. The sender's
   project remains private until its owner shares it.
+
+### AC-06 · Verify the address for sharing (R-06)
+
+- **Given** a member has activated an account and has access to its mailbox
+- **When** the member enters the current code in Security
+- **Then** T3 marks the address as verified. This action grants no project access.
+  A canceled, replaced, expired or previously used code does not work.
 
 ## Related features
 

@@ -56,12 +56,12 @@ function polygonShape(points: Point2D[], holes: Point2D[][] = []) {
   const shape = new Shape()
   points.forEach(([x, z], index) => index ? shape.lineTo(x, -z) : shape.moveTo(x, -z))
   shape.closePath()
-  shape.holes = holes.filter(points => points.length >= 3).map(points => {
+  shape.holes.push(...holes.filter(points => points.length >= 3).map(points => {
     const hole = new Path()
     points.forEach(([x, z], index) => index ? hole.lineTo(x, -z) : hole.moveTo(x, -z))
     hole.closePath()
     return hole
-  })
+  }))
   return shape
 }
 

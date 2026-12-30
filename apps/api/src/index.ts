@@ -13,6 +13,9 @@ import { AssetWorker, blenderBinary, blenderEnvironment, createRenderer } from '
 import { runtimeConfig } from './config.ts'
 import { openAppDatabase } from './app-database.ts'
 import { createAccounts } from './accounts.ts'
+import { verificationSender } from './email-verification.ts'
+import { pruneAccountDeliveries } from './account-delivery.ts'
+import { pruneAccountData, reportSecurity } from './security-events.ts'
 import { createProjects } from './projects.ts'
 import { BillingService, migrateBilling } from './billing.ts'
 import { GenerationCredits } from './generation-credits.ts'
@@ -38,12 +41,20 @@ async function main() {
   }
   const { directory, port } = config
   const database = openAppDatabase({ url: config.databaseURL, sqlitePath: resolve(config.accountDirectory, 'accounts.sqlite') })
-  const accounts = await createAccounts({ database, baseURL: config.publicURL, secret: config.secret, production: config.production, trustedProxyIPs: config.trustedProxyIPs, creditConfig: config.creditConfig })
+  const accounts = await createAccounts({ database, baseURL: config.publicURL, secret: config.secret, production: config.production, trustedProxyIPs: config.trustedProxyIPs, creditConfig: config.creditConfig, sendVerification: verificationSender(process.env) })
+  await pruneAccountData(database)
+  await pruneAccountDeliveries(config.accountDirectory)
   const releaseLock = acquireLibraryLock(directory)
   const telemetry = configureTelemetry()
   const store = new AssetStore(resolve(directory, 'library.sqlite'))
   store.recoverInterrupted()
-  const usage = new UsageStore(resolve(directory, 'usage.sqlite'))
+  const usage = new UsageStore(resolve(directory, 'usage.sqlite'), {
+    policy: config.budgetPolicy,
+    warn: ({ action, userId }) => {
+      console.warn('Hosted inference budget', action, userId ? 'account' : 'global')
+      void reportSecurity(database.db, { action, targetId: userId }, action === 'budget.block' ? 'denied' : 'success')
+    },
+  })
   usage.recoverInterrupted()
   const credits = accounts.credits
   await migrateBilling(database)
@@ -56,7 +67,9 @@ async function main() {
     database, accounts, bundledScenePath: resolve(root, 'assets/scenes/t3-project.json'),
     purgeProjectData: async (projectId): Promise<boolean> => {
       store.detachProject(projectId)
-      return foundationAgent.purgeProject(projectId)
+      const done = await foundationAgent.purgeProject(projectId)
+      if (!done) return false
+      return projectGenerations.purgeProject(projectId)
     },
     validatePlanReference: async (_user, projectId, referenceId) => store.hasProjectReference(projectId, referenceId)
       && !!await references.get(referenceId) && !!await references.file(referenceId),
@@ -93,6 +106,7 @@ async function main() {
   })
   const projectGenerations = new ProjectGenerations({ usage, path: resolve(directory, 'project-generations.sqlite'), database, credits, store, projects, enabled: config.generation.enabled && inferenceProvider() === 'openai', limits: config.generation })
   await projectGenerations.recover()
+  await projectGenerations.pruneHistory()
   const foundationAgent = new FoundationAgent({ usage,
     path: resolve(directory, 'foundation-agent.sqlite'), database, credits, store, projects,
     timeoutMs: config.foundationTimeoutMs,
@@ -145,11 +159,19 @@ async function main() {
     void projects.flushProjectCleanup().catch(() => console.error('Project cleanup deferred until reconciliation'))
   }, 30000)
   reconciliation.unref()
+  const retention = setInterval(() => {
+    try { usage.budget?.prune() } catch { console.error('Inference budget cleanup temporarily unavailable') }
+    void pruneAccountData(database).catch(() => console.error('Account retention temporarily unavailable'))
+    void pruneAccountDeliveries(config.accountDirectory).catch(() => console.error('Account delivery cleanup temporarily unavailable'))
+    void projectGenerations.pruneHistory().catch(() => console.error('Generation retention temporarily unavailable'))
+  }, 3600_000)
+  retention.unref()
   let closing = false
   const close = async () => {
     if (closing) return
     closing = true
     clearInterval(reconciliation)
+    clearInterval(retention)
     await Promise.all([
       new Promise<void>((done) => server.close(() => done())),
       worker.close(), projectGenerations.close(), foundationAgent.close(),

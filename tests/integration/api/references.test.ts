@@ -1,12 +1,86 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, readdir, rm, symlink } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises'
+import sharp from 'sharp'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { ReferenceLibrary, imageFormat, isPublicAddress, productImages } from '../../../apps/api/src/references.ts'
 import { ensureLibraryCapacity } from '../../../apps/api/src/storage-capacity.ts'
 
-const pixel = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aD1sAAAAASUVORK5CYII=', 'base64')
+const pixel = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADElEQVQImWP4//8/AAX+Av5Y8msOAAAAAElFTkSuQmCC', 'base64')
+
+async function taggedPlan(format: 'png' | 'jpeg' | 'webp') {
+  const width = 168, height = 87, pixels = Buffer.alloc(width * height * 3, 255)
+  // Fine, asymmetric, one-pixel plan lines make rotation and resolution loss observable.
+  for (let x = 7; x < 97; x += 3) for (let y = 16; y < 51; y++) pixels.fill(0, (width * y + x) * 3, (width * y + x + 1) * 3)
+  return sharp(pixels, { raw: { width, height, channels: 3 } }).withMetadata({
+    orientation: 6, exif: { IFD0: { Make: 'PrivateCamera' }, IFD3: { GPSLatitudeRef: 'N', GPSLatitude: '12/1 34/1 56/1' } },
+  }).withXmp('<x:xmpmeta>PrivateLocation</x:xmpmeta>').toFormat(format).toBuffer()
+}
+
+for (const format of ['jpeg', 'png', 'webp'] as const) {
+  test('private ' + format + ' uploads strip GPS, camera and XMP before storage and visual inference', async t => {
+    const directory = await mkdtemp(join(tmpdir(), 't3-reference-metadata-'))
+    t.after(() => rm(directory, { recursive: true, force: true }))
+    const input = await taggedPlan(format), tagged = await sharp(input).metadata()
+    assert.ok(tagged.exif && tagged.exif.includes('PrivateCamera') && tagged.xmp?.includes('PrivateLocation'))
+    assert.ok(tagged.exif.includes(Buffer.from([0x25, 0x88])) || tagged.exif.includes(Buffer.from([0x88, 0x25])))
+    assert.equal(tagged.orientation, 6)
+    const library = new ReferenceLibrary(directory)
+    const ref = await library.upload({ name: 'sensitive-filename', dataUrl: 'data:image/' + format + ';base64,' + input.toString('base64') })
+    const prepared = await library.prepare({ notes: '', referenceImageIds: [ref.id] }, directory, { signal: new AbortController().signal })
+    assert.equal(prepared.images.length, 1)
+    assert.ok(!JSON.stringify(prepared.images).includes('sensitive-filename'))
+    const { path } = prepared.images[0]
+    assert.equal(path, (await library.file(ref.id))?.path)
+    assert.equal((await stat(path)).mode & 0o777, 0o600)
+    const encoded = await readFile(path), meta = await sharp(encoded).metadata()
+    assert.equal(meta.format, format)
+    assert.deepEqual([meta.width, meta.height], [87, 168])
+    assert.deepEqual([meta.exif, meta.orientation, meta.xmp, meta.iptc, meta.icc], Array(5).fill(undefined))
+    assert.ok(!encoded.includes('PrivateCamera') && !encoded.includes('PrivateLocation'))
+    const original = await sharp(input).autoOrient().removeAlpha().raw().toBuffer()
+    const clean = await sharp(encoded).removeAlpha().raw().toBuffer()
+    assert.equal(clean.length, original.length)
+    const error = clean.reduce((sum, value, index) => sum + Math.abs(value - original[index]), 0) / clean.length
+    assert.ok(error < 2)
+    assert.equal((await readdir(join(directory, 'references'))).length, 2)
+  })
+}
+
+test('legacy images get a single protected derivative and never fall back to the original', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 't3-reference-legacy-'))
+  t.after(() => rm(directory, { recursive: true, force: true }))
+  const folder = join(directory, 'references')
+  await mkdir(folder)
+  const id = randomUUID(), original = await taggedPlan('jpeg')
+  await writeFile(join(folder, id + '.jpg'), original)
+  await writeFile(join(folder, id + '.json'), JSON.stringify({ id, name: 'legacy', filename: id + '.jpg', mime: 'image/jpeg', url: '/api/references/' + id + '/image' }))
+  const full = new ReferenceLibrary(directory, { beforeSave: async () => { throw new Error('No capacity') } })
+  assert.equal(await full.file(id), null)
+  let saves = 0
+  const library = new ReferenceLibrary(directory, { beforeSave: async () => { saves++ } })
+  const files = await Promise.all([library.file(id), library.file(id)])
+  assert.equal(saves, 1)
+  assert.deepEqual(files[0], files[1])
+  const image = files[0]!
+  assert.notEqual(image.path, join(folder, id + '.jpg'))
+  assert.equal((await sharp(image.path).metadata()).exif, undefined)
+  assert.deepEqual(await readFile(join(folder, id + '.jpg')), original)
+  assert.deepEqual(await new ReferenceLibrary(directory).file(id), image)
+  await rm(image.path)
+  await symlink(join(folder, id + '.jpg'), image.path)
+  assert.equal(await library.file(id), null)
+})
+
+test('a recognizable PNG header with corrupt pixels cannot be shared', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 't3-reference-invalid-'))
+  t.after(() => rm(directory, { recursive: true, force: true }))
+  const library = new ReferenceLibrary(directory)
+  await assert.rejects(library.upload({ name: 'bad.png', dataUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aD1sAAAAASUVORK5CYII=' }))
+  assert.deepEqual(await readdir(directory), [])
+})
 
 test('parallel reference uploads serialize budget checks and reject without leaving partial files', async t => {
   const directory = await mkdtemp(join(tmpdir(), 't3-reference-capacity-'))

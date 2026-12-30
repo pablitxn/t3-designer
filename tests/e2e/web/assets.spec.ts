@@ -51,7 +51,7 @@ for (const width of [320, 893]) test(`generation status and balances live inside
   await expect(submit).toBeDisabled()
   await expect(submit).toHaveText('')
   await expect(creator).not.toContainText(/créditos/i)
-  await expect(submit).toHaveAccessibleDescription('Consultá la disponibilidad en Configuración.')
+  await expect(submit).toHaveAccessibleDescription('Consultá la disponibilidad en Configuración. Al generar o reintentar, OpenAI recibe el enlace, las notas, las fotos y los renders para modelar y revisar el objeto. Se pueden consultar los enlaces de producto.')
   await expect(creator.getByRole('button', { name: /Configuración|Costo de generación/ })).toHaveCount(0)
   for (const message of messages) await expect(page.getByText(message)).toHaveCount(0)
   await url.fill(productUrl)

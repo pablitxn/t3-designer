@@ -20,16 +20,25 @@ Check access before sharing, after each role change and after removal.
 Keep the original project and a viewer's copy open under separate IDs.
 Check both the controls on screen and the saved data.
 
+The [sharing form](../../apps/web/src/private/Sharing.tsx) starts with
+both optional rights off. When editing a member it shows the saved choices.
+The [migration](../../apps/api/src/app-database.ts) gives both rights to
+members who joined before the change. It runs once per column. Serialize
+grants, revocation, copies and saves for the same project. Keep plan
+images available through the project route after metadata removal.
+
 ## Tasks
 
 - [x] **T-01** · Create a private project and reopen it after saving. (AC-01)
-- [x] **T-02** · Share with an active account using the default role. (AC-02)
+- [x] **T-02** · Share with a verified active account using the default role. (AC-02)
 - [x] **T-03** · Try to share with an unknown email address. (AC-03)
 - [x] **T-04** · Change the viewer to an editor and check the saved notes. (AC-04)
 - [x] **T-05** · Try to replace a newer save with an older revision. (AC-05)
 - [x] **T-06** · Check the original and the copy after access ends. (AC-06)
 - [x] **T-07** · Migrate existing projects, restrict access to active projects and expose the owner's archive in account settings. (AC-07)
 - [x] **T-08** · Require the project name and revision on deletion, remove its grants and clean up its project history. (AC-08)
+- [x] **T-09** · Preserve earlier grants, check mailbox proof and separate planning from copy rights. (AC-09, AC-10)
+- [x] **T-10** · Re-encode plan images and test old and new uploads. (AC-11)
 
 ## Technical acceptance criteria
 
@@ -40,9 +49,12 @@ Check both the controls on screen and the saved data.
 | TC-03 | AC-03 | Submit an unknown email in the sharing form. | The owner sees an error. The service creates no membership. |
 | TC-04 | AC-04 | Set the same member's role to `editor`. Save notes and try to change a role as that editor. | The notes persist. The membership request returns 403. |
 | TC-05 | AC-05 | Submit two different edits with the same revision. | The first save advances the revision once. The second returns 409. Reload shows the first edit. |
-| TC-06 | AC-06 | Duplicate as a viewer. Remove the viewer from the original. | The original and its plan return 404. The copy has a different owner and its plan returns 200. |
+| TC-06 | AC-06 | Duplicate as a viewer with copy permission. Remove the viewer from the original. | The original and its plan return 404. The copy has a different owner and its plan returns 200. |
 | TC-07 | AC-07 | Archive and restore a shared project using the current revision. Check the directory, direct reads and writes in each role. | Only the owner sees the archive entry. Both transitions advance the revision. The restored plan and permissions match the saved state. An earlier save returns 409. |
 | TC-08 | AC-08 | Submit a missing or incorrect name, a stale revision and a valid confirmation. Repeat from the archive and try as a non-owner. | Only an exact match from the owner on the current revision removes that ID. Memberships and checkpoints disappear with the project. Local cleanup can retry without affecting copies. |
+| TC-09 | AC-09 | Migrate twice. Add an unverified account, lower its existing role and try increasing its rights. | Earlier rights survive once. A reduction persists. A new or broader grant returns 422 until verification. |
+| TC-10 | AC-10 | Test all combinations of copy and budget permissions. | No copy permission returns 403. A permitted copy omits planning unless the source grant includes it. |
+| TC-11 | AC-11 | Fetch new images and legacy derivatives. Test decoding failure. | Authorized reads return oriented pixels without EXIF, GPS, XMP or IPTC. Failed normalization never returns the source bytes. |
 
 ## Verification
 
@@ -77,3 +89,12 @@ cases in `project-management.spec.ts` passed in Chromium, including the
 320 px and 893 px layouts, mouse, keyboard and touch access to the menu,
 archive links and signing back in after a session expires.
 These checks cover local behavior. Production deployment remains unverified.
+
+### Security regression checks
+
+The requester confirmed the migration policy on 2026-12-29. Preserve current
+access. Apply the new rules to new grants and increases in access. See the
+[account and project suite](../../tests/integration/api/accounts-projects.test.ts)
+for SQLite and PostgreSQL coverage. Run `pnpm test:accounts` with disposable
+accounts for browser coverage. The [rollout guide](../../docs/security.md)
+describes the operational limits and the remaining work.

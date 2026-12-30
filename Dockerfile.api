@@ -1,11 +1,12 @@
 # Local development image. Preserve the workspace layout so Node can resolve
 # packages that export TypeScript source from outside node_modules.
-# Same Node 24/linux-amd64 base already pinned by the quality job.
-ARG NODE_IMAGE=node:24.22.1-bookworm@sha256:6449e19d8184d84062525b6a7524def03146c2cb04a7f08b076680d0e8e4240a
-ARG NODE_RUNTIME_IMAGE=node:24.22.1-bookworm-slim@sha256:55fb5f5a527ea2c5c4a95f963e48ef90aa38c7b346054fdc8ee9957a2b55d205
+# Same Node 26/linux-amd64 base already pinned by the quality job.
+ARG NODE_IMAGE=node:26.15.1-bookworm@sha256:46b1474ea201f33d5e7e48161021d9951de265d886ec0e638ebfb430ac3e84be
+ARG NODE_RUNTIME_IMAGE=node:26.15.1-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214
+ARG RUNTIME_IMAGE=ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
 FROM ${NODE_IMAGE} AS dependencies
 WORKDIR /app
-RUN corepack enable && corepack prepare pnpm@12.15.0 --activate
+RUN npm install --global --ignore-scripts pnpm@12.31.0
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/api/package.json apps/api/package.json
 COPY packages/asset-schema/package.json packages/asset-schema/package.json
@@ -14,7 +15,7 @@ COPY packages/scene-schema/package.json packages/scene-schema/package.json
 COPY packages/geometry/package.json packages/geometry/package.json
 RUN pnpm --filter @t3-designer/api... install --prod --frozen-lockfile --ignore-scripts
 
-# Official Blender 5.2.3 LTS, matching the authored recipes and local renderer.
+# Official Blender 5.2.6 LTS, matching the authored recipes and local renderer.
 # Download tools/archive stay in this stage; the pinned checksum is checked
 # before extraction. This image uses linux/amd64.
 FROM ${NODE_RUNTIME_IMAGE} AS blender
@@ -22,16 +23,23 @@ RUN test "$(dpkg --print-architecture)" = amd64 \
     && apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl xz-utils \
     && curl --fail --location --retry 3 --proto '=https' --tlsv1.2 \
-       https://download.blender.org/release/Blender5.2/blender-5.2.3-linux-x64.tar.xz \
+       https://download.blender.org/release/Blender5.2/blender-5.2.6-linux-x64.tar.xz \
        --output /tmp/blender.tar.xz \
-    && echo '78486c018b4443efe5e75ab54c290ed8c15abafd249b862c2c9ce2530a918eec  /tmp/blender.tar.xz' | sha256sum --check --strict \
+    && echo 'cb46b4a3f2cb033e4a1813d024ca5b184bd8738194e5aca8e6d313cd8a4cde4e  /tmp/blender.tar.xz' | sha256sum --check --strict \
     && mkdir /opt/blender \
     && tar -xJf /tmp/blender.tar.xz --strip-components=1 -C /opt/blender \
     && rm /tmp/blender.tar.xz
 
+# These are complete optional packages, including their vendored dependencies.
+# The offline renderer never installs extensions, downloads data or builds docs.
+RUN cd /opt/blender/5.2/python/lib/python3.13/site-packages \
+    && rm -rf ../ensurepip pip pip-*.dist-info setuptools setuptools-*.dist-info \
+        distutils-precedence.pth _distutils_hack pkg_resources docutils docutils-*.dist-info \
+        requests requests-*.dist-info idna idna-*.dist-info urllib3 urllib3-*.dist-info
+
 # Only shared libraries required by the headless renderer; no build toolchain,
 # browser, remote shell, generated Python code or operator auth files are shipped.
-FROM ${NODE_RUNTIME_IMAGE}
+FROM ${RUNTIME_IMAGE}
 ARG OCI_REVISION=dev
 ARG OCI_SOURCE=""
 LABEL org.opencontainers.image.title="T3 Designer API" \
@@ -48,8 +56,16 @@ ENV NODE_ENV=development \
     BLENDER_BIN=/opt/blender/blender \
     PYTHONDONTWRITEBYTECODE=1
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates libx11-6 libxxf86vm1 libxfixes3 libxi6 libxkbcommon0 libsm6 libice6 libgl1 libegl1 libxrender1 libdbus-1-3 libgomp1 \
+    && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates libatomic1 libx11-6 libxxf86vm1 libxfixes3 libxi6 libxkbcommon0 libsm6 libice6 libgl1 libegl1 libxrender1 libdbus-1-3 libgomp1 \
     && rm -rf /var/lib/apt/lists/*
+# The Ubuntu base also ships a standalone service manager outside dpkg.
+# This image starts a single Node process directly.
+RUN rm -f /usr/bin/pebble && rm -rf /var/lib/pebble
+# Only the official Node executable is needed at runtime. Package managers and
+# the build environment stay in earlier stages.
+COPY --from=blender /usr/local/bin/node /usr/local/bin/node
+RUN node --version
 COPY --from=blender /opt/blender /opt/blender
 RUN /opt/blender/blender --background --factory-startup --version
 COPY --from=dependencies /app/node_modules ./node_modules

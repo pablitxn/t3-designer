@@ -3,6 +3,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { isIP } from 'node:net'
 import { inferenceProvider, workshopPolicy } from './openai.ts'
+import { budgetPolicy } from './inference-budget.ts'
 import { DEFAULT_FOUNDATION_TIMEOUT_MS, validateFoundationTimeoutMs } from './foundation-limits.ts'
 
 export async function runtimeConfig(root: string) {
@@ -84,5 +85,5 @@ export async function runtimeConfig(root: string) {
   }
   if (billingMode === 'sandbox' && (!billing.accessToken || !billing.webhookSecret || billing.webhookSecret.length < 32 || !billing.payerEmail || origin.protocol !== 'https:')) throw new Error('Mercado Pago sandbox requiere credenciales de prueba, firma webhook, email comprador de prueba y HTTPS.')
   const libraryMaxBytes = limit('T3_LIBRARY_MAX_MIB', 1536) * 1024 * 1024
-  return { foundationTimeoutMs, libraryMaxBytes, creditConfig, billing, directory, accountDirectory, host, port, publicURL: origin.origin, secret, production, generation, trustedProxyIPs, databaseURL: process.env.T3_DATABASE_URL }
+  return { foundationTimeoutMs, libraryMaxBytes, creditConfig, billing, directory, accountDirectory, host, port, publicURL: origin.origin, secret, production, generation, trustedProxyIPs, databaseURL: process.env.T3_DATABASE_URL, budgetPolicy: budgetPolicy(process.env) }
 }

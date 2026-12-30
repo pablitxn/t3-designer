@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import sharp from 'sharp'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -12,7 +13,9 @@ test('public provider only submits bounded structured hosted requests without in
   const directory = await mkdtemp(join(tmpdir(), 't3-openai-'))
   t.after(async () => { if (before === undefined) delete process.env.OPENAI_API_KEY; else process.env.OPENAI_API_KEY = before; await rm(directory, { recursive: true, force: true }) })
   const path = join(directory, 'photo.png')
-  await writeFile(path, Buffer.from('test-image'))
+  await sharp({ create: { width: 4, height: 2, channels: 3, background: 'white' } })
+    .withMetadata({ orientation: 6, exif: { IFD0: { Make: 'PrivateCamera' }, IFD3: { GPSLatitudeRef: 'N', GPSLatitude: '12/1 34/1 56/1' } } })
+    .toFile(path)
   let calls = 0, started = 0
   const options = { signal: new AbortController().signal, workingDirectory: directory, onProgress() {}, onInference: () => started++ }
   const fetcher = (async (url, init) => {
@@ -28,10 +31,15 @@ test('public provider only submits bounded structured hosted requests without in
     assert.equal(body.max_tool_calls, 6)
     assert.equal(body.text.format.type, 'json_schema')
     assert.equal(body.text.format.strict, true)
-    assert.match(body.input[0].content[1].image_url, /^data:image\/png;base64,/)
+    const image = body.input[0].content[1].image_url
+    assert.match(image, /^data:image\/png;base64,/)
+    const meta = await sharp(Buffer.from(image.split(',')[1], 'base64')).metadata()
+    assert.deepEqual([meta.width, meta.height, meta.exif, meta.orientation, meta.icc], [2, 4, undefined, undefined, undefined])
     return new Response(JSON.stringify({ status: 'completed', error: null, output: [{ type: 'message', content: [{ type: 'output_text', text: '{"ok":true}' }] }] }))
   }) as typeof fetch
   assert.equal(await openaiVisualTurn([{ type: 'text', text: 'data' }, { type: 'local_image', path }], { type: 'object' }, options, true, fetcher), '{"ok":true}')
+  await writeFile(path, 'unreadable image')
+  await assert.rejects(openaiVisualTurn([{ type: 'local_image', path }], {}, options, false, fetcher))
   assert.equal(started, 1); assert.equal(calls, 1)
   await openaiVisualTurn([], {}, { ...options, reasoningEffort: 'high', maxOutputTokens: 24000 }, false, (async (_url, init) => {
     const body = JSON.parse(String(init?.body))

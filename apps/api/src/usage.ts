@@ -4,6 +4,7 @@ import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { AccountError } from './account-error.ts'
+import { InferenceBudget, type BudgetPolicy, type BudgetWarning, type CallAllowance } from './inference-budget.ts'
 import type { AppDatabase } from './app-database.ts'
 import type { CreditKind } from './credits.ts'
 import { isTelemetryEnabled, recordCallTrace, recordOperationOutcome, recordOperationTrace, withOperationTrace } from './telemetry.ts'
@@ -44,7 +45,8 @@ export function responsesUsage(raw: unknown): Tokens {
 /** Only explicit metadata and numeric usage enter this DB: never provider payloads. */
 export class UsageStore {
   private db: DatabaseSync
-  constructor(path: string) {
+  readonly budget?: InferenceBudget
+  constructor(path: string, guard?: { policy: BudgetPolicy; warn: (warning: BudgetWarning) => void }) {
     if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true })
     this.db = new DatabaseSync(path)
     this.db.exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
@@ -52,6 +54,10 @@ export class UsageStore {
       CREATE INDEX IF NOT EXISTS usage_operation_user ON model_usage_operation(user_id);
       CREATE TABLE IF NOT EXISTS model_usage_call(id TEXT PRIMARY KEY,operation_id TEXT NOT NULL,document TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS usage_call_operation ON model_usage_call(operation_id);`)
+    if (guard) {
+      this.budget = new InferenceBudget(this.db, guard.policy, guard.warn)
+      this.budget.prune()
+    }
   }
   operation(input: UsageOperationMetadata): void {
     // Whitelist every field; callers may carry entire jobs or private prompts.
@@ -88,10 +94,21 @@ export class UsageStore {
     this.db.prepare('UPDATE model_usage_operation SET document=? WHERE id=?').run(JSON.stringify(updated), operationId)
     recordOperationTrace(updated)
   }
-  begin(operationId: string, provider: Provider, stage: UsageStage, iteration: number, requestedModel: string | null): UsageCall {
-    if (!this.db.prepare('SELECT id FROM model_usage_operation WHERE id=?').get(operationId)) throw new Error('Usage operation must be persisted before model inference')
+  /** Preserve accounting identifiers and measurements without a deleted project's label or links. */
+  forgetProject(projectId: string) {
+    this.db.prepare(`UPDATE model_usage_operation
+      SET document = json_set(document, '$.projectId', NULL, '$.projectLabel', NULL, '$.runId', NULL)
+      WHERE json_extract(document, '$.projectId') = ?`).run(projectId)
+  }
+  begin(operationId: string, provider: Provider, stage: UsageStage, iteration: number, requestedModel: string | null, allowance?: CallAllowance): UsageCall {
+    const operation = this.db.prepare('SELECT user_id FROM model_usage_operation WHERE id=?').get(operationId)
+    if (!operation) throw new Error('Usage operation must be persisted before model inference')
     const call: UsageCall = { id: randomUUID(), operationId, stage, iteration, provider, authMode: provider === 'codex-local' ? 'chatgpt' : 'api-key', requestedModel, effectiveModel: null, startedAt: new Date().toISOString(), endedAt: null, durationMs: null, status: 'running', source: null, measurement: 'unknown', ...emptyTokens() }
-    this.db.prepare('INSERT INTO model_usage_call(id,operation_id,document) VALUES(?,?,?)').run(call.id, operationId, JSON.stringify(call))
+    const persist = () => this.db.prepare('INSERT INTO model_usage_call(id,operation_id,document) VALUES(?,?,?)').run(call.id, operationId, JSON.stringify(call))
+    if (this.budget && provider === 'openai') {
+      if (!allowance) throw new Error('Missing inference allowance')
+      this.budget.reserve(call.id, call.startedAt.slice(0, 10), String(operation.user_id), allowance, persist)
+    } else persist()
     recordCallTrace(call)
     return call
   }
@@ -111,7 +128,7 @@ export class UsageStore {
       if (row) recordOperationTrace(JSON.parse(String(row.document)) as UsageOperationMetadata, true)
     } catch { /* Existing durable usage writes still enforce their own errors. */ }
   }
-  observe(id: string, raw: unknown, source: NonNullable<UsageCall['source']>, effectiveModel?: unknown): void {
+  observe(id: string, raw: unknown, source: NonNullable<UsageCall['source']>, effectiveModel?: unknown, searches?: number): void {
     const call = this.call(id)
     if (!call) throw new Error('Usage call not found')
     const observed = source === 'openai.responses' ? responsesUsage(raw) : codexUsage(raw)
@@ -119,6 +136,7 @@ export class UsageStore {
     // Reconciliation may fill absent fields, but never overwrite observed values.
     const tokens = Object.fromEntries(metrics.map(metric => [metric, call[metric] ?? observed[metric]])) as Tokens
     this.write({ ...call, ...tokens, source, measurement: measured(tokens), effectiveModel: call.effectiveModel ?? (typeof effectiveModel === 'string' && effectiveModel.length <= 200 ? effectiveModel : null) })
+    if (source === 'openai.responses') this.budget?.measure(id, tokens, searches)
   }
   finish(id: string, status: Exclude<UsageStatus, 'running' | 'unknown'>): void {
     const call = this.call(id)
@@ -185,7 +203,10 @@ export class UsageStore {
     const unknownCalls = calls.filter(call => call.measurement === 'unknown').length
     const measurement: Measurement = !calls.length || measuredCalls + partialCalls === 0 ? 'unknown'
       : unknownCalls || partialCalls || operations.some(operation => !operation.calls.length) ? 'partial' : 'complete'
+    const account = this.budget && await database.db.selectFrom('user').select(['role', 'suspended']).where('id', '=', userId).executeTakeFirst()
     return {
+      ...(this.budget && account && !account.suspended ? { dailyBudget: this.budget.status(userId),
+        ...(account.role === 'admin' ? { globalBudget: this.budget.status() } : {}) } : {}),
       totals: { creditsConsumed: operations.reduce((sum, operation) => sum + operation.credits.consumed, 0), creditsReserved: operations.reduce((sum, operation) => sum + operation.credits.reserved, 0), creditsRefunded: operations.reduce((sum, operation) => sum + operation.credits.refunded, 0),
         ...(Object.fromEntries(metrics.map(metric => [metric, sumMetric(metric)])) as Tokens), calls: calls.length, attempts: operations.length,
         durationMs: calls.some(call => call.durationMs !== null) ? calls.reduce((sum, call) => sum + (call.durationMs ?? 0), 0) : null,
@@ -203,12 +224,12 @@ export function withUsage<T>(store: UsageStore | undefined, operationId: string,
   store.traceOperation(operationId)
   return context.run({ store, operationId }, () => withOperationTrace(operationId, work))
 }
-export function beginUsageCall(provider: Provider, options: { usageStage?: UsageStage; usageIteration?: number }, requestedModel: string | null, source: NonNullable<UsageCall['source']> = provider === 'codex-local' ? 'codex.turn.completed' : 'openai.responses') {
+export function beginUsageCall(provider: Provider, options: { usageStage?: UsageStage; usageIteration?: number }, requestedModel: string | null, source: NonNullable<UsageCall['source']> = provider === 'codex-local' ? 'codex.turn.completed' : 'openai.responses', allowance?: CallAllowance) {
   const current = context.getStore()
   if (!current) return undefined
-  const call = current.store.begin(current.operationId, provider, options.usageStage ?? 'generation', options.usageIteration ?? 1, requestedModel)
+  const call = current.store.begin(current.operationId, provider, options.usageStage ?? 'generation', options.usageIteration ?? 1, requestedModel, allowance)
   current.lastCallId = call.id
-  return { observe: (raw: unknown, effectiveModel?: unknown) => current.store.observe(call.id, raw, source, effectiveModel),
+  return { observe: (raw: unknown, effectiveModel?: unknown, searches?: number) => current.store.observe(call.id, raw, source, effectiveModel, searches),
     finish: (status: Exclude<UsageStatus, 'running' | 'unknown'>) => current.store.finish(call.id, status) }
 }
 export function invalidateUsageCall(): void {

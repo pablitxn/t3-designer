@@ -3,6 +3,7 @@ import { dirname } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { sql, Kysely, PostgresDialect, SqliteDialect, type SqliteDatabase } from 'kysely'
 import pg from 'pg'
+import type { SecurityEventRow } from './security-events.ts'
 
 export interface AccountUserRow {
   id: string; email: string; name: string; emailVerified: boolean | number; image: string | null
@@ -24,11 +25,14 @@ export interface AppTables {
   t3_billing_payment: { providerId: string; orderId: string; status: string; approvedAt: string | null; periodEndsAt: string | null; createdAt: string; updatedAt: string }
   t3_bootstrap: { id: string; invitationId: string }
   t3_recovery: { id: string; tokenHash: string; userId: string; expiresAt: string; usedAt: string | null }
+  t3_email_verification: { userId: string; codeHash: string; createdAt: string; expiresAt: string }
+  t3_recent_auth: { sessionId: string; expiresAt: string }
+  t3_security_event: SecurityEventRow
   t3_rate_limit: { key: string; count: number; expiresAt: string }
   t3_project: { id: string; ownerId: string; name: string; notes: string; scene: string; foundations: import('kysely').Generated<string | null>; foundationModels: import('kysely').Generated<string | null>; planning: import('kysely').Generated<string | null>; archivedAt: import('kysely').Generated<string | null>; revision: number; createdAt: string; updatedAt: string }
   t3_project_cleanup: { projectId: string }
   t3_project_checkpoint: { id: string; projectId: string; revision: number; reason: string; document: string; createdAt: string }
-  t3_project_member: { projectId: string; userId: string; role: string; createdAt: string }
+  t3_project_member: { projectId: string; userId: string; role: string; createdAt: string; canDuplicate: import('kysely').Generated<boolean | number>; canViewBudget: import('kysely').Generated<boolean | number> }
 }
 
 /** node:sqlite implements the same synchronous statement primitives as Kysely's
@@ -103,6 +107,19 @@ export class AppDatabase {
       .addColumn('id', 'text', c => c.primaryKey()).addColumn('tokenHash', 'text', c => c.notNull().unique())
       .addColumn('userId', 'text', c => c.notNull().references('user.id').onDelete('cascade'))
       .addColumn('expiresAt', 'text', c => c.notNull()).addColumn('usedAt', 'text').execute()
+    await this.db.schema.createTable('t3_email_verification').ifNotExists()
+      .addColumn('userId', 'text', c => c.primaryKey().references('user.id').onDelete('cascade'))
+      .addColumn('codeHash', 'text', c => c.notNull()).addColumn('createdAt', 'text', c => c.notNull())
+      .addColumn('expiresAt', 'text', c => c.notNull()).execute()
+    await this.db.schema.createTable('t3_recent_auth').ifNotExists()
+      .addColumn('sessionId', 'text', c => c.primaryKey().references('session.id').onDelete('cascade'))
+      .addColumn('expiresAt', 'text', c => c.notNull()).execute()
+    await this.db.schema.createTable('t3_security_event').ifNotExists()
+      .addColumn('id', 'text', c => c.primaryKey()).addColumn('createdAt', 'text', c => c.notNull())
+      .addColumn('action', 'text', c => c.notNull()).addColumn('result', 'text', c => c.notNull())
+      .addColumn('actorId', 'text').addColumn('targetId', 'text').addColumn('projectId', 'text')
+      .addColumn('permission', 'text').addColumn('canDuplicate', 'integer').addColumn('canViewBudget', 'integer').execute()
+    await this.db.schema.createIndex('t3_security_history').ifNotExists().on('t3_security_event').columns(['createdAt', 'id']).execute()
     await this.db.schema.createTable('t3_rate_limit').ifNotExists()
       .addColumn('key', 'text', c => c.primaryKey()).addColumn('count', 'integer', c => c.notNull())
       .addColumn('expiresAt', 'text', c => c.notNull()).execute()
@@ -143,7 +160,25 @@ export class AppDatabase {
       .addColumn('projectId', 'text', c => c.notNull().references('t3_project.id').onDelete('cascade'))
       .addColumn('userId', 'text', c => c.notNull().references('user.id').onDelete('cascade'))
       .addColumn('role', 'text', c => c.notNull()).addColumn('createdAt', 'text', c => c.notNull())
+      .addColumn('canDuplicate', 'boolean', c => c.notNull().defaultTo(false))
+      .addColumn('canViewBudget', 'boolean', c => c.notNull().defaultTo(false))
       .addPrimaryKeyConstraint('t3_project_member_pk', ['projectId', 'userId']).execute()
+    // Preserve pre-migration grants exactly once. New rows always default to least privilege.
+    await this.db.transaction().execute(async tx => {
+      if (this.dialect === 'postgres') {
+        for (const field of ['canDuplicate', 'canViewBudget'] as const) {
+          await sql`ALTER TABLE t3_project_member ADD COLUMN IF NOT EXISTS ${sql.ref(field)} boolean NOT NULL DEFAULT true`.execute(tx)
+          await sql`ALTER TABLE t3_project_member ALTER COLUMN ${sql.ref(field)} SET DEFAULT false`.execute(tx)
+        }
+      } else {
+        const columns = (await tx.introspection.getTables()).find(table => table.name === 't3_project_member')!.columns
+        for (const field of ['canDuplicate', 'canViewBudget'] as const) {
+          if (columns.some(column => column.name === field)) continue
+          await tx.schema.alterTable('t3_project_member').addColumn(field, 'boolean', c => c.notNull().defaultTo(false)).execute()
+          await tx.updateTable('t3_project_member').set(field, 1).execute()
+        }
+      }
+    })
     await this.db.schema.createTable('t3_credit_account').ifNotExists()
       .addColumn('userId', 'text', c => c.primaryKey().references('user.id'))
       .addColumn('tier', 'text', c => c.notNull()).addColumn('trialEndsAt', 'text', c => c.notNull())

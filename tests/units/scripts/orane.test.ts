@@ -12,7 +12,7 @@ test('Orane keeps the 78 cm shade through the full range of installation drops',
   assert.deepEqual(job.parameters, { sku: '202688' })
   assert.equal(job.source.dimensionalStatus, 'estimated')
   for (const height of [.3, .85, 1]) {
-    const source = { ...job.source, url: oraneUrl + '?utm_source=shopping#details' }
+    const source: typeof job.source = { ...job.source, url: oraneUrl + '?utm_source=shopping#details' }
     assert.ok(AssetRequestSchema.safeParse({ ...job, source, dimensions: [.78, height, .78] }).success)
   }
   for (const dimensions of [[.78, .12, .78], [.78, .299, .78], [.78, 1.001, .78], [.79, .85, .78], [.78, .85, .75]]) {

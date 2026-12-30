@@ -118,7 +118,8 @@ export function createApi(options: {
       if (response.headersSent) { response.destroy(); return }
       if (error instanceof HttpError || error instanceof CreditError || error instanceof BillingError || error instanceof AccountError || error instanceof StorageCapacityError) sendJson(response, error.status, { error: error.message })
       else {
-        console.error('Asset API request failed:', error instanceof Error ? error.message : 'Unknown error')
+        // Driver and provider errors can contain private paths, queries or user input.
+        console.error('Asset API request failed')
         sendJson(response, 500, { error: 'No se pudo completar la solicitud.' })
       }
     })

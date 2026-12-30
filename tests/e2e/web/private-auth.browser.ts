@@ -2,10 +2,11 @@ import assert from 'node:assert/strict'
 import { execFile, spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { once } from 'node:events'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, rm, stat } from 'node:fs/promises'
 import { createServer as createNetServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
@@ -29,6 +30,7 @@ test('activation, login, project persistence, sharing and revocation through the
   }, 'artifacts/ci-full')
   const origin = vite.resolvedUrls!.local[0].replace(/\/$/, '')
   const env = { ...process.env, NODE_ENV: 'development', T3_DATABASE_URL: '', T3_AUTH_SECRET: randomBytes(48).toString('hex'),
+    T3_SMTP_HOST: '', T3_SMTP_USER: '', T3_SMTP_PASSWORD: '', T3_SMTP_FROM: '', T3_SMTP_PORT: '',
     T3_BILLING_MODE: 'disabled', T3_TRIAL_DAYS: '15', T3_TRIAL_CREDITS: '100', T3_PREMIUM_MONTHLY_CREDITS: '1000',
     T3_PUBLIC_URL: origin, T3_API_HOST: '127.0.0.1', T3_API_PORT: String(apiPort), T3_GENERATION_ENABLED: 'false',
     T3_ACCOUNT_DATA_DIR: join(directory, 'accounts'), T3_ASSET_DATA_DIR: join(directory, 'assets') }
@@ -46,13 +48,24 @@ test('activation, login, project persistence, sharing and revocation through the
     browser = await chromium.launch({ args: ['--disable-webgl'], ...(process.env.T3_PLAYWRIGHT_CHANNEL ? { channel: process.env.T3_PLAYWRIGHT_CHANNEL } : {}), ...(process.env.T3_PLAYWRIGHT_EXECUTABLE_PATH ? { executablePath: process.env.T3_PLAYWRIGHT_EXECUTABLE_PATH } : {}) })
     const owner = await browser.newContext({ locale: 'es-AR' })
     const guest = await browser.newContext({ locale: 'es-AR' })
+    const violations: string[] = []
+    for (const context of [owner, guest]) {
+      await context.exposeFunction('recordPolicyViolation', (directive: string) => { violations.push(directive) })
+      await context.addInitScript(() => document.addEventListener('securitypolicyviolation', event => {
+        const receiver = window as typeof window & { recordPolicyViolation: (directive: string) => void }
+        receiver.recordPolicyViolation(event.effectiveDirective)
+      }))
+    }
     const page = await owner.newPage()
     const other = await guest.newPage()
     const errors: string[] = []
     page.on('pageerror', error => errors.push(error.message)); other.on('pageerror', error => errors.push(error.message))
     const password = randomBytes(24).toString('base64url')
     const home = await owner.newPage()
-    await home.goto(origin)
+    const response = await home.goto(origin)
+    if (process.env.CI === 'true' && process.env.T3_CI_PREBUILT === 'true') {
+      assert.match(response?.headers()['content-security-policy'] ?? '', /script-src 'self' 'wasm-unsafe-eval';/)
+    }
     await expect(home.getByRole('link', { name: 'Iniciar sesión' })).toBeVisible()
     await page.goto(activation)
     await page.getByLabel('Tu nombre', { exact: true }).fill('Propietario de prueba')
@@ -81,7 +94,7 @@ test('activation, login, project persistence, sharing and revocation through the
     await page.getByLabel('Nombre de la planta', { exact: true }).fill('Planta baja de Juan')
     await page.getByLabel('Agregar imagen del plano', { exact: true }).setInputFiles({
       name: 'planta-baja.png', mimeType: 'image/png',
-      buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aD1sAAAAASUVORK5CYII=', 'base64'),
+      buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADElEQVQImWP4//8/AAX+Av5Y8msOAAAAAElFTkSuQmCC', 'base64'),
     })
     await expect(page.getByRole('img', { name: 'planta-baja.png', exact: true })).toBeVisible()
     await page.getByRole('button', { name: 'Agregar planta', exact: false }).click()
@@ -120,7 +133,24 @@ test('activation, login, project persistence, sharing and revocation through the
     const cookies = await owner.cookies()
     assert.ok(cookies.some(cookie => cookie.httpOnly && cookie.sameSite === 'Lax'))
     await openAccountSection(page, 'Personas e invitaciones')
+    const db = new DatabaseSync(join(directory, 'accounts/accounts.sqlite'))
+    try {
+      assert.equal(db.prepare('UPDATE session SET createdAt=?').run(Date.now() - 16 * 60_000).changes, 1)
+    } finally { db.close() }
     await page.getByLabel('Correo para invitar', { exact: true }).fill('friend@example.test')
+    await page.getByRole('button', { name: 'Crear invitación', exact: true }).click()
+    const passwordEntry = page.locator('input[autocomplete="current-password"]')
+    await expect(passwordEntry).toBeFocused()
+    const submitPassword = page.getByRole('button', { name: 'Confirmar contraseña', exact: true })
+    await passwordEntry.fill('incorrect-password')
+    await submitPassword.click()
+    await expect(page.getByText('La contraseña es incorrecta.', { exact: true }).first()).toBeVisible()
+    await expect(passwordEntry).toHaveValue('')
+    await passwordEntry.fill(password)
+    await submitPassword.click()
+    await expect(passwordEntry).toHaveCount(0)
+    await expect(page.getByLabel('Enlace personal de invitación', { exact: true })).toHaveCount(0)
+    await expect(page.getByLabel('Correo para invitar', { exact: true })).toHaveValue('friend@example.test')
     await page.getByRole('button', { name: 'Crear invitación', exact: true }).click()
     const invitation = await page.getByLabel('Enlace personal de invitación', { exact: true }).inputValue()
     await closeSettings(page)
@@ -140,8 +170,46 @@ test('activation, login, project persistence, sharing and revocation through the
     await expect(other.getByText('Este proyecto no está disponible o ya no tenés acceso.', { exact: true })).toBeVisible()
     await page.goto(projectURL)
     await page.getByLabel('Correo de la persona', { exact: true }).fill('friend@example.test')
+    const budget = page.getByRole('checkbox', { name: 'Incluir planificación y presupuesto' })
+    const copy = page.getByRole('checkbox', { name: 'Permitir copias independientes' })
+    await expect(budget).not.toBeChecked()
+    await expect(copy).not.toBeChecked()
+    await page.getByRole('button', { name: 'Compartir proyecto', exact: true }).click()
+    await expect(page.getByRole('alert')).toContainText('verificar su correo')
+    assert.equal((await guest.request.get(origin + planURL)).status(), 404)
+    await promisify(execFile)(process.execPath, [join(root, 'apps/api/src/account-cli.ts'), 'verification', 'friend@example.test'], { env })
+    const codeFile = (await readdir(env.T3_ACCOUNT_DATA_DIR)).find(name => /^verification-[a-f0-9-]+\.txt$/.test(name))
+    assert.ok(codeFile)
+    const codePath = join(env.T3_ACCOUNT_DATA_DIR, codeFile)
+    assert.equal((await stat(codePath)).mode & 0o777, 0o600)
+    const code = (await readFile(codePath, 'utf8')).trim()
+    await other.goto(origin + '/app/security')
+    await expect(other.getByRole('heading', { name: 'Actividad de seguridad' })).toHaveCount(0)
+    await other.getByLabel('Código de verificación', { exact: true }).fill(code)
+    await other.getByRole('button', { name: 'Verificar correo', exact: true }).click()
+    await expect(other.getByText('✓ Correo verificado', { exact: true })).toBeVisible()
+    await closeSettings(other)
+    assert.equal((await guest.request.get(origin + planURL)).status(), 404)
     await page.getByRole('button', { name: 'Compartir proyecto', exact: true }).click()
     await expect(page.getByText('friend@example.test', { exact: true })).toBeVisible()
+    await other.goto(projectURL + '#planning')
+    await expect(other).toHaveURL(projectURL + '#editor')
+    await expect(other.getByRole('button', { name: 'Planificación', exact: true })).toHaveCount(0)
+    const limited = await guest.request.get(origin + '/api/projects/' + projectId)
+    assert.ok(!('planning' in (await limited.json()).project))
+    assert.equal((await guest.request.post(origin + '/api/projects/' + projectId + '/clone', { data: {}, headers: { Origin: origin } })).status(), 403)
+    await page.getByRole('button', { name: 'Editar acceso', exact: true }).click()
+    await budget.check()
+    await expect(copy).not.toBeChecked()
+    const screenshots = process.env.T3_SECURITY_QA_DIR
+    const sharing = page.locator('section').filter({ has: budget }).last()
+    if (screenshots) {
+      await page.setViewportSize({ width: 1280, height: 1080 })
+      await sharing.evaluate(element => element.scrollIntoView({ block: 'center', behavior: 'instant' }))
+      await sharing.screenshot({ path: join(screenshots, 'sharing.png') })
+    }
+    await page.getByRole('button', { name: 'Actualizar acceso', exact: true }).click()
+    await expect(page.getByRole('button', { name: 'Compartir proyecto', exact: true })).toBeEnabled()
     await other.reload()
     await expect(other.getByLabel(/^Notas del proyecto/)).toHaveValue('Nota privada persistida por el servidor')
     await expect(other.getByLabel(/^Notas del proyecto/)).toHaveAttribute('readonly')
@@ -160,6 +228,22 @@ test('activation, login, project persistence, sharing and revocation through the
     await other.reload()
     await expect(other.getByText('Este proyecto no está disponible o ya no tenés acceso.', { exact: true })).toBeVisible()
     assert.equal((await guest.request.get(origin + planURL)).status(), 404)
+    await openAccountSection(page, 'Seguridad')
+    const activity = page.getByRole('region', { name: 'Actividad de seguridad' })
+    await expect(activity.getByText('Retiro de acceso al proyecto', { exact: true })).toBeVisible()
+    await activity.getByRole('combobox').selectOption('denied')
+    await expect(activity.getByText('Permisos de proyecto', { exact: true })).toBeVisible()
+    await activity.getByText('Permisos de proyecto', { exact: true }).click()
+    await expect(activity.locator('details[open]').getByText(projectId!, { exact: true })).toBeVisible()
+    assert.ok(!(await activity.innerText()).includes('friend@example.test'))
+    if (screenshots) await page.locator('.settings-dialog').screenshot({ path: join(screenshots, 'security.png') })
+    await page.setViewportSize({ width: 390, height: 844 })
+    await activity.evaluate(element => element.scrollIntoView({ block: 'start', behavior: 'instant' }))
+    await expect(activity.getByText('Permisos de proyecto', { exact: true })).toBeVisible()
+    assert.ok(await activity.evaluate(element => element.scrollWidth <= element.clientWidth + 1))
+    if (screenshots) await page.locator('.settings-dialog').screenshot({ path: join(screenshots, 'security-mobile.png') })
+    await page.setViewportSize({ width: 1280, height: 720 })
+    await closeSettings(page)
     const settings = await openSettings(page)
     await settings.getByRole('button', { name: 'Cerrar sesión', exact: true }).click()
     await expect(page).toHaveURL(`${origin}/login`)
@@ -222,6 +306,7 @@ test('activation, login, project persistence, sharing and revocation through the
     await expect(page.getByRole('heading', { name: cloned.name, exact: true })).toBeVisible()
     await expect(projectRow).toHaveCount(0)
     assert.deepEqual(errors, [])
+    assert.deepEqual(violations, [])
   } finally {
     await browser?.close()
     await vite.close()

@@ -1,14 +1,15 @@
 import { randomUUID } from 'node:crypto'
 import { lookup } from 'node:dns/promises'
-import { mkdir, readFile, writeFile, realpath, rm } from 'node:fs/promises'
+import { link, lstat, mkdir, readFile, writeFile, realpath, rm } from 'node:fs/promises'
 import http from 'node:http'
 import https from 'node:https'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { inflateSync } from 'node:zlib'
+import sharp from 'sharp'
 import { ProductUrlSchema, type CreateJobInput, type JobEventInput, type ReferenceImage } from '@t3-designer/asset-schema'
 
 const imageLimit = 5 * 1024 * 1024
-const idPattern = /^[a-f0-9-]{36}$/
+const idPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/
 type StoredReference = ReferenceImage & { filename: string; mime: string }
 
 /** Fetch only pinned public IPv4 addresses, including every redirect hop. */
@@ -123,6 +124,50 @@ function decodeEntities(value: string): string {
     .replace(/&#(\d+);/g, (_match, code) => String.fromCodePoint(Math.min(0x10ffff, Number(code))))
 }
 
+// Keep the full pixel dimensions and bake orientation into the raster. Sharp's
+// default output omits EXIF (including GPS), XMP, IPTC and embedded profiles.
+async function normalize(bytes: Buffer, format: ReturnType<typeof imageFormat>, limit = imageLimit, derivative = false) {
+  const image = sharp(bytes, { limitInputPixels: 24_000_000, failOn: 'error', sequentialRead: true })
+  const meta = await image.metadata()
+  if ((meta.pages ?? 1) !== 1 || meta.width > 8192 || meta.height > 8192 ||
+    meta.format !== format.mime.slice(6)) throw new Error('Usá una imagen fija PNG, JPEG o WebP.')
+  // Avoid a second lossy conversion on a library derivative. Reprocess it if
+  // the metadata disagrees with that marker.
+  if (derivative && !meta.exif && !meta.xmp && !meta.iptc && !meta.icc && !meta.orientation && !meta.comments?.length) return bytes
+  const oriented = () => image.clone().autoOrient().timeout({ seconds: 12 })
+  let result: Buffer
+  if (format.extension === 'png') result = await oriented().png({ compressionLevel: 8 }).toBuffer()
+  else if (format.extension === 'webp') {
+    result = await oriented().webp({ lossless: true, effort: 2 }).toBuffer()
+    if (result.length > limit) result = await oriented().webp({ quality: 90, effort: 3 }).toBuffer()
+  } else {
+    result = await oriented().jpeg({ quality: 95, chromaSubsampling: '4:4:4' }).toBuffer()
+    if (result.length > limit) result = await oriented().jpeg({ quality: 85 }).toBuffer()
+  }
+  if (!result.length || result.length > limit) throw new Error('La imagen procesada supera el tamaño permitido.')
+  return result
+}
+
+/** Recheck the outbound file, including local preview renders outside the library. */
+export async function inferenceImage(path: string) {
+  const limit = 10 * 1024 * 1024
+  const info = await lstat(path)
+  if (!info.isFile() || !info.size || info.size > limit) throw new Error('Imagen de IA no disponible o demasiado grande.')
+  const original = await readFile(path)
+  if (original.length > limit) throw new Error('La imagen supera el tamaño admitido.')
+  const { format } = await sharp(original, { limitInputPixels: 24_000_000 }).metadata()
+  if (format !== 'jpeg' && format !== 'png' && format !== 'webp') throw new Error('Formato de imagen de IA no admitido.')
+  const type = { mime: 'image/' + format, extension: format === 'jpeg' ? 'jpg' : format }
+  const derivative = /^[a-f0-9-]{36}\.clean-v1\.(?:jpg|png|webp)$/.test(basename(path))
+  const bytes = await normalize(original, type, limit, derivative)
+  return { ...type, bytes }
+}
+
+async function regularFile(path: string) {
+  const info = await lstat(path)
+  return info.isFile() && info.size > 0 && info.size <= imageLimit && await realpath(path) === path
+}
+
 function attributesOf(tag: string) {
   const values: Record<string, string> = {}
   for (const match of tag.matchAll(/\s([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>]+))/g)) {
@@ -195,29 +240,34 @@ export class ReferenceLibrary {
     this.beforeSave = options.beforeSave
   }
 
-  private async save(name: string, bytes: Buffer): Promise<ReferenceImage> {
-    const { mime, extension } = imageFormat(bytes)
+  private queue<T>(task: () => Promise<T>): Promise<T> {
+    const pending = this.saves.then(task)
+    this.saves = pending.catch(() => undefined)
+    return pending
+  }
+
+  private async save(name: string, original: Buffer, format = imageFormat(original)): Promise<ReferenceImage> {
+    const { mime, extension } = format
     // The guard and both writes share one queue. Parallel uploads must see the
     // disk usage left by the previous save, including automatically fetched photos.
-    const pending = this.saves.then(async () => {
+    return this.queue(async () => {
+      const bytes = await normalize(original, format)
       const id = randomUUID()
-      await mkdir(this.directory, { recursive: true })
+      await mkdir(this.directory, { recursive: true, mode: 0o700 })
       // eslint-disable-next-line no-control-regex -- Remove control characters from uploaded display names.
-      const reference: StoredReference = { id, name: name.replace(/[\r\n\x00-\x1f]/g, '').slice(0, 120) || 'Referencia', url: `/api/references/${id}/image`, filename: `${id}.${extension}`, mime }
+      const reference: StoredReference = { id, name: name.replace(/[\r\n\x00-\x1f]/g, '').slice(0, 120) || 'Referencia', url: `/api/references/${id}/image`, filename: `${id}.clean-v1.${extension}`, mime }
       const metadata = JSON.stringify(reference)
       await this.beforeSave?.(bytes.length + Buffer.byteLength(metadata))
       const imagePath = join(this.directory, reference.filename), metadataPath = join(this.directory, `${id}.json`)
       try {
-        await writeFile(imagePath, bytes, { flag: 'wx' })
-        await writeFile(metadataPath, metadata, { flag: 'wx' })
+        await writeFile(imagePath, bytes, { flag: 'wx', mode: 0o600 })
+        await writeFile(metadataPath, metadata, { flag: 'wx', mode: 0o600 })
       } catch (error) {
         await Promise.all([rm(imagePath, { force: true }), rm(metadataPath, { force: true })]).catch(() => undefined)
         throw error
       }
       return { id, name: reference.name, url: reference.url }
     })
-    this.saves = pending.catch(() => undefined)
-    return pending
   }
 
   async upload(input: { name: string; dataUrl: string }): Promise<ReferenceImage> {
@@ -227,14 +277,17 @@ export class ReferenceLibrary {
     const bytes = Buffer.from(match[2], 'base64')
     const format = imageFormat(bytes)
     if (format.mime !== `image/${match[1]}`) throw new Error('El contenido no coincide con el formato de la imagen.')
-    return this.save(input.name, bytes)
+    return this.save(input.name, bytes, format)
   }
 
   private async stored(id: string): Promise<StoredReference | null> {
     if (!idPattern.test(id)) return null
     try {
-      const record = JSON.parse(await readFile(join(this.directory, `${id}.json`), 'utf8')) as StoredReference
-      if (record.id !== id || !['png', 'jpg', 'webp'].some(ext => record.filename === `${id}.${ext}`)) return null
+      const metadata = join(await realpath(this.directory), `${id}.json`)
+      if (!await regularFile(metadata)) return null
+      const record = JSON.parse(await readFile(metadata, 'utf8')) as StoredReference
+      const extension = record.mime === 'image/jpeg' ? 'jpg' : record.mime === 'image/png' ? 'png' : record.mime === 'image/webp' ? 'webp' : null
+      if (record.id !== id || !extension || ![`${id}.${extension}`, `${id}.clean-v1.${extension}`].includes(record.filename)) return null
       return record
     } catch { return null }
   }
@@ -246,8 +299,30 @@ export class ReferenceLibrary {
     const reference = await this.stored(id)
     if (!reference) return null
     try {
-      const path = join(await realpath(this.directory), reference.filename)
-      if (await realpath(path) !== path) return null
+      const directory = await realpath(this.directory)
+      const extension = reference.filename.split('.').at(-1)
+      const path = join(directory, `${id}.clean-v1.${extension}`)
+      if (!reference.filename.includes('.clean-v1.')) {
+        // Legacy originals stay private on disk. Publish a complete derivative
+        // once, through the same quota queue as uploads. Never fall back to raw bytes.
+        await this.queue(async () => {
+          try { await lstat(path); return }
+          catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error }
+          const legacy = join(directory, reference.filename)
+          if (!await regularFile(legacy)) throw new Error('Referencia no disponible.')
+          const original = await readFile(legacy)
+          const format = imageFormat(original)
+          if (format.mime !== reference.mime) throw new Error('Formato no válido.')
+          const bytes = await normalize(original, format)
+          await this.beforeSave?.(bytes.length)
+          const temporary = path + '.' + randomUUID() + '.tmp'
+          try {
+            await writeFile(temporary, bytes, { mode: 0o600, flag: 'wx' })
+            await link(temporary, path)
+          } finally { await rm(temporary, { force: true }) }
+        })
+      }
+      if (!await regularFile(path)) return null
       return { path, mime: reference.mime }
     } catch { return null }
   }
@@ -288,7 +363,7 @@ export class ReferenceLibrary {
     const images = []
     for (const reference of references) {
       const file = await this.file(reference.id)
-      if (file) images.push({ path: file.path, label: reference.name })
+      if (file) images.push({ path: file.path, label: `Reference ${images.length + 1}` })
     }
     options.onEvent?.({ kind: 'reference', message: `${images.length} referencias visuales preparadas`, detail: images.length ? 'Las fotografías se enviarán junto a los renders para revisar forma y materiales.' : warnings[0] })
     return { images, references, warnings }

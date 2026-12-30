@@ -10,12 +10,12 @@
   "scripts": {
     "lint": "eslint .",
     "test": "node --test --experimental-test-isolation=none ../../tests/units/scene-schema/*.test.ts ../../tests/integration/scene-schema/*.test.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "node ../../node_modules/@typescript/native/bin/tsc --noEmit"
   },
   "dependencies": {
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/node": "^24.19.2"
+    "@types/node": "^26.6.12"
   }
 }

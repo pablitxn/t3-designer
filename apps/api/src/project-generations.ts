@@ -3,6 +3,7 @@ import { traceEvent, traceStep } from './telemetry.ts'
 import { acquireGenerationSlot } from './generation-coordinator.ts'
 import { OpenAIProviderError, OPENAI_TIMEOUT_MS } from './openai.ts'
 import { planningError } from './codex.ts'
+import { BudgetLimitError } from './inference-budget.ts'
 import { createHash, randomUUID } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import type { ProjectSnapshot } from '@t3-designer/scene-schema'
@@ -18,6 +19,7 @@ export interface ProjectGenerationJob {
   input: ProjectGenerationInput; createdAt: string; updatedAt: string; error: string | null
 }
 type Row = ProjectGenerationJob & { userId: string; requestKey: string; fingerprint: string }
+const receipt = (userId: string, key: string) => createHash('sha256').update(JSON.stringify([userId, key])).digest('hex')
 type Generator = (id: string, input: ProjectGenerationInput, options: { signal: AbortSignal; onInference: () => void }) => Promise<ProjectSnapshot>
 export class ProjectGenerations {
   private usage?: UsageStore
@@ -39,7 +41,8 @@ export class ProjectGenerations {
     this.accounts = options.database; this.credits = options.credits; this.store = options.store; this.projects = options.projects
     this.enabled = options.enabled; this.limits = options.limits; this.generate = options.generate ?? generateProjectScene
     this.db.exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
-      CREATE TABLE IF NOT EXISTS project_generation(id TEXT PRIMARY KEY,user_id TEXT NOT NULL,request_key TEXT NOT NULL,document TEXT NOT NULL,UNIQUE(user_id,request_key));`)
+      CREATE TABLE IF NOT EXISTS project_generation(id TEXT PRIMARY KEY,user_id TEXT NOT NULL,request_key TEXT NOT NULL,document TEXT NOT NULL,UNIQUE(user_id,request_key));
+      CREATE TABLE IF NOT EXISTS retired_generation(receipt TEXT PRIMARY KEY, expires_at TEXT NOT NULL);`)
   }
   get isEnabled(): boolean { return this.enabled }
   private exclusive<T>(action: () => Promise<T>): Promise<T> {
@@ -71,6 +74,9 @@ export class ProjectGenerations {
       if (this.stopped) throw new AccountError(503, 'El generador se está deteniendo. Reintentá en un momento.')
       input = validatedInput
       const fingerprint = createHash('sha256').update(JSON.stringify(input)).digest('hex')
+      if (this.db.prepare('SELECT 1 FROM retired_generation WHERE receipt=?').get(receipt(user.id, requestKey))) {
+        throw new AccountError(409, 'El intento ya terminó y se eliminó de tu historial.')
+      }
       const previous = this.rows().find(row => row.userId === user.id && row.requestKey === requestKey)
       if (previous) { if (previous.fingerprint !== fingerprint) throw new AccountError(409, 'La clave pertenece a otra generación.'); return this.visible(previous) }
       if (!this.enabled) throw new AccountError(403, 'La generación no está habilitada.')
@@ -98,6 +104,44 @@ export class ProjectGenerations {
       else await this.credits.refund(`architecture:${id}`)
       return this.get(userId, id)
     })
+  }
+  private async retire(row: Row): Promise<boolean> {
+    if (this.current?.id === row.id || row.status === 'running' || row.status === 'queued') return false
+    const reservation = await this.credits.reservation('architecture:' + row.id)
+    if (reservation?.state === 'reserved') return false
+    // Keep only an irreversible retry receipt for 90 days. A delayed client
+    // retry must not recreate a removed project or incur a second charge.
+    this.db.exec('BEGIN IMMEDIATE')
+    try {
+      this.db.prepare('INSERT OR IGNORE INTO retired_generation(receipt,expires_at) VALUES(?,?)')
+        .run(receipt(row.userId, row.requestKey), new Date(Date.now() + 90 * 86400_000).toISOString())
+      this.db.prepare('DELETE FROM project_generation WHERE id=?').run(row.id)
+      this.db.exec('COMMIT')
+    } catch (error) { this.db.exec('ROLLBACK'); throw error }
+    return true
+  }
+  async purgeProject(id: string) {
+    return this.exclusive(async () => {
+      const row = this.row(id)
+      if (row && !await this.retire(row)) return false
+      this.usage?.forgetProject(id)
+      return true
+    })
+  }
+  async pruneHistory(now = new Date()) {
+    const cutoff = new Date(now.getTime() - 30 * 86400_000).toISOString()
+    this.db.prepare('DELETE FROM retired_generation WHERE expires_at <= ?').run(now.toISOString())
+    for (const row of this.rows()) {
+      if (row.status === 'running' || row.status === 'queued') continue
+      const missing = row.projectId && !await this.accounts.db.selectFrom('t3_project').select('id').where('id', '=', row.projectId).executeTakeFirst()
+      if (missing) await this.purgeProject(row.id)
+      else if (row.updatedAt < cutoff) {
+        await this.exclusive(async () => {
+          const current = this.row(row.id)
+          if (current && current.updatedAt < cutoff && await this.retire(current) && !current.projectId) this.usage?.forgetProject(current.id)
+        })
+      }
+    }
   }
   async recover(): Promise<void> {
     for (const reservation of await this.credits.listReservations()) {
@@ -188,7 +232,7 @@ export class ProjectGenerations {
             this.write({ ...current, status: 'completed', projectId: row.id, error: null, updatedAt: new Date().toISOString() })
             await this.credits.commit(`architecture:${row.id}`)
           } else {
-            const message = error instanceof OpenAIProviderError ? planningError(error).message : 'No se pudo generar un proyecto válido. Se devolvieron los créditos; probá con una descripción más clara.'
+            const message = error instanceof OpenAIProviderError || error instanceof BudgetLimitError ? planningError(error).message : 'No se pudo generar un proyecto válido. Se devolvieron los créditos; probá con una descripción más clara.'
             this.write({ ...current, status: current.status === 'cancelled' ? 'cancelled' : 'failed', error: current.status === 'cancelled' ? null : message, updatedAt: new Date().toISOString() })
             const reservation = await this.credits.reservation(`architecture:${row.id}`)
             if (reservation?.state === 'reserved') await this.credits.refund(reservation.id)

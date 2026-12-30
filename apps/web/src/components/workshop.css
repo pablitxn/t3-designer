@@ -31,6 +31,7 @@
   border-radius: 15px;
   background: var(--workshop-bg);
 }
+.workshop-disclosure { grid-column: 1 / -1; margin: 0; color: var(--workshop-muted); font-size: 12px; line-height: 1.5; }
 .creator-heading {
   grid-column: 1 / -1;
   display: flex;

@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { randomUUID } from 'node:crypto'
 import { ROOT_CONTEXT, SpanStatusCode, trace, type Span } from '@opentelemetry/api'
 import { resourceFromAttributes } from '@opentelemetry/resources'
-import { BasicTracerProvider, BatchSpanProcessor, type SpanExporter } from '@opentelemetry/sdk-trace-base'
+import { TracerProvider, BatchSpanProcessor, type SpanExporter } from '@opentelemetry/sdk-trace'
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http'
 import type { UsageCall, UsageOperationMetadata, UsageOperationStatus } from './usage.ts'
 
@@ -59,7 +59,7 @@ function callAttributes(call: UsageCall): Attributes {
 
 /** One private provider, explicit parents, bounded memory. No global HTTP hooks. */
 export class GenerationTelemetry {
-  private provider: BasicTracerProvider
+  private provider: TracerProvider
   private operations = new Map<string, Operation>()
   private closing = false
   private timer: ReturnType<typeof setInterval>
@@ -75,13 +75,13 @@ export class GenerationTelemetry {
       },
       shutdown: () => options.exporter.shutdown(),
     }
-    this.provider = new BasicTracerProvider({
+    this.provider = new TracerProvider({
       resource: resourceFromAttributes({ ...options.resources,
         'service.name': options.serviceName, 'service.version': options.version,
         'deployment.environment': options.environment, 'deployment.environment.name': options.environment,
         'openinference.project.name': `${options.serviceName}.${options.environment}`,
       }),
-      spanProcessors: [new BatchSpanProcessor(exporter, { maxQueueSize: 2048, maxExportBatchSize: 128, scheduledDelayMillis: 1000, exportTimeoutMillis: 4000 })],
+      spanProcessors: [new BatchSpanProcessor({ exporter, maxQueueSize: 2048, maxExportBatchSize: 128, scheduledDelayMillis: 1000, exportTimeoutMillis: 4000 })],
       spanLimits: { attributeCountLimit: 64, attributeValueLengthLimit: 256, eventCountLimit: 128 },
     })
     this.timer = setInterval(() => {

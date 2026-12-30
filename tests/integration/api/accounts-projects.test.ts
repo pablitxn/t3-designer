@@ -7,12 +7,25 @@ import pg from 'pg'
 import { defaultDesignCustomization, ProjectSnapshotSchema, type HomePlan, type ProjectSnapshot } from '@t3-designer/scene-schema'
 import { createAccounts, normalizedIP, rateLimitClientIP } from '../../../apps/api/src/accounts.ts'
 import { openAppDatabase } from '../../../apps/api/src/app-database.ts'
+import { verificationSender } from '../../../apps/api/src/email-verification.ts'
+import { pruneAccountData, type SecurityEventRow } from '../../../apps/api/src/security-events.ts'
 import { createProjects, type ProjectDocument, type ProjectAssetReference } from '../../../apps/api/src/projects.ts'
 import type { User } from '../../../apps/api/src/accounts.ts'
 import { createDefaultBuildingEnergy } from '../../../apps/web/src/energy/model.ts'
 
 interface TestResponse { user: User; token: string; project: ProjectDocument & { scene: ProjectSnapshot }; projects: ProjectDocument[]; hasArchived?: boolean; error?: string; ok?: boolean }
 const proxyRequest = (remoteAddress: string, forwarded?: string): IncomingMessage => ({ socket: { remoteAddress }, headers: forwarded === undefined ? {} : { 'x-forwarded-for': forwarded } }) as IncomingMessage
+
+test('email verification defaults to operator delivery and rejects a partial SMTP configuration', () => {
+  assert.equal(verificationSender({}), undefined)
+  const options = { T3_SMTP_HOST: 'mail.example.test', T3_SMTP_FROM: 't3@example.test', T3_SMTP_USER: 'sender', T3_SMTP_PASSWORD: 'test-only' }
+  for (const invalid of [{ T3_SMTP_HOST: 'mail.example.test' }, { ...options, T3_SMTP_FROM: 'not-an-address' },
+    { ...options, T3_SMTP_PORT: '70000' }, { ...options, T3_SMTP_HOST: 'http://example.test' }]) {
+    assert.throws(() => verificationSender(invalid), /SMTP/)
+  }
+  assert.equal(typeof verificationSender(options), 'function')
+  assert.equal(typeof verificationSender({ ...options, T3_SMTP_PORT: '587' }), 'function')
+})
 
 test('forwarded addresses require exact trusted hops and reject forged or malformed chains', () => {
   const trusted = new Set(['127.0.0.1', '10.0.0.2', '2001:db8::2'])
@@ -46,7 +59,9 @@ for (const dialect of process.env.TEST_DATABASE_URL ? ['sqlite', 'postgres'] : [
       cleanup = async () => { await pool.query(`DROP SCHEMA ${schema} CASCADE`); await pool.end() }
     }
     const database = openAppDatabase({ url })
-    const accounts = await createAccounts({ database, baseURL: origin, secret: randomUUID() + randomUUID(), trustedProxyIPs: ['::ffff:127.0.0.1', '10.0.0.2'] })
+    const mailbox = new Map<string, string>()
+    const accounts = await createAccounts({ database, baseURL: origin, secret: randomUUID() + randomUUID(), trustedProxyIPs: ['::ffff:127.0.0.1', '10.0.0.2'],
+      sendVerification: async (address, code) => { mailbox.set(address, code) } })
     const attachments = new Map<string, ProjectAssetReference>()
     const cleanupAttempts: string[] = []
     const projects = await createProjects({ database, accounts,
@@ -171,8 +186,73 @@ for (const dialect of process.env.TEST_DATABASE_URL ? ['sqlite', 'postgres'] : [
       assert.equal((await request('/api/projects', { cookie: bob.cookie })).body.projects.length, 0)
       assert.equal((await request(resource + '/clone', { method: 'POST', cookie: bob.cookie, body: {} })).status, 404)
     })
+    await t.test('migration preserves earlier grants once, permits reductions and blocks unverified expansions', async () => {
+      for (const column of ['canViewBudget', 'canDuplicate'] as const) await database.db.schema.alterTable('t3_project_member').dropColumn(column).execute()
+      await database.db.insertInto('t3_project_member').values({ projectId: project.id, userId: bob.user.id, role: 'editor', createdAt: new Date().toISOString() }).execute()
+      await database.migrateApp()
+      const before = await projects.get(bob.user, project.id)
+      assert.equal(before.canViewBudget, true)
+      assert.equal(before.canDuplicate, true)
+      const change = (flags: object) => request(resource + '/members', { method: 'POST', cookie: alice.cookie, body: { email: bob.user.email, role: 'viewer', ...flags } })
+      assert.equal((await change({})).status, 200)
+      await database.migrateApp()
+      const reduced = await projects.get(bob.user, project.id)
+      assert.equal(reduced.role, 'viewer')
+      assert.equal(reduced.canViewBudget, false)
+      assert.equal(reduced.canDuplicate, false)
+      for (const grant of [{ role: 'editor' }, { canDuplicate: true }, { canViewBudget: true }]) assert.equal((await change(grant)).status, 422)
+      assert.equal((await request(resource + '/members/' + bob.user.id, { method: 'DELETE', cookie: alice.cookie, body: {} })).status, 200)
+    })
+    const verification = '/api/account/email-verification'
+    const verify = (cookie: string, action: string, code?: string) => request(verification, { method: 'POST', cookie, body: { action, code } })
+    await t.test('verification binds the mailbox and invalidates canceled, superseded or expired codes', async () => {
+      assert.equal((await request(verification)).status, 401)
+      const sent = await verify(alice.cookie, 'request')
+      assert.equal(sent.status, 200)
+      const code = mailbox.get(alice.user.email)!
+      assert.ok(code && !JSON.stringify(sent.body).includes(code))
+      const challenge = await database.db.selectFrom('t3_email_verification').selectAll().where('userId', '=', alice.user.id).executeTakeFirstOrThrow()
+      assert.ok(challenge.codeHash.length === 64 && !JSON.stringify(challenge).includes(code))
+      assert.equal((await verify(alice.cookie, 'request')).status, 429)
+      assert.equal((await verify(bob.cookie, 'confirm', code)).status, 400)
+      await database.db.updateTable('t3_email_verification').set({ createdAt: new Date(Date.now() - 65_000).toISOString() }).where('userId', '=', alice.user.id).execute()
+      assert.equal((await verify(alice.cookie, 'request')).status, 200)
+      const replacement = mailbox.get(alice.user.email)!
+      assert.notEqual(code, replacement)
+      assert.equal((await verify(alice.cookie, 'confirm', code)).status, 400)
+      assert.equal((await verify(alice.cookie, 'cancel')).status, 200)
+      assert.deepEqual((await request(verification, { cookie: alice.cookie })).body, { verified: false, delivery: true, expiresAt: null })
+      await assert.rejects(accounts.issueVerification(alice.user.email, async () => assert.fail('cooldown')), /un minuto/)
+      assert.equal((await verify(alice.cookie, 'confirm', replacement)).status, 400)
+      await database.db.updateTable('t3_email_verification').set({ createdAt: new Date(Date.now() - 65_000).toISOString() }).where('userId', '=', alice.user.id).execute()
+      let failedCode = ''
+      await assert.rejects(accounts.issueVerification(alice.user.email, async (_, value) => {
+        failedCode = value
+        throw new Error('confidential transport details')
+      }), { message: 'No se pudo entregar el código.' })
+      assert.ok(failedCode)
+      assert.deepEqual((await request(verification, { cookie: alice.cookie })).body, { verified: false, delivery: true, expiresAt: null })
+      assert.equal((await database.db.selectFrom('t3_email_verification').select('codeHash').where('userId', '=', alice.user.id)
+        .executeTakeFirstOrThrow()).codeHash, '')
+      await accounts.issueVerification(admin.email, async (_, value) => { mailbox.set(admin.email, value) })
+      await database.db.updateTable('t3_email_verification').set({ expiresAt: new Date(0).toISOString() }).where('userId', '=', admin.id).execute()
+      assert.equal((await verify(adminCookie, 'confirm', mailbox.get(admin.email))).status, 400)
+      const rows = await database.db.selectFrom('user').select('emailVerified').execute()
+      assert.ok(rows.every(row => !row.emailVerified))
+    })
+    await t.test('invitation redemption alone is insufficient to receive private projects', async () => {
+      const share = await request(resource + '/members', { method: 'POST', cookie: alice.cookie, body: { email: bob.user.email, role: 'viewer' } })
+      assert.equal(share.status, 422)
+      assert.equal((await request(resource, { cookie: bob.cookie })).status, 404)
+      let code = ''
+      await accounts.issueVerification(bob.user.email, async (address, value) => { assert.equal(address, bob.user.email); code = value })
+      const results = await Promise.all([1, 2].map(() => verify(bob.cookie, 'confirm', code)))
+      assert.deepEqual(results.map(r => r.status).sort(), [200, 400])
+      assert.deepEqual((await request(verification, { cookie: bob.cookie })).body, { verified: true, delivery: true, expiresAt: null })
+      assert.equal((await request(resource, { cookie: bob.cookie })).status, 404)
+    })
     await t.test('viewer/editor grants, safe clone, optimistic concurrency and revocation', async () => {
-      assert.equal((await request(resource + '/members', { method: 'POST', cookie: alice.cookie, body: { email: bob.user.email, role: 'viewer' } })).status, 200)
+      assert.equal((await request(resource + '/members', { method: 'POST', cookie: alice.cookie, body: { email: bob.user.email, role: 'viewer', canDuplicate: true } })).status, 200)
       assert.equal((await request(resource, { cookie: bob.cookie })).body.project.role, 'viewer')
       assert.equal((await request(resource, { method: 'PUT', cookie: bob.cookie, body: { revision: 1, name: 'Nope' } })).status, 403)
       const clone = await request(resource + '/clone', { method: 'POST', cookie: bob.cookie, body: {} })
@@ -211,6 +291,38 @@ for (const dialect of process.env.TEST_DATABASE_URL ? ['sqlite', 'postgres'] : [
       id: 'oven', name: 'Oven', category: 'appliances', room: 'Kitchen', status: 'wish', quantityMillis: 1000, unit: 'each',
       unitCents: 35000, spentCents: null, supplier: 'Local store', link: 'https://example.test/oven', notes: 'Compare', model: null,
     }] }
+    await t.test('design access, independent copies and financial information are distinct rights', async () => {
+      const original = await projects.create(alice.user, { name: 'Permissions' })
+      const path = '/api/projects/' + original.id
+      await projects.save(alice.user, original.id, { revision: 1, planning })
+      const grant = (flags: object) => request(path + '/members', { method: 'POST', cookie: alice.cookie, body: { email: bob.user.email, role: 'editor', ...flags } })
+      const clone = () => request(path + '/clone', { method: 'POST', cookie: bob.cookie, body: {} })
+      assert.equal((await grant({})).status, 200)
+      const read = (await request(path, { cookie: bob.cookie })).body.project
+      assert.equal(read.canViewBudget, false)
+      assert.equal(read.canDuplicate, false)
+      assert.ok(!('planning' in read))
+      assert.equal((await clone()).status, 403)
+      await assert.rejects(projects.create(bob.user, { name: 'Blocked' }, original.id), { status: 403 })
+      assert.equal((await request(path, { method: 'PUT', cookie: bob.cookie, body: { revision: 2, planning } })).status, 403)
+      const saved = await request(path, { method: 'PUT', cookie: bob.cookie, body: { revision: 2, notes: 'Design change' } })
+      assert.equal(saved.status, 200)
+      assert.ok(!('planning' in saved.body.project))
+      assert.deepEqual((await projects.get(alice.user, original.id)).planning, planning)
+      assert.equal((await grant({ role: 'viewer', canViewBudget: true })).status, 200)
+      assert.deepEqual((await projects.get(bob.user, original.id)).planning, planning)
+      assert.equal((await clone()).status, 403)
+      assert.equal((await grant({ role: 'viewer', canDuplicate: true })).status, 200)
+      const copy = await clone()
+      assert.equal(copy.status, 201)
+      assert.ok(!('planning' in copy.body.project))
+      const listed = (await projects.list(bob.user)).find(item => item.id === original.id)!
+      assert.equal(listed.canDuplicate, true)
+      assert.equal(listed.canViewBudget, false)
+      assert.equal((await request(path + '/members/' + bob.user.id, { method: 'DELETE', cookie: alice.cookie, body: {} })).status, 200)
+      assert.equal((await clone()).status, 404)
+      assert.equal((await projects.get(bob.user, copy.body.project.id)).planning, undefined)
+    })
     await t.test('plans work before modeling and share the project revision and permissions', async () => {
       const path = `/api/projects/${created.body.project.id}`
       const save = (cookie: string, revision: number, plan: unknown) => request(path, { method: 'PUT', cookie, body: { revision, planning: plan } })
@@ -222,7 +334,7 @@ for (const dialect of process.env.TEST_DATABASE_URL ? ['sqlite', 'postgres'] : [
       assert.equal(opened.body.project.scene, null)
       assert.deepEqual(opened.body.project.planning, planning)
       assert.ok((await request('/api/projects', { cookie: alice.cookie })).body.projects.every(item => !('planning' in item)))
-      const grant = (role: 'viewer' | 'editor') => request(path + '/members', { method: 'POST', cookie: alice.cookie, body: { email: bob.user.email, role } })
+      const grant = (role: 'viewer' | 'editor') => request(path + '/members', { method: 'POST', cookie: alice.cookie, body: { email: bob.user.email, role, canViewBudget: true, canDuplicate: true } })
       await grant('viewer')
       assert.deepEqual((await request(path, { cookie: bob.cookie })).body.project.planning, planning)
       assert.equal((await save(bob.cookie, 2, planning)).status, 403)
@@ -289,7 +401,7 @@ for (const dialect of process.env.TEST_DATABASE_URL ? ['sqlite', 'postgres'] : [
       const reloaded = await request(designResource, { cookie: alice.cookie })
       assert.equal(reloaded.status, 200)
       assert.deepEqual(reloaded.body.project.scene, design, 'HTTP JSON and database serialization retain all design fields and local light offsets')
-      assert.equal((await request(designResource + '/members', { method: 'POST', cookie: alice.cookie, body: { email: bob.user.email, role: 'viewer' } })).status, 200)
+      assert.equal((await request(designResource + '/members', { method: 'POST', cookie: alice.cookie, body: { email: bob.user.email, role: 'viewer', canDuplicate: true } })).status, 200)
       const viewer = await request(designResource, { cookie: bob.cookie })
       assert.deepEqual(viewer.body.project.scene, design)
       const forbidden = structuredClone(design)
@@ -321,7 +433,7 @@ for (const dialect of process.env.TEST_DATABASE_URL ? ['sqlite', 'postgres'] : [
       const foreign = structuredClone(scene)
       foreign.buildingEnergy!.buildingId = 'different-building'
       assert.equal((await request(energyResource, { method: 'PUT', cookie: alice.cookie, body: { revision: 2, scene: foreign } })).status, 400)
-      assert.equal((await request(energyResource + '/members', { method: 'POST', cookie: alice.cookie, body: { email: bob.user.email, role: 'viewer' } })).status, 200)
+      assert.equal((await request(energyResource + '/members', { method: 'POST', cookie: alice.cookie, body: { email: bob.user.email, role: 'viewer', canDuplicate: true } })).status, 200)
       assert.deepEqual((await request(energyResource, { cookie: bob.cookie })).body.project.scene.buildingEnergy, scene.buildingEnergy)
       assert.equal((await request(energyResource, { method: 'PUT', cookie: bob.cookie, body: { revision: 2, scene } })).status, 403)
       const cloned = await request(energyResource + '/clone', { method: 'POST', cookie: alice.cookie, body: {} })
@@ -355,7 +467,7 @@ for (const dialect of process.env.TEST_DATABASE_URL ? ['sqlite', 'postgres'] : [
       assert.equal((await change(adminCookie, 'archive', 2)).status, 404)
       assert.equal((await remove(adminCookie, 2, name)).status, 404)
       for (const role of ['viewer', 'editor']) {
-        assert.equal((await request(path + '/members', { cookie: owner.cookie, method: 'POST', body: { email: bob.user.email, role } })).status, 200)
+        assert.equal((await request(path + '/members', { cookie: owner.cookie, method: 'POST', body: { email: bob.user.email, role, canViewBudget: true, canDuplicate: true } })).status, 200)
         assert.equal((await change(bob.cookie, 'archive', 2)).status, 403)
         assert.equal((await remove(bob.cookie, 2, name)).status, 403)
       }
@@ -438,6 +550,28 @@ for (const dialect of process.env.TEST_DATABASE_URL ? ['sqlite', 'postgres'] : [
       assert.equal((await request(path, { cookie: alice.cookie })).status, 404)
       assert.equal((await projects.get(alice.user, other.id)).name, name)
     })
+    await t.test('stale admin sessions require fresh password proof specific to that session', async () => {
+      const other = await request('/api/account/sign-in', { method: 'POST', body: { email: admin.email, password: 'correct-test-password-123' } })
+      assert.equal(other.status, 200)
+      await database.db.updateTable('session').set({ createdAt: database.authDate(new Date(Date.now() - 16 * 60_000)) }).where('userId', '=', admin.id).execute()
+      const tier = (cookie: string) => request('/api/account/users/' + bob.user.id + '/tier', { method: 'POST', cookie, body: { tier: 'premium' } })
+      assert.equal((await tier(adminCookie)).status, 428)
+      assert.equal((await accounts.credits.summary(bob.user.id)).tier, 'standard')
+      const confirm = (password: string) => request('/api/account/reauthenticate', { method: 'POST', cookie: adminCookie, body: { password } })
+      assert.equal((await confirm('wrong-password')).status, 403)
+      assert.equal((await tier(adminCookie)).status, 428)
+      assert.equal((await confirm('correct-test-password-123')).status, 200)
+      assert.equal((await tier(adminCookie)).status, 200)
+      assert.equal((await tier(other.cookie)).status, 428)
+      const requestId = randomUUID()
+      const grant = () => request('/api/account/users/' + bob.user.id + '/credits', { method: 'POST', cookie: adminCookie,
+        body: { requestId, reason: 'sensitive credit memo', amount: 1 } })
+      assert.equal((await grant()).status, 200)
+      assert.equal((await grant()).status, 200)
+      const grants = await database.db.selectFrom('t3_security_event').select('id').where('action', '=', 'credits.grant')
+        .where('result', '=', 'success').where('targetId', '=', bob.user.id).execute()
+      assert.equal(grants.length, 1)
+    })
     await t.test('suspend and revoke immediately invalidate existing cookies', async () => {
       assert.equal((await request(`/api/account/users/${alice.user.id}/revoke-sessions`, { method: 'POST', cookie: adminCookie, body: {} })).status, 200)
       assert.equal((await request('/api/me', { cookie: alice.cookie })).status, 401)
@@ -465,10 +599,54 @@ for (const dialect of process.env.TEST_DATABASE_URL ? ['sqlite', 'postgres'] : [
       now += 1 // Crossing the minute boundary grants a fresh five-attempt bucket.
       assert.deepEqual(await attempts(), [401, 401, 401, 401, 401, 429])
     })
+    await t.test('only admins can page through redacted events and filter outcomes', async () => {
+      const path = '/api/account/security-events'
+      assert.equal((await request(path)).status, 401)
+      const aliceLogin = await request('/api/account/sign-in', { method: 'POST', body: { email: alice.user.email, password: 'correct-test-password-123' } })
+      assert.equal((await request(path, { cookie: aliceLogin.cookie })).status, 403)
+      assert.equal((await request(path + '?before=invalid', { cookie: adminCookie })).status, 400)
+      const fetchPage = async (suffix = '') => {
+        const page = await request(path + suffix, { cookie: adminCookie })
+        assert.equal(page.status, 200)
+        return page.body as unknown as { events: SecurityEventRow[]; before: string | null; retentionDays: number }
+      }
+      const firstPage = await fetchPage()
+      assert.equal(firstPage.events.length, 40)
+      assert.equal(firstPage.retentionDays, 90)
+      assert.ok(firstPage.before)
+      const secondPage = await fetchPage('?before=' + encodeURIComponent(firstPage.before))
+      assert.ok(secondPage.events.length && secondPage.events.every(row => firstPage.events.every(prior => prior.id !== row.id)))
+      const denied = await fetchPage('?result=denied')
+      assert.ok(denied.events.every(row => row.result === 'denied'))
+      assert.ok(denied.events.some(row => row.action === 'events.read' && row.actorId === alice.user.id))
+      assert.equal((await request('/api/account/users', { cookie: adminCookie })).status, 200)
+      const all = await database.db.selectFrom('t3_security_event').selectAll().execute()
+      for (const action of ['events.read', 'users.read']) {
+        assert.ok(all.some(row => row.action === action && row.actorId === admin.id && row.result === 'success'))
+      }
+      for (const action of ['sign-in', 'sign-out', 'account.suspend', 'account.restore', 'invite.accept', 'credits.grant', 'member.grant', 'member.revoke', 'project.archive', 'project.delete', 'sessions.revoke', 'email.confirm']) {
+        assert.ok(all.some(row => row.action === action && row.result === 'success'), action)
+      }
+      assert.ok(all.some(row => row.action === 'member.grant' && row.actorId === alice.user.id && row.targetId === bob.user.id && row.canDuplicate === 1 && row.canViewBudget === 0))
+      for (const secret of ['@example.test', 'wrong-password', 'sensitive credit memo', 'Local store', 'Private notes', '127.0.0.1', bob.token, ...mailbox.values()]) {
+        assert.ok(!JSON.stringify(all).includes(secret))
+      }
+      await database.db.updateTable('t3_security_event').set({ createdAt: new Date(0).toISOString() }).where('id', '=', all[0].id).execute()
+      // Delivery failures retain only a cooldown marker until the row expires.
+      await database.db.updateTable('t3_email_verification').set({ expiresAt: new Date(0).toISOString() }).where('codeHash', '=', '').execute()
+      await database.db.updateTable('t3_invitation').set({ expiresAt: new Date(0).toISOString() }).where('role', '=', 'admin').execute()
+      await pruneAccountData(database)
+      assert.equal((await database.db.selectFrom('t3_bootstrap').selectAll().execute()).length, 0)
+      await assert.rejects(accounts.createBootstrapInvitation('another@example.test'), /bootstrap/)
+      assert.equal((await database.db.selectFrom('t3_security_event').select('id').execute()).length, all.length - 1)
+      assert.equal((await database.db.selectFrom('t3_email_verification').selectAll().execute()).length, 0)
+    })
     await t.test('operator recovery is one-use, expires and revokes all sessions', async () => {
       const recovery = await accounts.createRecovery('admin@example.test')
       assert.equal((await request('/api/account/reset-password', { method: 'POST', body: { token: recovery.token, password: 'replacement-password-456' } })).status, 200)
       assert.equal((await request('/api/me', { cookie: adminCookie })).status, 401)
+      assert.equal((await database.db.selectFrom('t3_recent_auth').selectAll().execute()).length, 0)
+      assert.ok(await database.db.selectFrom('t3_security_event').select('id').where('action', '=', 'recovery.reset').where('targetId', '=', admin.id).executeTakeFirst())
       assert.equal((await request('/api/account/reset-password', { method: 'POST', body: { token: recovery.token, password: 'replacement-password-789' } })).status, 400)
       assert.equal((await request('/api/account/sign-in', { method: 'POST', body: { email: admin.email, password: 'correct-test-password-123' } })).status, 401)
       assert.equal((await request('/api/account/sign-in', { method: 'POST', body: { email: admin.email, password: 'replacement-password-456' } })).status, 200)

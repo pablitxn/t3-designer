@@ -1,3 +1,4 @@
+import { transferCopy } from '../private/transfer-copy'
 import { useRef, useState, type FormEvent, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CreateJobInputSchema, isMonsteraUrl, type CreateJobInput, type ReferenceImage, type WorkshopIssue } from '@t3-designer/asset-schema'
@@ -72,7 +73,7 @@ interface CreatorProps {
 }
 
 export function WorkshopCreator({ urlInput, connected, blocked, issue, busy, canGenerate, onCreate }: CreatorProps) {
-  const { t } = useTranslation('assets')
+  const { t, i18n } = useTranslation('assets')
   const [url, setUrl] = useState('')
   const [notes, setNotes] = useState('')
   const [dimensions, setDimensions] = useState<DimensionFields>(['', '', ''])
@@ -191,7 +192,7 @@ export function WorkshopCreator({ urlInput, connected, blocked, issue, busy, can
       </button>}
     </div>
     <button type="submit" className="workshop-primary" disabled={disabled} aria-label={submitLabel} aria-busy={busy === 'create'}
-      title={blocked ? t('workshop.blocked') : submitLabel} aria-describedby={blocked ? 'create-blocked' : undefined}>
+      title={blocked ? t('workshop.blocked') : submitLabel} aria-describedby={blocked ? 'create-blocked create-disclosure' : 'create-disclosure'}>
       <StudioIcon name="assets" size={23} />
     </button>
     {blocked && (issue
@@ -200,6 +201,7 @@ export function WorkshopCreator({ urlInput, connected, blocked, issue, busy, can
     {sourceError && <p className="workshop-error" role="alert" id="create-url-error">
       {t(invalid === 'source' ? 'form.missingSource' : filled.photos ? 'form.invalidLinkWithPhotos' : 'form.invalidUrl')}
     </p>}
+    <p className="workshop-disclosure" id="create-disclosure">{transferCopy(i18n.resolvedLanguage).asset}</p>
     <div className="creator-options">
       {options.map(option => <button key={option} type="button" aria-controls={`create-${option}-panel`}
         aria-expanded={expanded[option]} onClick={() => toggle(option)} data-filled={filled[option] || undefined}>

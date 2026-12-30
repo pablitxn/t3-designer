@@ -82,7 +82,7 @@ function deck(width: number, depth: number, x: number, z: number, w: number, d: 
   cut.lineTo(x + w / 2, -z + d / 2)
   cut.lineTo(x + w / 2, -z - d / 2)
   cut.closePath()
-  outline.holes = [cut]
+  outline.holes.push(cut)
   return new ExtrudeGeometry(outline, { depth: thickness, bevelEnabled: false }).rotateX(-Math.PI / 2)
 }
 

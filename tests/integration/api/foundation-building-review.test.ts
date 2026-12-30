@@ -28,7 +28,7 @@ function context(candidate = building()): FoundationGeodataContext {
 function project(accepted?: BuildingCandidate): ProjectDocument {
   const foundations = createProjectFoundations()
   Object.assign(foundations.building, { countryCode: 'FR', address: 'Synthetic address 1', region: 'Rennes' })
-  return { id: projectId, name: 'Synthetic building review', notes: '', ownerId: 'owner', role: 'owner', revision: 1, createdAt: '2026-10-07T12:00:00Z', updatedAt: '2026-10-07T12:00:00Z', stage: 'setup', foundations, scene: null,
+  return { id: projectId, name: 'Synthetic building review', notes: '', ownerId: 'owner', role: 'owner', canDuplicate: true, canViewBudget: true, revision: 1, createdAt: '2026-10-07T12:00:00Z', updatedAt: '2026-10-07T12:00:00Z', stage: 'setup', foundations, scene: null,
     foundationModels: accepted ? { dwelling: null, building: { versionId: projectId, candidate: accepted }, activeLevelId: null, levels: [] } : null,
   }
 }

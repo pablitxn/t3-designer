@@ -12,7 +12,8 @@ const port = Number(process.env.T3_ANALYTICS_E2E_PORT ?? 4175)
 const disabledPort = Number(process.env.T3_ANALYTICS_DISABLED_E2E_PORT ?? 4176)
 const baseURL = `http://127.0.0.1:${port}`
 const disabledURL = `http://127.0.0.1:${disabledPort}`
-const preview = `./node_modules/.bin/vite preview --outDir "${outputDirectory}" --host 127.0.0.1 --strictPort`
+// Two read-only preview servers intentionally share a build on distinct ports.
+const preview = `./node_modules/.bin/vite preview --bypass-lock --outDir "${outputDirectory}" --host 127.0.0.1 --strictPort`
 const build = prebuilt ? '' : `./node_modules/.bin/vite build --mode full --outDir "${outputDirectory}" --emptyOutDir && `
 
 export default defineConfig({

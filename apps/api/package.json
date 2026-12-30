@@ -8,30 +8,32 @@
     "dev": "node --env-file-if-exists=../../.env --watch src/index.ts",
     "start": "node --env-file-if-exists=../../.env src/index.ts",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit",
-    "build": "tsc --noEmit",
+    "typecheck": "node ../../node_modules/@typescript/native/bin/tsc --noEmit",
+    "build": "node ../../node_modules/@typescript/native/bin/tsc --noEmit",
     "test": "node --test ../../tests/units/api/*.test.ts ../../tests/integration/api/*.test.ts",
     "account": "node --env-file-if-exists=../../.env src/account-cli.ts",
     "codex:check": "node --env-file-if-exists=../../.env src/codex-smoke.ts",
     "telemetry:smoke": "node --env-file-if-exists=../../.env src/telemetry-smoke.ts"
   },
   "dependencies": {
-    "@openai/codex-sdk": "0.156.1",
-    "@opentelemetry/api": "1.9.1",
-    "@opentelemetry/exporter-trace-otlp-http": "0.223.0",
-    "@opentelemetry/resources": "2.12.0",
-    "@opentelemetry/sdk-trace-base": "2.12.0",
+    "@openai/codex-sdk": "0.180.0",
+    "@opentelemetry/api": "1.10.0",
+    "@opentelemetry/exporter-trace-otlp-http": "0.303.0",
+    "@opentelemetry/resources": "3.2.0",
+    "@opentelemetry/sdk-trace": "3.2.0",
     "@t3-designer/asset-schema": "workspace:*",
     "@t3-designer/geometry": "workspace:*",
     "@t3-designer/scene-model": "workspace:*",
     "@t3-designer/scene-schema": "workspace:*",
-    "better-auth": "1.7.7",
-    "kysely": "0.29.6",
+    "better-auth": "1.7.32",
+    "kysely": "0.29.10",
+    "nodemailer": "11.4.1",
     "pg": "8.23.1",
+    "sharp": "0.35.6",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/node": "^24.19.2",
+    "@types/node": "^26.6.12",
     "@types/pg": "8.23.1"
   }
 }

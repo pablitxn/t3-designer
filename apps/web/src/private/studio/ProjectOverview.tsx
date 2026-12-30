@@ -28,7 +28,7 @@ export function ProjectOverview({ workspace, scene, children }: {
           <h2>{projectName}</h2>
           <p>{getActiveLayout(scene).name} · {layouts.length} {(layouts.length === 1 ? s.layout : s.layouts).toLocaleLowerCase(locale)}</p>
           <Button className="primary" icon="arrow" onClick={() => go('editor')}>{p.resume}</Button>
-          <Row icon="table" title={c.planning} onClick={() => go('planning')} />
+          {workspace.canViewBudget && <Row icon="table" title={c.planning} onClick={() => go('planning')} />}
           {pending ? <Row icon="ruler" title={p.visit} sub={p.checks + ' · ' + pending} onClick={() => go('info/pending')} />
             : <Row icon="plan" title={s.plan} onClick={() => go('info')} />}
           {showPermissions && <Row icon="share" title={s.permissions} onClick={showPermissions} />}

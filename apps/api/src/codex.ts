@@ -4,11 +4,15 @@ import { submittedSource } from './asset-source.ts'
 import { CodexAppServerError } from './codex-app-server.ts'
 import { CodexSessionError, codexTransport, getCodexSession } from './codex-session.ts'
 import { beginUsageCall, invalidateUsageCall, type UsageStage } from './usage.ts'
+import { BudgetLimitError } from './inference-budget.ts'
 import type { Health } from '@t3-designer/asset-schema'
 import { inferenceProvider, openAIWorkshopHealth, openaiVisualTurn, OpenAIProviderError, OPENAI_TIMEOUT_MS } from './openai.ts'
 import { fileURLToPath } from 'node:url'
 import { isDeepStrictEqual, promisify } from 'node:util'
-import { basename } from 'node:path'
+import { basename, join } from 'node:path'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { inferenceImage } from './references.ts'
 import { Codex, type ThreadEvent, type UserInput } from '@openai/codex-sdk'
 import { AssetPlanSchema, AssetRequestSchema, isMonsteraUrl, hmRiceLampUrl, isSeljeUrl, isLaiaUrl, isOraneUrl, laiaDimensions, isTwinsUrl, twinsDimensions, cameron140NudeUrl, isBrimnesUrl, couchieDimensions, isCouchieWineUrl, isGaiaUrl, isAnnaPineGreenUrl, isKanaUrl, ProductUrlSchema, VisualReviewSchema, type AssetPlan, type AssetRequest, type CreateJobInput, type JobEventInput, type VisualReview } from '@t3-designer/asset-schema'
 
@@ -250,6 +254,7 @@ export function parseReviewResponse(response: string, request: AssetRequest): Vi
 }
 
 export function planningError(error: unknown): CodexPlanningError {
+  if (error instanceof BudgetLimitError) return new CodexPlanningError('usage_limit', error.message)
   if (error instanceof CodexPlanningError) return error
   if (error instanceof CodexSessionError || error instanceof CodexAppServerError) return new CodexPlanningError(error.code, error.message)
   if (error instanceof OpenAIProviderError) {
@@ -307,15 +312,27 @@ export async function runVisualTurn(input: UserInput[], outputSchema: unknown, o
   timer.unref()
   let usage: ReturnType<typeof beginUsageCall>
   let streamFailure: CodexPlanningError | undefined
+  let attachments: string | undefined
   try {
     if (provider === 'openai') return await openaiVisualTurn(input, outputSchema, { ...options, signal: controller.signal }, webSearch, fetcher)
+    const prepared: UserInput[] = []
+    for (const item of input) {
+      controller.signal.throwIfAborted()
+      if (item.type === 'text') { prepared.push(item); continue }
+      const { bytes, extension } = await inferenceImage(item.path)
+      attachments ??= await mkdtemp(join(tmpdir(), 't3-inference-'))
+      const path = join(attachments, String(prepared.length) + '.' + extension)
+      await writeFile(path, bytes, { mode: 0o600, flag: 'wx' })
+      prepared.push({ type: 'local_image', path })
+    }
+    controller.signal.throwIfAborted()
     const appServer = codexTransport() === 'app-server'
     usage = beginUsageCall('codex-local', options, process.env.T3_CODEX_MODEL || (appServer ? 'gpt-6-astra' : null), appServer ? 'codex.app-server' : 'codex.turn.completed')
     if (appServer) {
       const session = getCodexSession()
       if (!session) throw new CodexPlanningError('configuration', 'Iniciá el backend o el script con el login por dispositivo de T3 antes de generar.')
       options.onInference?.()
-      const response = await session.run(input, outputSchema, {
+      const response = await session.run(prepared, outputSchema, {
         signal: controller.signal, webSearch, reasoningEffort: options.reasoningEffort,
         onUsage: raw => usage?.observe(raw), onProgress: options.onProgress, onEvent: options.onEvent,
       })
@@ -335,7 +352,7 @@ export async function runVisualTurn(input: UserInput[], outputSchema: unknown, o
       sandboxMode: 'read-only', approvalPolicy: 'never', skipGitRepoCheck: true,
       networkAccessEnabled: false, webSearchMode: webSearch ? 'live' : 'disabled', modelReasoningEffort: options.reasoningEffort ?? 'medium',
     })
-    const { events } = await thread.runStreamed(input, { outputSchema, signal: controller.signal })
+    const { events } = await thread.runStreamed(prepared, { outputSchema, signal: controller.signal })
     let finalResponse = '', oversized = false
     for await (const event of events) {
       if (event.type === 'turn.completed') usage?.observe(event.usage)
@@ -374,6 +391,7 @@ export async function runVisualTurn(input: UserInput[], outputSchema: unknown, o
   } finally {
     clearTimeout(timer)
     options.signal.removeEventListener('abort', abort)
+    if (attachments) await rm(attachments, { recursive: true, force: true }).catch(() => console.error('Inference image cleanup failed'))
   }
 }
 

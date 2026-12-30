@@ -90,7 +90,7 @@ export async function startViewerScenario({ webPort = 0 } = {}) {
   const empty = await projects.create(users.owner, { name: 'Proyecto vacío QA' })
   const foreign = await projects.create(users.outsider, { name: 'Proyecto de otra cuenta QA', notes: 'Aislamiento entre cuentas' })
   const bundled = ProjectSnapshotSchema.parse(JSON.parse(await readFile(join(root, 'assets/scenes/t3-project.json'), 'utf8')))
-  const plan = await references.upload({ name: 'plano-ficticio.png', dataUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aD1sAAAAASUVORK5CYII=' })
+  const plan = await references.upload({ name: 'plano-ficticio.png', dataUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADElEQVQImWP4//8/AAX+Av5Y8msOAAAAAElFTkSuQmCC' })
   store.assignOwner('reference', plan.id, users.owner.id); store.attachProjectReference(ready.id, plan.id)
   const foundations = createProjectFoundations()
   foundations.dwelling.status = 'ready'
@@ -135,11 +135,11 @@ export async function startViewerScenario({ webPort = 0 } = {}) {
     agentDb.prepare('INSERT INTO foundation_agent_run VALUES(?,?,?,?,?)').run(run.id, ready.id, users.owner.id, run.requestKey, JSON.stringify(run))
   }
   agentDb.close()
-  for (const project of [ready, empty]) await database.db.insertInto('t3_project_member').values({ projectId: project.id, userId: users.viewer.id, role: 'viewer', createdAt: new Date().toISOString() }).execute()
+  for (const project of [ready, empty]) await database.db.insertInto('t3_project_member').values({ projectId: project.id, userId: users.viewer.id, role: 'viewer', canDuplicate: 1, canViewBudget: 1, createdAt: new Date().toISOString() }).execute()
   let closed = false
   return { origin, directory, users, ready: document, empty, foreign, plan, asset, attached, versions, projects, accounts, database, store,
     revoke: () => database.db.deleteFrom('t3_project_member').where('projectId', '=', ready.id).where('userId', '=', users.viewer.id).execute(),
-    restoreAccess: () => database.db.insertInto('t3_project_member').values({ projectId: ready.id, userId: users.viewer.id, role: 'viewer', createdAt: new Date().toISOString() }).execute(),
+    restoreAccess: () => database.db.insertInto('t3_project_member').values({ projectId: ready.id, userId: users.viewer.id, role: 'viewer', canDuplicate: 1, canViewBudget: 1, createdAt: new Date().toISOString() }).execute(),
     expire: () => database.db.deleteFrom('session').where('userId', '=', users.viewer.id).execute(),
     close: async () => { if (closed) return; closed = true; await web.close(); await new Promise(resolve => api.close(resolve)); await worker.close(); await foundationAgent.close(); await projectGenerations.close(); usage.close(); store.close(); await database.close(); await rm(directory, { recursive: true, force: true }) },
   }

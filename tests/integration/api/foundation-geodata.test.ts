@@ -132,7 +132,7 @@ test('wrong projection and oversized response fail closed; abortion is propagate
 
 function project(): ProjectDocument {
   const foundations = createProjectFoundations(); Object.assign(foundations.building, input)
-  return { id: '861d161a-b6d0-4686-a2d5-b74d2bfb43c8', name: 'Public building test', notes: '', ownerId: 'owner', role: 'owner', revision: 1, createdAt: '2026-10-07T12:00:00Z', updatedAt: '2026-10-07T12:00:00Z', stage: 'setup', foundations, scene: null, foundationModels: null }
+  return { id: '861d161a-b6d0-4686-a2d5-b74d2bfb43c8', name: 'Public building test', notes: '', ownerId: 'owner', role: 'owner', canDuplicate: true, canViewBudget: true, revision: 1, createdAt: '2026-10-07T12:00:00Z', updatedAt: '2026-10-07T12:00:00Z', stage: 'setup', foundations, scene: null, foundationModels: null }
 }
 const prose = { target: 'building', summary: 'Extrusión estimada a partir de datos IGN.', assumptions: ['Cubierta simplificada.'], unknowns: ['Fachadas sin detalle.'], sources: [] }
 const ready = (candidate = prose) => JSON.stringify({ status: 'ready', summary: candidate.summary, candidateJson: JSON.stringify(candidate), buildingEdits: [], measurementCorrections: [], questions: [] })

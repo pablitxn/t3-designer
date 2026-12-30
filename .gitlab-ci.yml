@@ -25,10 +25,9 @@ workflow:
     - if: '$CI_COMMIT_TAG'
 
 .node:
-  image: node:24.22.1-bookworm@sha256:6449e19d8184d84062525b6a7524def03146c2cb04a7f08b076680d0e8e4240a
+  image: node:26.15.1-bookworm@sha256:46b1474ea201f33d5e7e48161021d9951de265d886ec0e638ebfb430ac3e84be
   before_script:
-    - corepack enable
-    - corepack prepare pnpm@12.15.0 --activate
+    - npm install --global --ignore-scripts pnpm@12.31.0
     - pnpm install --frozen-lockfile --ignore-scripts
 
 quality:
@@ -45,10 +44,13 @@ quality:
     - python3 --version
     - mkdir -p .turbo/checks .turbo/cache
     - cp -R .turbo/checks/. .turbo/cache/
+    - pnpm audit:dependencies
     - pnpm audit:history
+    - pnpm audit:english
     - pnpm check
     # Keep the audited demo produced by check intact for publication.
     - pnpm build:full --outDir artifacts/ci-full
+    - pnpm audit:full
     # Do not transfer the large demo archive twice. Keep complete cache
     # records together, including the manifest and metadata for each hash.
     - |
@@ -61,11 +63,27 @@ quality:
     paths: [apps/web/dist/]
     expire_in: 7 days
 
+# The portable Kubernetes runner has no Docker socket. Inventory the lockfile
+# here. Runtime scanning runs on the Docker runner and again before promotion.
+dependency-inventory:
+  stage: quality
+  image:
+    name: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+    entrypoint: [""]
+  script:
+    - mkdir -p artifacts/security
+    - trivy fs --offline-scan --include-dev-deps --no-progress --scanners vuln --format cyclonedx --output artifacts/security/workspace.cdx.json pnpm-lock.yaml
+    - test -s artifacts/security/workspace.cdx.json
+  artifacts:
+    reports:
+      cyclonedx: artifacts/security/workspace.cdx.json
+    expire_in: 7 days
+
 .browser:
   extends: .node
   # Match @playwright/test in both manifests. Includes full Chromium for
   # viewer, the headless shell for the other suites and their OS libraries.
-  image: mcr.microsoft.com/playwright:v1.63.0-noble@sha256:eff16c30e6f3f4af0a03fa4b706120d5e9b0891c344a27d64559aff5900a4a27
+  image: mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
   stage: browser
   needs:
     - job: quality

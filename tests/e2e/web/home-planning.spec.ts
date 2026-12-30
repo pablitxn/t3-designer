@@ -21,7 +21,7 @@ const plan = (...items: PlanItem[]): HomePlan => ({ currency: 'EUR', limitCents:
 async function open(page: Page, initial: Partial<Project> = {}, inDesign = false) {
   const name = 'Proyecto de prueba'
   let saved: Project = {
-    id, name, notes: '', ownerId: 'owner', role: 'owner', revision: 1,
+    id, name, notes: '', ownerId: 'owner', role: 'owner', canViewBudget: true, revision: 1,
     createdAt: '2026-12-01', updatedAt: '2026-12-01', scene: { ...template, project: { id, name } }, ...initial,
   }
   const writes: number[] = []
@@ -50,6 +50,7 @@ async function open(page: Page, initial: Partial<Project> = {}, inDesign = false
   await expect(page.getByRole('button', { name: 'Planificación', exact: true })).toBeVisible()
   return {
     saved: () => saved, writes, errors,
+    changePermission: (canViewBudget: boolean, planning?: HomePlan) => { saved = { ...saved, canViewBudget, planning } },
     remoteChange: (changes: Partial<Project>) => { saved = { ...saved, ...changes, revision: saved.revision + 1 } },
   }
 }
@@ -396,6 +397,26 @@ test('AC-05 · start at a locked cabinet, cancel and retry, then keep the fitted
   })
   expect(scene.editor!.architectures[0].layouts[0].fixtures).toEqual(template.fixtures)
   expect(server.writes).toEqual([1])
+  expect(server.errors).toEqual([])
+})
+
+test('revoking budget access without a role or revision change closes a draft and removes financial details', async ({ page }) => {
+  const server = await open(page, { role: 'editor', planning: plan(example) })
+  await action(page, 'Detalles de ' + example.name).click()
+  await dialog(page).getByLabel('Proveedor').fill('Proveedor local')
+  server.changePermission(false)
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(page).toHaveURL(projectUrl + '#editor')
+  await expect(dialog(page)).toHaveCount(0)
+  await expect(action(page, 'Planificación')).toHaveCount(0)
+  await expect(action(page, 'Detalles de ' + example.name)).toHaveCount(0)
+  await expect(action(page, 'Guardar cambios')).toBeVisible()
+  server.changePermission(true, plan({ ...example, supplier: 'Taller' }))
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await action(page, 'Planificación').click()
+  await action(page, 'Detalles de ' + example.name).click()
+  await expect(dialog(page).getByLabel('Proveedor')).toHaveValue('Taller')
+  expect(server.writes).toEqual([])
   expect(server.errors).toEqual([])
 })
 

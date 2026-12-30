@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { mutate, PrivateApiError, request, type AccountUser } from './api'
 import { getAccountCopy } from './account-copy'
+import { securityCopy } from './security-copy'
 import type { BillingSummary, CreditSummary } from './account-api'
 import type { PrivateCopy } from './copy'
 import { button, Field, Feedback, input, muted, panel, primary } from './ui'
@@ -10,6 +11,9 @@ type Invite = { id: string; email?: string; tier: 'standard' | 'premium'; create
 export function People({ c, user, language, trial }: { c: PrivateCopy; user: AccountUser; language: string; trial?: CreditSummary | null }) {
   const a = getAccountCopy(language)
   const admin = user.role === 'admin'
+  const s = securityCopy(language)
+  const [confirm, setConfirm] = useState(false)
+  const passwordInput = useRef<HTMLInputElement>(null)
   const [users, setUsers] = useState<AccountUser[]>([])
   const [invitations, setInvitations] = useState<Invite[]>([])
   const [links, setLinks] = useState<Invite[]>([])
@@ -20,6 +24,7 @@ export function People({ c, user, language, trial }: { c: PrivateCopy; user: Acc
   const [invitation, setInvitation] = useState<{ url: string; expiresAt: string; email?: string } | null>(null)
   const [copied, setCopied] = useState(false)
   const creditRequests = useRef(new Map<string, string>())
+  useEffect(() => { if (confirm && !busy) passwordInput.current?.focus() }, [confirm, busy])
   const load = useCallback(async (signal?: AbortSignal) => {
     const [personal, shared, accounts] = await Promise.all([request<{ invitations: Invite[] }>('/api/account/invitations', { signal }), request<{ links: Invite[] }>('/api/account/invitation-links', { signal }), admin ? request<{ users: AccountUser[] }>('/api/account/users', { signal }) : Promise.resolve({ users: [] })])
     setInvitations(personal.invitations); setLinks(shared.links); setUsers(accounts.users); setLoading(false)
@@ -27,7 +32,24 @@ export function People({ c, user, language, trial }: { c: PrivateCopy; user: Acc
   useEffect(() => { const abort = new AbortController(); void load(abort.signal).catch(() => { if (!abort.signal.aborted) { setError(c.unavailable); setLoading(false) } }); return () => abort.abort() }, [load, c.unavailable])
   async function perform(operation: () => Promise<void>, success = '') {
     if (busy) return; setBusy(true); setError(''); setNotice('')
-    try { await operation(); setNotice(success); window.dispatchEvent(new Event('t3:credits-changed')); try { await load() } catch { setError(c.unavailable) } } catch (reason) { setError(reason instanceof PrivateApiError && reason.status === 429 ? a.inviteLimit : c.genericError) } finally { setBusy(false) }
+    try { await operation(); setNotice(success); window.dispatchEvent(new Event('t3:credits-changed')); try { await load() } catch { setError(c.unavailable) } }
+    catch (reason) {
+      if (reason instanceof PrivateApiError && reason.status === 428) setConfirm(true)
+      else setError(reason instanceof PrivateApiError && reason.status === 429 ? a.inviteLimit : c.genericError)
+    } finally { setBusy(false) }
+  }
+  async function reauthenticate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (busy) return
+    const form = event.currentTarget
+    const password = String(new FormData(form).get('password'))
+    form.reset(); setBusy(true); setError('')
+    try {
+      await mutate('/api/account/reauthenticate', { password })
+      setConfirm(false); setNotice(s.recentOk)
+    } catch (reason) {
+      setError(reason instanceof PrivateApiError && reason.status === 429 ? s.slow : s.recentError)
+    } finally { setBusy(false) }
   }
   async function invite(event: FormEvent<HTMLFormElement>, shareable: boolean) {
     event.preventDefault(); const form = event.currentTarget; const fields = new FormData(form)
@@ -44,14 +66,26 @@ export function People({ c, user, language, trial }: { c: PrivateCopy; user: Acc
   function state(item: Invite) { return item.revokedAt ? a.revoked : item.usedAt ? a.used : Date.parse(item.expiresAt) <= Date.now() ? a.expired : item.maxUses && (item.uses ?? 0) >= item.maxUses ? a.allUsed : c.active }
   return <>
     <p className={`${muted} tw:text-sm tw:leading-6`}>{c.peopleIntro} {trial ? a.inviteTrial.replace('{days}', String(trial.trialDays)).replace('{credits}', String(trial.trialCredits)) : ''}</p>
+    {confirm && <form className={panel + ' tw:my-4 tw:grid tw:gap-4 tw:p-5'} onSubmit={event => { void reauthenticate(event) }}>
+      <h2 className="tw:m-0 tw:text-lg tw:font-medium">{s.recent}</h2>
+      <Field label={c.password} help={s.recentHelp}>
+        <input ref={passwordInput} name="password" type="password" autoComplete="current-password" className={input} disabled={busy} maxLength={128} required />
+      </Field>
+      <div className="tw:flex tw:flex-wrap tw:gap-2">
+        <button className={primary} disabled={busy}>{s.submit}</button>
+        <button type="button" className={button} disabled={busy} onClick={() => { setConfirm(false); setError('') }}>{c.cancel}</button>
+      </div>
+      <Feedback message={error} error />
+    </form>}
+    {notice === s.recentOk && <Feedback message={notice} />}
     <div className="tw:my-6 tw:grid tw:gap-5 account-invite-forms">
       <form className={`${panel} tw:flex tw:flex-col tw:gap-4 tw:p-5`} onSubmit={event => { void invite(event, false) }}><h2 className="tw:m-0 tw:text-lg tw:font-medium">{a.personal}</h2><Field label={c.inviteEmail}><input className={input} type="email" name="email" required maxLength={254} disabled={busy} /></Field>{tierPicker}<button className={primary} disabled={busy}>{busy ? c.pending : c.invite}</button></form>
       <form className={`${panel} tw:flex tw:flex-col tw:gap-4 tw:p-5`} onSubmit={event => { void invite(event, true) }}><h2 className="tw:m-0 tw:text-lg tw:font-medium">{a.shareable}</h2><p className={`${muted} tw:m-0 tw:text-xs tw:leading-6`}>{a.linkHelp}</p><div className="tw:grid tw:grid-cols-2 tw:gap-3"><Field label={a.maxUses}><input className={input} type="number" name="maxUses" min={1} max={admin ? 100 : 10} defaultValue={5} required disabled={busy} /></Field><Field label={a.linkDays}><input className={input} type="number" name="days" min={1} max={30} defaultValue={7} required disabled={busy} /></Field></div>{tierPicker}<button className={primary} disabled={busy}>{busy ? c.pending : a.createLink}</button></form>
     </div>
-    <Feedback message={error} error /><Feedback message={notice} />
+    {!confirm && <Feedback message={error} error />}{notice !== s.recentOk && <Feedback message={notice} />}
     {invitation && <section className={`${panel} tw:my-5 tw:bg-[var(--settings-accent-soft)] tw:p-5`}><h2 className="tw:mt-0 tw:text-lg tw:font-medium">{c.invitationReady}{invitation.email ? `: ${invitation.email}` : ''}</h2><p className={`${muted} tw:text-xs tw:leading-6`}>{a.expires}: {new Date(invitation.expiresAt).toLocaleString(language)}. {invitation.email ? c.invitationHelp.split('. ')[0] : a.linkHelp}</p><Field label={invitation.email ? c.invitationLink : a.linkLabel}><input className={input} readOnly value={invitation.url} onFocus={event => event.currentTarget.select()} /></Field><button className={`${button} tw:mt-3`} onClick={() => { void navigator.clipboard.writeText(invitation.url).then(() => setCopied(true)).catch(() => setNotice(c.copyFailed)) }}>{copied ? c.copied : c.copy}</button></section>}
     <section className="tw:my-8"><h2 className="tw:text-xl tw:font-medium">{a.activeInvites}</h2>{loading ? <p role="status" className={muted}>{c.loading}</p> : !invitations.length && !links.length ? <p className={muted}>{a.noInvites}</p> : <div className="tw:flex tw:flex-col tw:gap-3">{[...invitations, ...links].map(item => <article key={item.id} className={`${panel} tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-4 tw:p-4`}><div className="tw:min-w-0"><h3 className="tw:m-0 tw:break-all tw:text-sm tw:font-medium">{item.email ?? a.shareable}</h3><p className={`${muted} tw:mb-0 tw:text-xs tw:leading-6`}>{item.tier === 'premium' ? a.premium : a.standard} · {state(item)} · {a.expires}: {new Date(item.expiresAt).toLocaleDateString(language)}{item.maxUses ? ` · ${a.uses}: ${item.uses ?? 0}/${item.maxUses}` : ''}</p></div><button className={button} disabled={busy || state(item) !== c.active} onClick={() => { void perform(async () => { await mutate(`/api/account/${item.email ? 'invitations' : 'invitation-links'}/${item.id}/revoke`, {}) }) }}>{a.revokeLink}</button></article>)}</div>}</section>
-    {admin && <section><h2 className="tw:text-xl tw:font-medium">{c.peopleTitle}</h2><div className="tw:flex tw:flex-col tw:gap-4">{users.map(person => <article key={person.id} className={`${panel} tw:p-5`}><div className="tw:flex tw:flex-wrap tw:items-start tw:justify-between tw:gap-4"><div className="tw:min-w-0"><h3 className="tw:m-0 tw:break-all tw:text-base tw:font-medium">{person.name} {person.id === user.id && <span className={`${muted} tw:text-xs`}>· {c.ownAccount}</span>}</h3><p className={`${muted} tw:my-2 tw:break-all tw:text-xs`}>{person.email}</p><p className="tw:m-0 tw:text-xs">{person.role === 'admin' ? c.administrator : c.member} · {person.tier === 'premium' ? a.premium : a.standard} · {person.suspended ? c.suspended : c.active}</p></div><div className="tw:flex tw:flex-wrap tw:gap-2">{person.role !== 'admin' && <button className={button} disabled={busy} onClick={() => { void perform(async () => { await mutate(`/api/account/users/${person.id}/tier`, { tier: person.tier === 'premium' ? 'standard' : 'premium' }) }, a.saved) }}>{person.tier === 'premium' ? a.removePremium : a.grantPremium}</button>}{person.id !== user.id && <><button className={button} disabled={busy} onClick={() => { void perform(async () => { await mutate(`/api/account/users/${person.id}/revoke-sessions`, {}) }, c.sessionsRevoked) }}>{c.revoke}</button>{person.role !== 'admin' && <button className={button} disabled={busy} onClick={() => { void perform(async () => { await mutate(`/api/account/users/${person.id}/suspend`, { suspended: !person.suspended }) }) }}>{person.suspended ? c.reactivate : c.suspend}</button>}</>}</div></div><details className="tw:mt-4"><summary className={`${muted} tw:cursor-pointer tw:text-sm`}>{a.grant}</summary><p className={`${muted} tw:text-xs tw:leading-6`}>{a.grantHelp}</p><form className="tw:flex tw:flex-wrap tw:items-end tw:gap-3" onSubmit={event => { event.preventDefault(); const form = event.currentTarget; const data = new FormData(form); const amount = Number(data.get('amount')); const reason = String(data.get('reason')).trim(); const key = JSON.stringify([person.id, amount, reason]); const requestId = creditRequests.current.get(key) ?? crypto.randomUUID(); creditRequests.current.set(key, requestId); void perform(async () => { await mutate(`/api/account/users/${person.id}/credits`, { amount, reason, requestId }); creditRequests.current.delete(key); form.reset() }, a.grantSaved) }}><Field label={a.amount}><input className={`${input} tw:max-w-32`} type="number" name="amount" min={1} max={100000} required disabled={busy} /></Field><div className="tw:min-w-48 tw:flex-1"><Field label={a.grantReason}><input className={input} name="reason" minLength={5} maxLength={240} required disabled={busy} onChange={event => { event.currentTarget.setCustomValidity(event.currentTarget.value.trim().length < 5 ? a.grantReasonShort : '') }} /></Field></div><button className={button} disabled={busy}>{a.grant}</button></form></details></article>)}</div></section>}
+    {admin && <section><h2 className="tw:text-xl tw:font-medium">{c.peopleTitle}</h2><div className="tw:flex tw:flex-col tw:gap-4">{users.map(person => <article key={person.id} className={`${panel} tw:p-5`}><div className="tw:flex tw:flex-wrap tw:items-start tw:justify-between tw:gap-4"><div className="tw:min-w-0"><h3 className="tw:m-0 tw:break-all tw:text-base tw:font-medium">{person.name} {person.id === user.id && <span className={`${muted} tw:text-xs`}>· {c.ownAccount}</span>}</h3><p className={`${muted} tw:my-2 tw:break-all tw:text-xs`}>{person.email}</p><p className={muted + ' tw:my-2 tw:break-all tw:text-xs'}>{s.account} · {person.id}</p><p className="tw:m-0 tw:text-xs">{person.role === 'admin' ? c.administrator : c.member} · {person.tier === 'premium' ? a.premium : a.standard} · {person.suspended ? c.suspended : c.active}</p></div><div className="tw:flex tw:flex-wrap tw:gap-2">{person.role !== 'admin' && <button className={button} disabled={busy} onClick={() => { void perform(async () => { await mutate(`/api/account/users/${person.id}/tier`, { tier: person.tier === 'premium' ? 'standard' : 'premium' }) }, a.saved) }}>{person.tier === 'premium' ? a.removePremium : a.grantPremium}</button>}{person.id !== user.id && <><button className={button} disabled={busy} onClick={() => { void perform(async () => { await mutate(`/api/account/users/${person.id}/revoke-sessions`, {}) }, c.sessionsRevoked) }}>{c.revoke}</button>{person.role !== 'admin' && <button className={button} disabled={busy} onClick={() => { void perform(async () => { await mutate(`/api/account/users/${person.id}/suspend`, { suspended: !person.suspended }) }) }}>{person.suspended ? c.reactivate : c.suspend}</button>}</>}</div></div><details className="tw:mt-4"><summary className={`${muted} tw:cursor-pointer tw:text-sm`}>{a.grant}</summary><p className={`${muted} tw:text-xs tw:leading-6`}>{a.grantHelp}</p><form className="tw:flex tw:flex-wrap tw:items-end tw:gap-3" onSubmit={event => { event.preventDefault(); const form = event.currentTarget; const data = new FormData(form); const amount = Number(data.get('amount')); const reason = String(data.get('reason')).trim(); const key = JSON.stringify([person.id, amount, reason]); const requestId = creditRequests.current.get(key) ?? crypto.randomUUID(); creditRequests.current.set(key, requestId); void perform(async () => { await mutate(`/api/account/users/${person.id}/credits`, { amount, reason, requestId }); creditRequests.current.delete(key); form.reset() }, a.grantSaved) }}><Field label={a.amount}><input className={`${input} tw:max-w-32`} type="number" name="amount" min={1} max={100000} required disabled={busy} /></Field><div className="tw:min-w-48 tw:flex-1"><Field label={a.grantReason}><input className={input} name="reason" minLength={5} maxLength={240} required disabled={busy} onChange={event => { event.currentTarget.setCustomValidity(event.currentTarget.value.trim().length < 5 ? a.grantReasonShort : '') }} /></Field></div><button className={button} disabled={busy}>{a.grant}</button></form></details></article>)}</div></section>}
   </>
 }
 

@@ -18,7 +18,7 @@ function proposal() {
     buildings: [{ id: 'house', rnbId: null, isTarget: true, label: 'Edificio QA', footprint: [[-4, -3], [4, -3], [4, 3], [-4, 3]], height: 5, roofHeight: 0, groundAltitude: null, groundOffset: 0, floors: null, planarAccuracy: null, verticalAccuracy: null, source: 'estimated' }],
     footprintEvidence: 'El usuario aportó ancho 8 m y profundidad 6 m, centrado en el origen y alineado este-sur.', heightEvidence: 'El usuario aportó una altura total medida de 5 m, sin cubierta adicional.' }
 }
-function project(): ProjectDocument { return { id: '9b63d334-47e5-4cb4-ae25-5c7700f0a5b5', name: 'QA', notes: '', ownerId: 'owner', role: 'owner', revision: 1, createdAt: '2026-10-08T10:00:00Z', updatedAt: '2026-10-08T10:00:00Z', stage: 'setup', foundations: structuredClone(foundations), scene: null, foundationModels: null } }
+function project(): ProjectDocument { return { id: '9b63d334-47e5-4cb4-ae25-5c7700f0a5b5', name: 'QA', notes: '', ownerId: 'owner', role: 'owner', canDuplicate: true, canViewBudget: true, revision: 1, createdAt: '2026-10-08T10:00:00Z', updatedAt: '2026-10-08T10:00:00Z', stage: 'setup', foundations: structuredClone(foundations), scene: null, foundationModels: null } }
 
 test('partial cadastre pins official parcel/origin/citations and keeps independent building geometry estimated', () => {
   const evidence = research(), candidate = attachPartialBuilding(proposal(), evidence, foundations)

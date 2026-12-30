@@ -18,7 +18,9 @@ export type UsageOperation = {
   createdAt: string; status: UsageOperationStatus; credits: { consumed: number; reserved: number; refunded: number; state: string };
   calls: UsageCall[];
 }
+export type DailyBudget = { day: string; tokens: number; tokenLimit: number; estimatedUsd: number | null; usdLimit: number | null; held: number; ratio: number }
 export type UsageResponse = {
+  dailyBudget?: DailyBudget; globalBudget?: DailyBudget
   totals: UsageTokens & {
     creditsConsumed: number; creditsReserved: number; creditsRefunded: number; calls: number; attempts: number;
     durationMs: number | null; measuredCalls: number; partialCalls: number; unknownCalls: number; measurement: UsageMeasurement;

@@ -1,3 +1,4 @@
+import { transferCopy } from '../private/transfer-copy'
 import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ReferenceImage } from '@t3-designer/asset-schema'
@@ -22,7 +23,8 @@ export function ReferenceImagePicker({ id, values, onChange, onUploading, disabl
   id: string; values: ReferenceImage[]; onChange: (images: ReferenceImage[]) => void; onUploading: (value: boolean) => void; disabled?: boolean;
   ref?: Ref<ReferencePickerHandle>
 }) {
-  const { t } = useTranslation('assets')
+  const { t, i18n } = useTranslation('assets')
+  const disclosure = transferCopy(i18n.resolvedLanguage)
   const [uploading, setUploading] = useState(false)
   const [dragging, setDragging] = useState(false)
   const [error, setError] = useState('')
@@ -65,6 +67,7 @@ export function ReferenceImagePicker({ id, values, onChange, onUploading, disabl
     }
   }
   return <div className="workshop-reference-picker">
+    <p id={id + '-privacy'}>{disclosure.upload} {id !== 'create-photos' && disclosure.asset}</p>
     <label className="workshop-file-target" htmlFor={id} data-dragging={dragging || undefined}
       onDragOver={event => {
         event.preventDefault()
@@ -80,7 +83,7 @@ export function ReferenceImagePicker({ id, values, onChange, onUploading, disabl
       <WorkspaceIcon name="photo" size={22} />
       <span>{t('workshop.upload')}</span>
       <small id={`${id}-help`}>{t('workshop.fileTypes')}</small>
-      <input id={id} type="file" aria-label={t('references.title')} aria-describedby={`${id}-help`}
+      <input id={id} type="file" aria-label={t('references.title')} aria-describedby={`${id}-help ${id}-privacy`}
         accept="image/png,image/jpeg,image/webp" multiple disabled={unavailable} onChange={event => {
           const files = Array.from(event.target.files ?? [])
           event.target.value = ''

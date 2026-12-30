@@ -1,3 +1,4 @@
+import sharp from 'sharp'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
@@ -15,7 +16,7 @@ import type { AssetWorker } from '../../../apps/api/src/worker.ts'
 
 type ApiOptions = Parameters<typeof createApi>[0]
 const input = { url: 'https://example.com/product', notes: 'Private product notes' }
-const imageData = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aD1sAAAAASUVORK5CYII='
+const imageData = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADElEQVQImWP4//8/AAX+Av5Y8msOAAAAAElFTkSuQmCC'
 
 /** Exercise real HTTP routing and persistence with a deterministic session verifier.
  * No Better Auth server, Codex session, Blender process or external request is used. */
@@ -91,6 +92,16 @@ async function fixture(t: TestContext, config: Pick<ApiOptions, 'generation' | '
   }
   return { base, directory, store, references, sessions, projectId, roles, workerState, send, post, seed }
 }
+
+test('unexpected API errors keep private exception details out of responses and process logs', async t => {
+  const { sessions, send } = await fixture(t, { production: true })
+  const log = t.mock.method(console, 'error', () => {})
+  t.mock.method(sessions, 'get', () => { throw new Error('Private plan path and user@example.test') })
+  const response = await send('/api/assets', 'alice')
+  assert.equal(response.status, 500)
+  assert.doesNotMatch(await response.text(), /Private plan|example\.test/)
+  assert.deepEqual(log.mock.calls.map(call => call.arguments), [['Asset API request failed']])
+})
 
 async function status(response: Response, expected: number) {
   const body = await response.text()
@@ -307,7 +318,9 @@ test('project viewers receive an attached model without the source library, phot
 test('project plans reuse image storage with project access, editor uploads and revocation', async t => {
   const f = await fixture(t)
   const endpoint = `/api/projects/${f.projectId}/references`
-  const body = { name: 'Ground floor.png', dataUrl: imageData }
+  const source = await sharp({ create: { width: 42, height: 25, channels: 3, background: '#eee' } })
+    .withMetadata({ orientation: 6, exif: { IFD0: { Make: 'PrivateCamera' }, IFD3: { GPSLatitudeRef: 'N', GPSLatitude: '12/1 34/1 56/1' } } }).png().toBuffer()
+  const body = { name: 'Ground floor.png', dataUrl: 'data:image/png;base64,' + source.toString('base64') }
   await status(await f.post(endpoint, null, body), 401)
   await status(await f.post(endpoint, 'outsider', body), 404)
   await status(await f.post(endpoint, 'bob', body), 403)
@@ -316,7 +329,10 @@ test('project plans reuse image storage with project access, editor uploads and 
   assert.equal(f.store.owner('reference', reference.id), 'alice')
   assert.ok(f.store.hasProjectReference(f.projectId, reference.id))
   await status(await f.send(reference.url, null), 401)
-  await status(await f.send(reference.url, 'bob'), 200)
+  const sharedImage = await f.send(reference.url, 'bob')
+  assert.equal(sharedImage.status, 200)
+  const shared = await sharp(Buffer.from(await sharedImage.arrayBuffer())).metadata()
+  assert.deepEqual([shared.width, shared.height, shared.exif, shared.orientation], [25, 42, undefined, undefined])
   await status(await f.send(reference.url, 'bob', { method: 'HEAD' }), 200)
   await status(await f.send(`/api/references/${reference.id}/image`, 'bob'), 404)
   await status(await f.send(reference.url, 'outsider'), 404)

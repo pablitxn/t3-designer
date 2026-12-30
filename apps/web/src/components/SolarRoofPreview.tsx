@@ -13,12 +13,12 @@ function shapeOf(ring: SitePoint[], holes: SitePoint[][] = []) {
   const shape = new Shape()
   ring.forEach(([x, z], i) => i ? shape.lineTo(x, -z) : shape.moveTo(x, -z))
   shape.closePath()
-  shape.holes = holes.map(points => {
+  shape.holes.push(...holes.map(points => {
     const path = new Path()
     points.forEach(([x, z], i) => i ? path.lineTo(x, -z) : path.moveTo(x, -z))
     path.closePath()
     return path
-  })
+  }))
   return shape
 }
 

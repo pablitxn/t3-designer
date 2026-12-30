@@ -8,6 +8,7 @@
 !tsconfig.base.json
 !docker/
 !docker/nginx.conf
+!docker/content-security-policy.txt
 !docker/entrypoint.sh
 !docker/api-location.conf.template
 !apps/

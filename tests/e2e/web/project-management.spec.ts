@@ -196,8 +196,16 @@ test('a saved archive link opens the account dialog and returns to the directory
   await expect(page.getByRole('article')).toHaveCount(1)
 })
 
+test('shared roles alone never enable independent copies or planning', async ({ page }) => {
+  await workspace(page, ['viewer', 'editor'].map(role => ({ ...home, id: role, name: role, role, ownerId: 'other' })))
+  await page.goto('/app')
+  await expect(page.getByRole('article')).toHaveCount(2)
+  await expect(page.getByRole('button', { name: 'Duplicar' })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Planificación' })).toHaveCount(0)
+})
+
 test('only project owners get a menu, with keyboard selection, dismissal and exact-name confirmation', async ({ page }) => {
-  const { writes } = await workspace(page, [home, ...['viewer', 'editor'].map(role => ({ ...home, id: role, name: role, role, ownerId: 'other' }))])
+  const { writes } = await workspace(page, [home, ...['viewer', 'editor'].map(role => ({ ...home, id: role, name: role, role, canDuplicate: true, ownerId: 'other' }))])
   await page.goto('/app')
   const trigger = options(page)
   await expect(page.getByRole('button', { name: /Más opciones/ })).toHaveCount(1)

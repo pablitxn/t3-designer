@@ -23,7 +23,9 @@ tools have separate rules.
 | --- | --- | --- | --- | --- |
 | Open the project and its plans | Yes | Yes | Yes | No |
 | Save changes | Yes | Yes | No | No |
-| Make a separate copy | Yes | Yes | Yes | No |
+| Make a separate copy | Yes | If allowed | If allowed | No |
+| Read planning and prices | Yes | If allowed | If allowed | No |
+| Edit planning and prices | Yes | If allowed | No | No |
 | List, add, change or remove members | Yes | No | No | No |
 | Archive, restore or permanently delete the project | Yes | No | No | No |
 
@@ -37,11 +39,13 @@ the project, use its plans, make a copy or change its content or membership.
 | ID | Condition | Required result | Exception |
 | --- | --- | --- | --- |
 | R-01 | A signed-in person creates a project by name. | The creator owns a private project. It starts with a draft dwelling and building, with no model or data from the public demo. | A copy starts from the selected project. An explicit [example](../SPEC-0009-measured-home/requirements.md) selection starts with a private copy of that template. |
-| R-02 | The owner shares the project by email address. | Give an existing active account the selected role. The default is viewer. Selecting a different role for the same person changes their permission. | An unknown or suspended account cannot join. Sharing cannot create a T3 account. |
+| R-02 | The owner shares the project by email address. | Require a verified address to give or increase access. The default is viewer. The owner can reduce or remove existing rights without verification. | An unknown or suspended account cannot join. Sharing cannot create a T3 account. |
 | R-03 | A member works on the project. | Apply the permissions in the table. The owner or an editor must save changes explicitly. | If someone has saved a newer revision, keep that revision and offer to reload it. |
 | R-04 | The owner removes a member. | Deny further access to the original project and its private plans. Keep the member's T3 account. | A copy made earlier belongs to its creator. Removing access to the original leaves the copy available. |
 | R-05 | The owner archives a project. | Hide it from everyone's active list and suspend access. Keep the saved work and member roles so the owner can restore them together. | Archived projects still count toward the owner's project limit. |
 | R-06 | The owner chooses permanent deletion from the active list or the archive. | Warn that everyone will lose the design, plan and saved versions. Require the exact current name and a separate confirmation action. Delete only the selected project. | A changed project requires a fresh decision. Independent copies and original library files remain available. |
+| R-07 | The owner chooses a role. | Show what the role includes. Require separate choices for planning and independent copies. A copy includes the design and attached plans. It includes planning only with permission. | Keep all earlier rights and copies. An owner can change future access to the original. |
+| R-08 | A member opens a shared plan image. | Show the oriented image without embedded location or camera details. | The picture and its file name may still show personal information. Warn the sender before upload. |
 
 ## Functional acceptance criteria
 
@@ -55,7 +59,7 @@ the project, use its plans, make a copy or change its content or membership.
 ### AC-02 · Share with a viewer (R-02, R-03)
 
 - **Given** an owner has saved notes and a floor plan
-- **When** the owner shares the project with an active account using the default role
+- **When** the owner shares the project with a verified active account using the default role
 - **Then** the viewer can read the notes and inspect the plan.
   The viewer cannot change the original or manage its members.
 
@@ -81,7 +85,7 @@ the project, use its plans, make a copy or change its content or membership.
 
 ### AC-06 · Remove access to the original (R-04)
 
-- **Given** a viewer made a separate copy with a floor plan
+- **Given** a viewer with copy permission made a separate copy with a floor plan
 - **When** the owner removes that viewer
 - **Then** the viewer cannot reopen the original or retrieve its plan.
   The viewer can still open the copy and its plan.
@@ -104,8 +108,29 @@ the project, use its plans, make a copy or change its content or membership.
   If the project has changed, the owner must review it again. Successful deletion
   leaves other projects with the same name intact.
 
+### AC-09 · Preserve earlier rights (R-02, R-07)
+
+- **Given** an existing member has yet to verify the address
+- **When** the new rules take effect
+- **Then** the member keeps current access. The owner can reduce or remove it.
+  The member must verify the address before the owner gives more access.
+
+### AC-10 · Select separate permissions (R-02, R-04, R-07)
+
+- **Given** the owner selects a verified account
+- **When** the owner reviews and saves the access summary
+- **Then** each optional right applies only when selected. A copy made without
+  planning permission contains no budget. An earlier copy stays independent.
+
+### AC-11 · Inspect a shared plan (R-08)
+
+- **Given** the owner attaches a plan with camera metadata
+- **When** a member opens the plan or the owner sends it for analysis
+- **Then** the image keeps its orientation and detail. The file contains no
+  embedded location. A failure to prepare the image stops the transfer.
+
 ## Related features
 
 | Rule owner | Rule ID | Affected criteria here | Effect of a change |
 | --- | --- | --- | --- |
-| [SPEC-0001](../SPEC-0001-account-access/requirements.md) | R-05 | AC-01, AC-02, AC-03 | Check what a new account can see before sharing and when it can receive a project role. |
+| [SPEC-0001](../SPEC-0001-account-access/requirements.md) | R-05, R-06 | AC-01, AC-02, AC-03, AC-04, AC-09 | Check what a new account can see before sharing and when it can receive a project role. |

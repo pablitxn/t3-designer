@@ -82,7 +82,7 @@ export class CreditService {
   private async event(transaction: CreditTx, input: Omit<CreditTransaction, 'id' | 'createdAt'>): Promise<void> {
     await transaction.insertInto('t3_credit_ledger').values({ ...input, id: randomUUID(), createdAt: this.now().toISOString() }).execute()
   }
-  private async grantLocked(transaction: CreditTx, userId: string, input: GrantInput): Promise<CreditGrant> {
+  private async grantLocked(transaction: CreditTx, userId: string, input: GrantInput, onCreated?: () => Promise<void>): Promise<CreditGrant> {
     integer(input.amount, 'Los créditos')
     if (!input.sourceKey.trim() || input.sourceKey.length > 500 || !input.reason.trim() || input.reason.length > 500) throw new CreditError(400, 'Origen o motivo del crédito inválido.')
     const expiresAt = input.expiresAt ? timestamp(input.expiresAt) : null
@@ -94,6 +94,7 @@ export class CreditService {
     const grant: CreditGrant = { id: randomUUID(), userId, sourceKey: input.sourceKey, amount: input.amount, remaining: input.amount, reason: input.reason, createdAt: this.now().toISOString(), expiresAt, revokedAt: null }
     await transaction.insertInto('t3_credit_grant').values(grant).execute()
     await this.event(transaction, { userId, eventKey: `grant:${grant.id}`, type: 'grant', amount: grant.amount, reason: grant.reason, grantId: grant.id, operationId: null })
+    await onCreated?.()
     return grant
   }
 
@@ -135,9 +136,9 @@ export class CreditService {
       if (!granted) await this.grantLocked(transaction, account.userId, { amount: this.config.premiumMonthlyCredits, sourceKey, reason: 'Créditos mensuales de invitado premium', expiresAt: period.endsAt })
     }
   }
-  async setTier(userId: string, tier: CreditTier): Promise<void> {
+  async setTier(userId: string, tier: CreditTier, tx?: CreditTx): Promise<void> {
     tierValue(tier)
-    await this.transaction(async transaction => {
+    const action = async (transaction: CreditTx) => {
       const account = await this.lock(transaction, userId)
       await transaction.updateTable('t3_credit_account').set({ tier, premiumStartedAt: tier === 'premium' ? account.premiumStartedAt ?? this.now().toISOString() : null }).where('userId', '=', userId).execute()
       // Revocation of gift entitlement also removes its unspent allowance. A
@@ -151,10 +152,11 @@ export class CreditService {
         }
       }
       await this.refresh(transaction, { ...account, tier })
-    })
+    }
+    await (tx ? action(tx) : this.transaction(action))
   }
-  async grant(userId: string, input: GrantInput, transaction?: CreditTx): Promise<CreditGrant> {
-    const action = async (tx: CreditTx) => { await this.lock(tx, userId); return this.grantLocked(tx, userId, input) }
+  async grant(userId: string, input: GrantInput, transaction?: CreditTx, onCreated?: () => Promise<void>): Promise<CreditGrant> {
+    const action = async (tx: CreditTx) => { await this.lock(tx, userId); return this.grantLocked(tx, userId, input, onCreated) }
     return transaction ? action(transaction) : this.transaction(action)
   }
 

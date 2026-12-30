@@ -320,7 +320,8 @@ test('a delayed old session response cannot remount the previous account after a
   })
   try {
     await page.evaluate(() => window.dispatchEvent(new Event('focus'))); await oldSeen.promise
-    await page.evaluate(path => { const clientModule = '/src/private/api.ts'; void import(clientModule).then(({ request }) => request(path).catch(() => undefined)) }, oldRequestPath)
+    const clientModule = process.env.CI === 'true' && process.env.T3_CI_PREBUILT === 'true' ? '/src/private/api.js' : '/src/private/api.ts'
+    await page.evaluate(({ path, client }) => { void import(client).then(({ request }) => request(path).catch(() => undefined)) }, { path: oldRequestPath, client: clientModule })
     await oldRequestSeen.promise
     expect((await context.request.post(`${scenario.origin}/api/account/sign-out`, { data: {}, headers: { Origin: scenario.origin } })).status()).toBe(200)
     fetchExpired.release(); await expiredFetched.promise

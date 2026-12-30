@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import sharp from 'sharp'
 import { execFile } from 'node:child_process'
 import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -409,22 +410,34 @@ test('the SDK receives photo and prior-render attachments on planning, and all v
     const command = join(directory, 'fake-codex')
     const capture = join(directory, 'captured.json')
     const setup = async (final: string) => {
-      await writeFile(command, `#!${process.execPath}\nimport {writeFileSync} from 'node:fs';\nlet prompt='';process.stdin.on('data',x=>prompt+=x);process.stdin.on('end',()=>{writeFileSync(${JSON.stringify(capture)},JSON.stringify({args:process.argv.slice(2),prompt}));process.stdout.write(JSON.stringify({type:'item.completed',item:{id:'reply',type:'agent_message',text:${JSON.stringify(final)}}})+'\\n');});\n`)
+      await writeFile(command, `#!${process.execPath}\nimport {writeFileSync,readFileSync} from 'node:fs';\nlet prompt='';process.stdin.on('data',x=>prompt+=x);process.stdin.on('end',()=>{writeFileSync(${JSON.stringify(capture)},JSON.stringify({args:process.argv.slice(2),prompt,images:process.argv.flatMap((v,i)=>v==='--image'?[readFileSync(process.argv[i+1]).toString('base64')]:[])}));process.stdout.write(JSON.stringify({type:'item.completed',item:{id:'reply',type:'agent_message',text:${JSON.stringify(final)}}})+'\\n');});\n`)
       await chmod(command, 0o700)
     }
     process.env.T3_CODEX_BIN = command
     process.env.T3_INFERENCE_PROVIDER = 'codex-local'
     const referenceImages = [{ path: join(directory, 'photo.jpg'), label: 'Producto real' }]
     const renderPaths = ['preview.png', 'front.png', 'side.png'].map((name) => join(directory, name))
+    for (const [index, path] of [referenceImages[0].path, ...renderPaths].entries()) {
+      await sharp({ create: { width: 5 + index, height: 3, channels: 3, background: 'white' } }).withMetadata({ orientation: 6 }).toFile(path)
+    }
     const options = { signal: new AbortController().signal, onProgress() {}, workingDirectory: directory, referenceImages }
     const request = AssetRequestSchema.parse(recipe)
     await setup(response())
     const plan = await planAsset(input, { ...options, previous: { recipe: request, feedback: 'El respaldo flota', renderPaths } })
     assert.equal(plan.status, 'ready')
     assert.equal(plan.recipe?.source.dimensionalStatus, 'manufacturer-specified')
-    let captured = JSON.parse(await readFile(capture, 'utf8')) as { args: string[]; prompt: string }
+    let captured = JSON.parse(await readFile(capture, 'utf8')) as { args: string[]; prompt: string; images: string[] }
     const attached = () => captured.args.flatMap((value, index) => value === '--image' ? [captured.args[index + 1]] : [])
-    assert.deepEqual(attached(), [referenceImages[0].path, ...renderPaths])
+    const assertStaged = async () => {
+      assert.equal(attached().length, 4)
+      for (const [index, path] of attached().entries()) {
+        assert.match(path, /t3-inference-.*\.(jpg|png)$/)
+        const meta = await sharp(Buffer.from(captured.images[index], 'base64')).metadata()
+        assert.deepEqual([meta.width, meta.height, meta.format, meta.exif], [3, 5 + index, index ? 'png' : 'jpeg', undefined])
+        await assert.rejects(readFile(path), { code: 'ENOENT' })
+      }
+    }
+    await assertStaged()
     assert.match(captured.prompt, /El respaldo flota/)
     assert.match(captured.prompt, /IMAGE 4: GENERATED MODEL RENDER — side.png/)
     const preserved = await planAsset({ ...input, dimensions: request.dimensions },
@@ -436,8 +449,8 @@ test('the SDK receives photo and prior-render attachments on planning, and all v
     assert.deepEqual(changed.recipe?.dimensions, [1.4, .75, .7])
     await setup(reviewResponse('accept'))
     assert.equal((await reviewAsset(request, { ...options, renderPaths, iteration: 2 })).verdict, 'accept')
-    captured = JSON.parse(await readFile(capture, 'utf8')) as { args: string[]; prompt: string }
-    assert.deepEqual(attached(), [referenceImages[0].path, ...renderPaths])
+    captured = JSON.parse(await readFile(capture, 'utf8')) as { args: string[]; prompt: string; images: string[] }
+    await assertStaged()
     assert.ok(captured.args.includes('web_search="disabled"'))
   } finally {
     if (previousBinary === undefined) delete process.env.T3_CODEX_BIN
@@ -475,7 +488,11 @@ test('plans, corrections and visual reviews use the asset policy and publish saf
   })
   Object.assign(process.env, env)
   const renderPaths = ['preview.png', 'front.png', 'side.png'].map(file => join(temp, file))
-  await Promise.all(renderPaths.map(path => writeFile(path, 'test render')))
+  const source = await sharp({ create: { width: 5, height: 3, channels: 3, background: 'white' } })
+    .withMetadata({ orientation: 6, exif: { IFD0: { Make: 'PrivateCamera' }, IFD3: { GPSLatitudeRef: 'N', GPSLatitude: '12/1 34/1 56/1' } } })
+    .png().toBuffer()
+  assert.ok((await sharp(source).metadata()).exif)
+  await Promise.all(renderPaths.map(path => writeFile(path, source)))
   const progress: string[] = []
   const options = {
     signal: new AbortController().signal, workingDirectory: temp, referenceImages: [{ path: renderPaths[0], label: 'Photo' }],
@@ -490,6 +507,15 @@ test('plans, corrections and visual reviews use the asset policy and publish saf
     assert.equal(body.model, 'gpt-6.3-astra')
     assert.deepEqual(body.reasoning, { experimental: { persistent: { deadline: '24h' } } })
     assert.deepEqual(body.tools, calls === 3 ? [{ type: 'clock' }] : [{ type: 'clock' }, { type: 'web_search' }])
+    const images = body.input[0].content.filter((item: { type: string }) => item.type === 'input_image')
+    assert.ok(images.length > 0)
+    for (const image of images) {
+      assert.match(image.image_url, /^data:image\/png;base64,/)
+      const metadata = await sharp(Buffer.from(image.image_url.split(',')[1], 'base64')).metadata()
+      assert.deepEqual([metadata.width, metadata.height], [3, 5])
+      assert.equal(metadata.exif, undefined)
+      assert.equal(metadata.xmp, undefined)
+    }
     const text = calls === 3 ? reviewResponse('accept') : response()
     return Response.json({ status: 'completed', output: [
       { type: 'web_search_call', action: { query: 'private query' } },

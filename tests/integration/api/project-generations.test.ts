@@ -17,6 +17,7 @@ import { createProjects } from '../../../apps/api/src/projects.ts'
 import { createApi } from '../../../apps/api/src/server.ts'
 import { AssetStore } from '../../../apps/api/src/store.ts'
 import { AssetWorker } from '../../../apps/api/src/worker.ts'
+import { UsageStore } from '../../../apps/api/src/usage.ts'
 
 const input: ProjectGenerationInput = { name: 'Concept', prompt: 'Un espacio abierto rectangular', kind: 'apartment', width: 8, depth: 6, storeyHeight: 2.8, floors: 1, latitude: -34.6, longitude: -58.4, timeZone: 'America/Argentina/Buenos_Aires' }
 const scene = (id: string, value = input) => buildGeneratedProjectScene(id, value, { summary: 'Espacio conceptual', assumptions: [], rooms: [{ name: 'Ambiente', x: 0, z: 0, width: value.width, depth: value.depth }] }, new Date('2026-10-04T12:00:00Z'))
@@ -51,10 +52,11 @@ async function fixture(t: TestContext, dialect: string, generate: Generator = as
     await credits.initialize(id, 'standard'); return user
   }
   const alice = await addUser(), bob = await addUser(), store = new AssetStore(':memory:'), projects = await createProjects({ database, accounts })
-  const options = { path, database, credits, store, projects, enabled: true, limits: { dailyLimit: 100, globalDailyLimit: 100, pendingLimit: 10 }, generate }
+  const usage = new UsageStore(':memory:')
+  const options = { usage, path, database, credits, store, projects, enabled: true, limits: { dailyLimit: 100, globalDailyLimit: 100, pendingLimit: 10 }, generate }
   let generations = new ProjectGenerations(options)
-  t.after(async () => { await generations.close(); store.close(); await database.close(); await cleanup?.(); await rm(directory, { recursive: true, force: true }) })
-  return { database, credits, alice, bob, store, projects, directory, generations, async restart() { await generations.close(); generations = new ProjectGenerations(options); return generations } }
+  t.after(async () => { await generations.close(); store.close(); usage.close(); await database.close(); await cleanup?.(); await rm(directory, { recursive: true, force: true }) })
+  return { usage, database, credits, alice, bob, store, projects, directory, generations, async restart() { await generations.close(); generations = new ProjectGenerations(options); return generations } }
 }
 
 for (const dialect of process.env.TEST_DATABASE_URL ? ['sqlite', 'postgres'] : ['sqlite']) {
@@ -98,6 +100,36 @@ for (const dialect of process.env.TEST_DATABASE_URL ? ['sqlite', 'postgres'] : [
       assert.equal((await f.generations.list(f.alice.id))[0].status, 'completed')
     })
 
+    await t.test('deletion removes generation inputs and usage labels while keeping receipts, accounting and independent copies', async t => {
+      const f = await fixture(t, dialect)
+      const key = randomUUID()
+      const job = await f.generations.create(f.alice, input, key)
+      await until(async () => (await f.credits.reservation('architecture:' + job.id))?.state === 'committed')
+      const copy = await f.projects.create(f.alice, { name: 'Independent' }, job.id)
+      const report = () => f.usage.report(f.database, f.alice.id, new URLSearchParams())
+      assert.equal((await report()).operations[0].projectLabel, input.name)
+      await f.database.db.deleteFrom('t3_project').where('id', '=', job.id).execute()
+      await f.generations.pruneHistory()
+      assert.ok(await f.generations.purgeProject(job.id))
+      assert.equal((await f.generations.list(f.alice.id)).length, 0)
+      const reopened = await f.restart()
+      assert.throws(() => reopened.get(f.alice.id, job.id), { status: 404 })
+      await assert.rejects(reopened.create(f.alice, input, key), { status: 409 })
+      const after = await report()
+      assert.equal(after.totals.creditsConsumed, 50)
+      assert.equal(after.operations[0].projectLabel, null)
+      assert.equal(after.operations[0].runId, null)
+      assert.deepEqual(after.projects, [])
+      assert.equal((await f.projects.get(f.alice, copy.id)).name, 'Independent')
+    })
+    await t.test('expiring terminal generation inputs leaves live project content intact', async t => {
+      const f = await fixture(t, dialect)
+      const job = await f.generations.create(f.alice, input, randomUUID())
+      await until(async () => (await f.credits.reservation('architecture:' + job.id))?.state === 'committed')
+      await f.generations.pruneHistory(new Date(Date.now() + 31 * 86400_000))
+      assert.equal((await f.generations.list(f.alice.id)).length, 0)
+      assert.equal((await f.projects.get(f.alice, job.id)).name, input.name)
+    })
     await t.test('concurrent spending, queued cancellation and new attempts cannot overspend or lose credits', async t => {
       const f = await fixture(t, dialect)
       t.mock.method(f.generations, 'kick', () => {})

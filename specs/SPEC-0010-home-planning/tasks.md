@@ -27,6 +27,11 @@ Reuse the [project asset picker](../../apps/web/src/private/ProjectAssetPicker.t
 and store the project attachment ID for an imported model. Use the editor
 renderer for a temporary comparison before applying a copy.
 
+Honor the separate planning permission on reads, saves and copies.
+Refresh the permission on focus and while the project stays open. Remove
+planning views and financial drafts when permission ends. A design-only
+save must preserve the owner's stored plan.
+
 ## Tasks
 
 - [x] **T-01** · Validate the plan and its monetary calculations. (AC-01 to AC-03)
@@ -34,6 +39,7 @@ renderer for a temporary comparison before applying a copy.
 - [x] **T-03** · Add the list, item form, filters and budget view. (AC-01 to AC-03, AC-06)
 - [x] **T-04** · Preview catalog items in an independent layout. (AC-04, AC-05)
 - [x] **T-05** · Exercise the full workflow and record local evidence. (AC-01 to AC-06)
+- [x] **T-06** · Check the planning permission separately from the project role. (AC-07)
 
 ## Technical acceptance criteria
 
@@ -45,6 +51,7 @@ renderer for a temporary comparison before applying a copy.
 | TC-04 | AC-04 | Preview a different pinned model. Reload both layouts. | Only one placement changes in the copy. Reject references from outside the floor catalog. |
 | TC-05 | AC-05 | Fit a replacement to a fixed object. Cancel or confirm. | Cancel leaves the active layout, its objects and the number of layouts unchanged. The confirmed fixture retains its transform, size and fixed mobility even for a movable model. |
 | TC-06 | AC-06 | Save as owner, editor, viewer and nonmember. Send an old revision and clone the project. | Enforce role checks and reject stale edits. A copy uses independent data and its own asset references. |
+| TC-07 | AC-07 | Remove planning permission from an editor. Try the planning URL, a direct write and a design-only save. | Hide planning. Omit the field from the response. Reject the financial write with 403. Preserve the plan through the design save. |
 
 ## Verification and English audit
 
@@ -137,3 +144,12 @@ work. These results cover the combined tree.
   exceeded the 20-second action timeout while switching from Design.
   The isolated run passed with the same limit. The direct planning flow
   can now attach a private model without starting a background canvas.
+
+### Security regression checks
+
+The requester confirmed the migration policy on 2026-12-29. Preserve current
+access. Apply the new rules to new grants and increases in access. See the
+[account and project suite](../../tests/integration/api/accounts-projects.test.ts)
+for SQLite and PostgreSQL coverage. Run `pnpm test:accounts` with disposable
+accounts for browser coverage. The [rollout guide](../../docs/security.md)
+describes the operational limits and the remaining work.

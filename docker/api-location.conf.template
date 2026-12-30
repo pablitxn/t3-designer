@@ -9,7 +9,9 @@ location ^~ /api/ {
   proxy_set_header X-Forwarded-Host "";
   proxy_set_header X-Forwarded-Proto "";
   proxy_set_header Forwarded "";
+  # The server adds one copy of both headers on every status, including 4xx.
   proxy_hide_header Cache-Control;
+  proxy_hide_header X-Content-Type-Options;
   proxy_cache off;
   proxy_buffering off;
   proxy_read_timeout 65s;

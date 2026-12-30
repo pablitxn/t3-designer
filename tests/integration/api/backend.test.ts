@@ -53,7 +53,7 @@ async function workspace() { return mkdtemp(join(tmpdir(), 't3-api-test-')) }
 
 const accepted: VisualReview = { verdict: 'accept', summary: 'Silhouette and dimensions reviewed.', issues: [], recipe: null, questions: [] }
 const referenceLoader: ReferenceLoader = async () => ({ images: [{ path: '/tmp/reference.png', label: 'Product' }], references: [], warnings: [] })
-const imageData = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aD1sAAAAASUVORK5CYII='
+const imageData = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADElEQVQImWP4//8/AAX+Av5Y8msOAAAAAElFTkSuQmCC'
 
 test('visual review revises actual recipes, preserves candidates and publishes only the accepted last draft', async () => {
   const directory = await workspace()

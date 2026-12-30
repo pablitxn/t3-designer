@@ -19,6 +19,7 @@ export const pages = {
   AssetsExplorer: workspacePage(() => import('../components/AssetsExplorer').then(module => module.AssetsExplorer)),
   CreditWallet: workspacePage(() => import('./AccountHub').then(module => module.CreditWallet)),
   People: workspacePage(() => import('./AccountHub').then(module => module.People)),
+  SecuritySettings: workspacePage(() => import('./SecuritySettings').then(module => module.SecuritySettings)),
   UsagePage: workspacePage(() => import('./UsagePage').then(module => module.UsagePage)),
 }
 
@@ -28,6 +29,7 @@ export function preloadWorkspacePage(path: string) {
   else if (path === '/app') pages.Projects.preload()
   else if (path === '/app/archive') pages.ArchivedProjects.preload()
   else if (path === '/app/credits') pages.CreditWallet.preload()
+  else if (path === '/app/security') pages.SecuritySettings.preload()
   else if (path === '/app/users') pages.People.preload()
   else if (path === '/app/assets') pages.AssetsExplorer.preload()
   else if (path === '/app/usage') pages.UsagePage.preload()

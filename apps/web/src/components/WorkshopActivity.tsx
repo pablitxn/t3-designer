@@ -1,3 +1,4 @@
+import { transferCopy } from '../private/transfer-copy'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Asset, Job, JobEvent } from '@t3-designer/asset-schema'
@@ -118,6 +119,7 @@ export function WorkshopActivity({ job, jobs, assets, disabled, retryDisabled, b
     {job ? <LiveActivity key={job.id} job={job} selection={selection}>
       {job.error && <p className="workshop-error">{job.error}</p>}
       {children}
+      {(job.status === 'failed' || job.status === 'cancelled') && <p className="workshop-disclosure">{transferCopy(i18n.resolvedLanguage).asset}</p>}
       <div className="workshop-job-actions workshop-live-actions">
         {active && <button type="button" disabled={disabled} onClick={onCancel}>{t(busy ? 'jobs.busy' : 'jobs.cancel')}</button>}
         {(job.status === 'failed' || job.status === 'cancelled') && <button type="button" disabled={retryDisabled} onClick={onRetry}>{t(busy ? 'jobs.busy' : 'jobs.retry')}</button>}

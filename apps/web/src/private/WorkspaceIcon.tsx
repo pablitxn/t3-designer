@@ -1,6 +1,7 @@
 import { StudioIcon } from '../components/StudioIcon'
 
 const paths = {
+  security: 'M12 2.5 4 5.7v5.1c0 5 3.3 8.5 8 10.7 4.7-2.2 8-5.7 8-10.7V5.7L12 2.5ZM8.5 11.6l2.4 2.4 4.9-5',
   projects: 'M3 19V6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1ZM3 10h18',
   usage: 'M4 3v17h17M8 16v-5m5 5V6m5 10V9',
   credits: 'M4 5h16a1.5 1.5 0 0 1 1.5 1.5v11A1.5 1.5 0 0 1 20 19H4a1.5 1.5 0 0 1-1.5-1.5v-11A1.5 1.5 0 0 1 4 5ZM3 10h18M6 15h4',

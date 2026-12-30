@@ -49,7 +49,7 @@ test('blank projects persist multi-level foundations with private plans, revisio
   assert.equal(saved.scene, null)
   await assert.rejects(projects.save(owner, draft.id, { revision: 1, foundations }), error => error instanceof AccountError && error.status === 409)
   await assert.rejects(projects.save(other, draft.id, { revision: 2, foundations }), error => error instanceof AccountError && error.status === 404)
-  await database.db.insertInto('t3_project_member').values({ projectId: draft.id, userId: other.id, role: 'viewer', createdAt: new Date().toISOString() }).execute()
+  await database.db.insertInto('t3_project_member').values({ projectId: draft.id, userId: other.id, role: 'viewer', canDuplicate: 1, canViewBudget: 1, createdAt: new Date().toISOString() }).execute()
   assert.deepEqual((await projects.get(other, draft.id)).foundations, foundations)
   await assert.rejects(projects.save(other, draft.id, { revision: 2, foundations }), error => error instanceof AccountError && error.status === 403)
   const clone = await projects.create(other, { name: 'Mi copia' }, draft.id)

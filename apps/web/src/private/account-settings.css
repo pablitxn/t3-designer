@@ -9,6 +9,35 @@
 .account-settings .settings-nav button { gap: 9px; padding-inline: 10px; line-height: 1.35; }
 .account-settings .settings-nav .account-sign-out { color: var(--settings-text); }
 .account-settings .settings-nav .account-sign-out:hover { color: var(--settings-accent); }
+.security-event { border-block-start: 1px solid var(--settings-border); font-size: 13px; }
+.security-event summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  cursor: pointer;
+  padding-block: 14px;
+  line-height: 1.5;
+}
+.security-event summary b { font-weight: 550; }
+.security-event summary time { display: block; color: var(--settings-muted); font-size: 12px; }
+.security-event summary [data-result] { margin-left: auto; font-size: 12px; color: var(--settings-muted); }
+.security-event summary [data-result="success"] { color: var(--settings-accent); }
+.security-event summary::after { content: '+'; font-size: 16px; }
+.security-event[open] summary::after { content: '−'; }
+.security-event dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 6px;
+  margin: 0 0 16px;
+  padding: 14px;
+  background: var(--settings-surface);
+  border-radius: 12px;
+  font-size: 12px;
+}
+.security-event dt, .security-event dd { grid-column: 1 / -1; margin: 0; overflow-wrap: anywhere; }
+.security-event dt { color: var(--settings-muted); }
+.security-event dd + dt { margin-block-start: 6px; }
 @media (min-width: 701px) {
   .account-settings .settings-nav { display: flex; flex-direction: column; }
   .account-settings .settings-nav .account-sign-out { margin-block: auto 0; }

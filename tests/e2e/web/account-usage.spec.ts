@@ -47,16 +47,16 @@ const usage: UsageResponse = {
   pagination: { limit: 20, offset: 0, total: 2 },
 }
 
-async function stubAccount(page: Page, authenticated = true) {
+async function stubAccount(page: Page, authenticated = true, report = usage, account = user) {
   const requests: URL[] = []
   await page.route('**/api/**', route => {
     const url = new URL(route.request().url())
-    if (url.pathname === '/api/me') return route.fulfill(authenticated ? { json: { user } } : { status: 401, json: { error: 'Not authenticated' } })
+    if (url.pathname === '/api/me') return route.fulfill(authenticated ? { json: { user: account } } : { status: 401, json: { error: 'Not authenticated' } })
     if (url.pathname === '/api/credits') return route.fulfill({ json: creditFixture })
     if (url.pathname === '/api/projects') return route.fulfill({ json: { projects: [] } })
     if (url.pathname === '/api/usage') {
       requests.push(url)
-      return route.fulfill({ json: usage })
+      return route.fulfill({ json: report })
     }
     return route.fulfill({ status: 404, json: { error: 'Unexpected request' } })
   })
@@ -159,6 +159,25 @@ test('usage in mobile settings keeps wide call tables inside their own scrolling
   await expect(dialog.locator(`[id="${details}"]`)).toBeVisible()
   await expect(dialog.locator('.settings-content')).toHaveJSProperty('scrollLeft', 0)
   await closeSettings(page)
+})
+
+test('daily AI usage shows personal and global warnings, pending measurements and the reset time', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 })
+  const dailyBudget = { day: '2026-10-10', tokens: 800, tokenLimit: 1000, estimatedUsd: 1.5, usdLimit: 2, ratio: 0.8, held: 1 }
+  const globalBudget = { ...dailyBudget, tokens: 9000, tokenLimit: 10000, estimatedUsd: 10, usdLimit: 10, ratio: 1, held: 0 }
+  await stubAccount(page, true, { ...usage, dailyBudget, globalBudget }, { ...user, role: 'admin' })
+  await page.goto('/app')
+  const dialog = await openSettings(page)
+  await dialog.getByRole('button', { name: c.title, exact: true }).click()
+  const limits = dialog.getByRole('region', { name: 'Límites diarios de IA' })
+  await expect(limits.getByRole('progressbar', { name: 'Tu cuenta' })).toHaveAttribute('value', '0.8')
+  await expect(limits.getByRole('progressbar', { name: 'Toda la aplicación' })).toHaveAttribute('value', '1')
+  await expect(limits).toContainText('Reservas sin medición · 1')
+  await expect(limits).toContainText('Queda un 20 % o menos')
+  await expect(limits).toContainText('Se alcanzó el límite diario')
+  await expect(limits).toContainText('00:00 UTC')
+  await expect(limits).toContainText('El importe en USD es una estimación')
+  expect(await limits.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true)
 })
 
 test('anonymous account settings do not offer private usage or fetch its data', async ({ page }) => {

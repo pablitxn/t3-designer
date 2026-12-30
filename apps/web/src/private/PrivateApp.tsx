@@ -110,6 +110,7 @@ export default function PrivateApp({ path, session }: { path: string; session: S
   const accountPage = path === '/login' || invitation || recovery
   const linkedSection = path === '/app/credits' ? 'credits' : path === '/app/usage' ? 'usage'
     : path === '/app/archive' ? 'archive'
+    : path === '/app/security' ? 'security'
     : path === '/app/users' && (user?.role === 'admin' || user?.canInvite) ? 'users' : undefined
   const title = privacy ? privacyCopy[language === 'es' || language === 'fr' ? language : 'en'].policy
     : recovery ? c.resetPassword : invitation ? c.acceptInvite : accountPage ? c.signIn : path === '/app' ? c.projects : c.workspace
