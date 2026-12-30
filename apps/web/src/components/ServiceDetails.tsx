@@ -9,7 +9,8 @@ import { previewApartment } from '../data/demo-preview'
 import { DemoShower } from './DemoShower'
 import { DemoVanity } from './DemoVanity'
 import { hasFittedBathroom } from './visit/context'
-import { VisitBathroom, VisitDetails } from './visit/VisitDetails'
+import { VisitBathroom, VisitDetails, VisitKitchen } from './visit/VisitDetails'
+import { boilerBacking } from '../lib/worktop'
 
 type Vec3 = [number, number, number]
 type Rect = { west: number; east: number; north: number; south: number }
@@ -112,6 +113,7 @@ export function ServiceDetails({ apartment, cutaway, fixtures = currentFixtures 
   if (backendEnabled && apartment.id === 't3-visit') return <VisitDetails apartment={apartment} fixtures={fixtures} cutaway={cutaway} />
   const preview = apartment === previewApartment || fittedT3(apartment)
   const fittedBathroom = backendEnabled && hasFittedBathroom(apartment)
+  const fittedKitchen = backendEnabled && apartment.id === 't3-measured' && boilerBacking(apartment)
   const kitchen = roomBounds(apartment, 'kitchen')
   const shared = apartment.walls.find(w => w.id === 'bathroom-south')
   const kitchenNorth = (kitchen?.north ?? 0) + (shared?.thickness ?? .10) / 2
@@ -160,9 +162,10 @@ export function ServiceDetails({ apartment, cutaway, fixtures = currentFixtures 
 
   return (
     <group name="Photo-informed service details">
-      {fillers.map(filler => <CounterFiller key={filler.name} {...filler} top={counterTop} />)}
+      {fittedKitchen ? <VisitKitchen apartment={apartment} fixtures={fixtures} cutaway={cutaway} />
+        : fillers.map(filler => <CounterFiller key={filler.name} {...filler} top={counterTop} />)}
 
-      {kitchen && sink && drawers && splashTop > splashBottom && (
+      {!fittedKitchen && kitchen && sink && drawers && splashTop > splashBottom && (
         <group name="Kitchen ceramic backsplashes">
           <Backsplash position={[(sink.west + drawers.east) / 2, (splashBottom + splashTop) / 2, kitchenNorth + .005]}
             width={drawers.east - sink.west} height={splashTop - splashBottom} />

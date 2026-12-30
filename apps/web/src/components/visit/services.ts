@@ -1,10 +1,12 @@
 import type { Apartment, Fixture } from '@t3-designer/scene-schema'
 import { assetCatalog } from '../../data/current-state.ts'
 import { fixtureBounds, roomEdges } from '../../lib/fixture-sizing.ts'
+import { boilerBacking } from '../../lib/worktop.ts'
 import { vanityTop } from './bath-fittings.ts'
 import { counterFinish, stone } from './kitchen.ts'
 import { chrome, Parts, white, type XYZ } from './parts.ts'
 import { shower, vent } from './shower.ts'
+import { steppedCounter } from './stepped-counter.ts'
 
 export function installedSlot(fixtures: Fixture[], id: string, assetId: string) {
   const item = fixtures.find(f => f.id === id && f.assetId === assetId)
@@ -12,12 +14,25 @@ export function installedSlot(fixtures: Fixture[], id: string, assetId: string) 
   return item && size ? fixtureBounds(item, size) : null
 }
 
-export function kitchenReturns(p: Parts, fixtures: Fixture[], cutaway: boolean, kitchenTerrazzo = false) {
-  const sink = installedSlot(fixtures, 'k-sink', 'sink-cabinet')
-  const drawers = installedSlot(fixtures, 'k-drawers', 'base-cabinet')
-  const oven = installedSlot(fixtures, 'k-oven', 'oven-cooktop')
-  const window = installedSlot(fixtures, 'k-south-cabinet', 'base-cabinet')
+export function kitchenReturns(p: Parts, fixtures: Fixture[], cutaway: boolean, kitchenTerrazzo = false, apartment?: Apartment) {
+  const backing = apartment && boilerBacking(apartment)
+  // A fixed replacement keeps the measured slot. Only the original
+  // appliances receive model-specific details such as pipework.
+  function slot(id: string, assetId: string) {
+    const item = backing && fixtures.find(f => f.id === id && f.mobility === 'fixed' && f.roomId === 'kitchen')
+    return item?.dimensions ? fixtureBounds(item, item.dimensions) : installedSlot(fixtures, id, assetId)
+  }
+  const sink = slot('k-sink', 'sink-cabinet')
+  const drawers = slot('k-drawers', 'base-cabinet')
+  const oven = slot('k-oven', 'oven-cooktop')
+  const window = slot('k-south-cabinet', 'base-cabinet')
   if (!sink || !drawers || !oven || !window) return
+  if (backing) {
+    const boiler = installedSlot(fixtures, 'k-boiler', 'boiler')
+    const upper = installedSlot(fixtures, 'k-upper', 'wall-cabinet')
+    const hood = installedSlot(fixtures, 'k-hood', 'extractor-hood')
+    return steppedCounter(p, backing, { sink, drawers, oven, window, boiler, upper, hood }, cutaway, kitchenTerrazzo)
+  }
   const w = sink.east - sink.west, top = drawers.top
   for (const [a, b] of [[oven.north, sink.north], [sink.south, window.south]]) {
     const z = (a + b) / 2

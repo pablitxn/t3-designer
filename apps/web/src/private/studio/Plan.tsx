@@ -4,6 +4,7 @@ import { useUnits } from '../../lib/useUnits'
 import { useLocale } from '../../i18n/useLocale'
 import { metres, planDimensions } from '../survey/measurements'
 import { surveyCopy } from '../survey/copy'
+import { KitchenOverlay } from '../survey/KitchenPlan'
 import { extent, footprint, measuredSpan, type Apartment } from './spatial'
 import { useRooms } from './useRooms'
 import './dossier.css'
@@ -83,6 +84,7 @@ export function Plan({ scene, survey, selected, change, dimensions = true, mini 
   const { locale } = useLocale(), units = useUnits()
   const apartment = scene.apartment, { rooms, name } = useRooms(apartment)
   const service = survey?.inputs.bathAisleWidth && metres(survey)
+  const fittedWalls = service || survey?.inputs.boilerReturnLength
   const { x1, x2, z1, z2 } = extent(footprint(apartment))
   const size = Math.max(x2 - x1, z2 - z1) * 1.8
   const padding = dimensions && !mini ? size * 3.55 : 13
@@ -97,9 +99,10 @@ export function Plan({ scene, survey, selected, change, dimensions = true, mini 
       onClick={() => change?.(room.id)} />)}
     <g pointerEvents="none">
       <Furniture scene={scene} fixtures={fixtures} mini={mini} />
+      <KitchenOverlay scene={scene} fixtures={fixtures} />
       {apartment.walls.filter(w => !w.baseElevation).map(w => <line key={w.id} x1={w.from[0] * 100} y1={w.from[1] * 100}
-        x2={w.to[0] * 100} y2={w.to[1] * 100} stroke={stroke} strokeWidth={service ? w.thickness * 100 : w.kind === 'exterior' ? 11 : 8}
-        strokeLinecap={service && w.kind === 'interior' ? 'butt' : 'square'} />)}
+        x2={w.to[0] * 100} y2={w.to[1] * 100} stroke={stroke} strokeWidth={fittedWalls || w.id === 'kitchen-return' ? w.thickness * 100 : w.kind === 'exterior' ? 11 : 8}
+        strokeLinecap={(fittedWalls && w.kind === 'interior') || w.id === 'kitchen-return' ? 'butt' : 'square'} />)}
       {apartment.balcony && <polygon points={points(apartment.balcony.polygon)} stroke={stroke} strokeWidth="3" fill="none" />}
       {apartment.windows.map(w => <g key={w.id} transform={openingTransform(apartment, w)}>
         <rect x="0" y="-6" width={w.width * 100} height="12" fill="#afc7d0" />

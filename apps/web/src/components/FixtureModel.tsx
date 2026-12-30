@@ -4,12 +4,12 @@ import { useGLTF } from '@react-three/drei'
 import { Mesh, MeshStandardMaterial, type AnimationClip, type BufferGeometry, type Object3D } from 'three'
 import type { Asset, Fixture, LightSource } from '@t3-designer/scene-schema'
 import { backendEnabled } from '../lib/build-mode'
-import { useRenovations, useVisitMode } from './visit/context'
+import { useRenovations, useSteppedKitchen, useVisitMode } from './visit/context'
 import { projectTerrazzo, terrazzoMaps } from './visit/terrazzo'
 import { fixtureScale } from '../lib/fixture-sizing'
 import { VisitFixture } from './visit/VisitFixture'
 import { beddingGeometry, linenName } from './visit/bedding'
-import { fitInsert } from '../lib/worktop'
+import { fitInsert, type WorktopInset } from '../lib/worktop'
 import { glassMirror } from '../lib/walk-mirror'
 import { fitPendant } from '../lib/orane-model'
 import { lightRicePaper } from '../lib/rice-paper-lamp'
@@ -50,7 +50,7 @@ function LaiaMirror({ face }: { face: BufferGeometry }) {
 }
 
 export type BindFixture = (model: Object3D, clip?: AnimationClip, fitted?: boolean) => () => void
-type ModelProps = { url: string; fullHeight?: boolean; inset?: [number, number]; storage?: StorageControl; liveReflection?: boolean; lightActive?: boolean; fixture?: Fixture; asset?: Asset; bindFixture?: BindFixture; walkLight?: LightSource }
+type ModelProps = { url: string; fullHeight?: boolean; inset?: WorktopInset; storage?: StorageControl; liveReflection?: boolean; lightActive?: boolean; fixture?: Fixture; asset?: Asset; bindFixture?: BindFixture; walkLight?: LightSource }
 
 export function FixtureModel({ fixture, asset, ...props }: ModelProps) {
   const visit = useVisitMode(fixture?.roomId)
@@ -70,6 +70,7 @@ function CatalogModel({ url, fullHeight, inset, storage, liveReflection, lightAc
   const invalidate = useThree(state => state.invalidate)
   const [width, depth] = inset ?? []
   const { kitchenTerrazzo } = useRenovations()
+  const flush = useSteppedKitchen() && fixture?.id === 'k-oven'
   const oven = backendEnabled && kitchenTerrazzo && fixture?.id === 'k-oven' && url === '/models/current/oven-cooktop.glb' ? fixture : undefined
   const ovenAsset = oven && asset
   const { model, fitted } = useMemo(() => {
@@ -80,20 +81,20 @@ function CatalogModel({ url, fullHeight, inset, storage, liveReflection, lightAc
       if (!(node instanceof Mesh)) return
       node.castShadow = true
       node.receiveShadow = true
+      if (width && depth) {
+        const geometry = fitInsert(node.geometry, url, node.material.name ?? '', width, depth, flush)
+        if (geometry) { node.geometry = geometry; fitted.push(geometry) }
+      }
       if (oven && ovenAsset && node.material.name?.endsWith(' · stone')) {
         const slab = node.geometry.index ? node.geometry.toNonIndexed() : node.geometry.clone()
         projectTerrazzo(slab, oven, fixtureScale(oven, ovenAsset))
         node.geometry = slab
         node.material = new MeshStandardMaterial(terrazzoMaps())
         fitted.push(slab, node.material)
-        return
       }
-      if (!width || !depth) return
-      const geometry = fitInsert(node.geometry, url, node.material.name ?? '', width, depth)
-      if (geometry) { node.geometry = geometry; fitted.push(geometry) }
     })
     return { model: clone, fitted }
-  }, [scene, url, width, depth, oven, ovenAsset])
+  }, [scene, url, width, depth, oven, ovenAsset, flush])
   useEffect(() => () => fitted.forEach(resource => resource.dispose()), [fitted])
   const drop = asset && pendantDrop(asset, fixture)
   const originalDrop = asset?.dimensions[1]

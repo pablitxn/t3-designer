@@ -3,6 +3,7 @@ import { useLocale } from '../../i18n/useLocale'
 import { type Group, roomName, surveyCopy } from './copy'
 import { estimated, planDimensions, readings } from './measurements'
 import { roomEdges } from './furnish'
+import { KitchenOverlay, KitchenPlan } from './KitchenPlan'
 
 const points = (polygon: Point2D[]) => polygon.map(([x, z]) => [100 * x, 100 * z].join(',')).join(' ')
 
@@ -22,7 +23,7 @@ function Walls({ apartment }: { apartment: Apartment }) {
     const thickness = wall.thickness * 100
     return <g key={wall.id} transform={'translate(' + x * 100 + ' ' + z * 100 + ') rotate(' + Math.atan2(dz, dx) * 180 / Math.PI + ')'}>
       <line x2={Math.hypot(dx, dz) * 100} stroke={wall.id.startsWith('projection-') ? '#ad643c' : '#293d3d'} strokeWidth={thickness}
-        strokeLinecap={wall.id.startsWith('projection-') || wall.id.startsWith('shower-') || wall.id.startsWith('wc-') ? 'butt' : 'square'} strokeDasharray={wall.baseElevation ? '6 4' : undefined} />
+        strokeLinecap={wall.id === 'kitchen-return' || wall.id.startsWith('projection-') || wall.id.startsWith('shower-') || wall.id.startsWith('wc-') ? 'butt' : 'square'} strokeDasharray={wall.baseElevation ? '6 4' : undefined} />
       {apartment.windows.filter(item => item.wallId === wall.id).map(item =>
         <g key={item.id} transform={'translate(' + item.offset * 100 + ')'}>
           <rect y={-thickness / 2} width={item.width * 100} height={thickness} fill="#b3d5da" />
@@ -48,6 +49,10 @@ export function SurveyPlan({ scene, survey, group, onSelect }: {
 }) {
   const { locale, formatNumber } = useLocale()
   const a = scene.apartment, m = readings(survey)
+  const fittedKitchen = survey.inputs.boilerReturnLength && a.walls.some(w => w.id === 'kitchen-return')
+  if (fittedKitchen && (group === 'boiler' || group === 'counter')) {
+    return <KitchenPlan scene={scene} survey={survey} />
+  }
   const value = (key: SurveyKey) => {
     const approx = estimated(survey, key)
     return (approx ? '≈' : '') + formatNumber(m[key], Number.isInteger(m[key]) ? 0 : 1)
@@ -78,12 +83,16 @@ export function SurveyPlan({ scene, survey, group, onSelect }: {
         return <g key={item.id} transform={'translate(' + item.position[0] * 100 + ' ' + item.position[2] * 100 + ') rotate(' + -item.rotation * 180 / Math.PI + ')'}>
           <rect x={-w / 2} y={-d / 2} width={w} height={d} rx={round ? w / 2 : 4} />
           {bed && [-1, 1].map(side => <rect key={side} x={side * w / 4 - 31} y={-d / 2 + 11} width="62" height="36" rx="8" />)}
-          {item.id === 'k-sink' && <rect x={-m.sinkWidth / 2} y={-m.sinkDepth / 2} width={m.sinkWidth} height={m.sinkDepth} rx="6" fill="#d2dfdf" />}
+          {!fittedKitchen && item.id === 'k-sink' && <rect x={-m.sinkWidth / 2} y={-m.sinkDepth / 2} width={m.sinkWidth} height={m.sinkDepth} rx="6" fill="#d2dfdf" />}
           {item.id === 'k-oven' && <rect x={-m.cooktopWidth / 2} y={-m.cooktopDepth / 2} width={m.cooktopWidth} height={m.cooktopDepth} rx="2" fill="#506358" />}
         </g>
       })}
     </g>
+    {fittedKitchen && <KitchenOverlay scene={scene} fixtures={scene.fixtures} />}
     <Walls apartment={a} />
+    {fittedKitchen && <rect x="9" y={kitchenFace * 100} width={m.boilerReturnDepth} height={m.boilerReturnLength}
+      fill="#41776a" tabIndex={0} role="button" aria-label={roomName('boiler', locale)} onClick={() => onSelect('boiler')}
+      onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect('boiler') } }} />}
     <g pointerEvents="none">
       {a.rooms.map(room => {
         const id = room.id as Group, dim = ['bedroom-1', 'bedroom-2', 'living', 'kitchen'].includes(id) && planDimensions[id]

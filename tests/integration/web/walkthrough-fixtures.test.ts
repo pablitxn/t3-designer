@@ -368,27 +368,32 @@ for (const initial of couchieModes) test(`one interaction cycles every Couchie m
 })
 
 test('the visit separates fitted furniture by physical size with attached handles and true tap outlets', () => {
-  const cases: [string, string, XYZ, number, number][] = [
+  const cases: [string, string, XYZ, number, number, number?][] = [
     ['k-sink', 'sink-cabinet', [1.01, 1.05, .61], .015, 2],
+    ['k-sink', 'sink-cabinet', [.64, 1.05, .61], .015, 1, -.12],
+    ['k-prep', 'base-cabinet', [.48, .90, .60], .015, 1],
     ['k-drawers', 'base-cabinet', [.58, .90, .60], .015, 3],
     ['k-south-cabinet', 'base-cabinet', [.72, .9, .58], .015, 2],
     ['k-upper', 'wall-cabinet', [.81, .61, .325], 1.4, 2],
     ['b-vanity', 'bathroom-vanity', [.66, .895, .52], .12, 2],
   ]
-  for (const [id, assetId, dimensions, y, count] of cases) {
+  for (const [id, assetId, dimensions, y, count, offset] of cases) {
     const fixture = { ...original.fixtures[0], assetId, id, dimensions, position: [1, y, 1] as XYZ }
     const asset = original.assets.find(a => a.id === assetId)!
     const model = new Group()
-    const inset: [number, number] = [.82 * asset.dimensions[0] / dimensions[0], .48 * asset.dimensions[2] / dimensions[2]]
+    const inset: [number, number, number?] = [.82 * asset.dimensions[0] / dimensions[0], .48 * asset.dimensions[2] / dimensions[2], offset]
     for (const { surface, geometry } of fittedParts(fixture, asset, false, inset)!.finish()) {
       const mesh = new Mesh(geometry)
       mesh.name = surface
       model.add(mesh)
     }
-    const rig = buildFixtureRig(model, fixture, asset, undefined, true)
+    const scene = structuredClone(original)
+    if (offset !== undefined) scene.apartment.walls.push({ ...scene.apartment.walls[0], id: 'kitchen-return' })
+    const rig = buildFixtureRig(model, fixture, asset, undefined, true, scene)
     assert.deepEqual(rig.size, dimensions)
     const fronts = rig.actions.filter(a => a.kind === 'drawer' || a.kind === 'cabinet')
     assert.equal(fronts.length, count)
+    if (count === 1) assert.equal(fronts[0].id, id === 'k-sink' ? 'Left door' : 'Right door')
     for (const front of fronts) {
       const group = model.getObjectByName(front.id)!
       assert.ok(group.getObjectByName('satin'), id + ' ' + front.id + ' handle')
@@ -399,7 +404,7 @@ test('the visit separates fitted furniture by physical size with attached handle
     }
     if (id === 'k-sink' || id === 'b-vanity') {
       const outlet = model.getObjectByName('Water')!.children[0].position
-      const target = id === 'k-sink' ? new Vector3(.82 * .248, 1.018, -.48 * .38 + .108) : new Vector3(0, .854, -.086)
+      const target = id === 'k-sink' ? new Vector3((offset ?? 0) + .82 * .248, 1.018, -.48 * .38 + .108) : new Vector3(0, .854, -.086)
       assert.ok(outlet.distanceTo(target) < .0001, id)
     }
     rig.dispose()

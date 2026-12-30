@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { BufferGeometry, Float32BufferAttribute } from 'three'
+import { BufferGeometry, Float32BufferAttribute, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three'
 import { defaultDesignCustomization, doorLeafSpan, HomeSurveySchema, ProjectSnapshotSchema, type HomeSurvey } from '@t3-designer/scene-schema'
 import { buildProjectSnapshot } from '../../../scripts/scene/project-snapshot.ts'
 import { demoAssets, defaultDemoFixtures } from '../../../apps/web/src/data/demo-catalog.ts'
@@ -14,7 +14,7 @@ import { fittedParts, slots } from '../../../apps/web/src/components/visit/fitte
 import { beddingGeometry } from '../../../apps/web/src/components/visit/bedding.ts'
 import { bathroom, bathroomCounter, installedSlot, kitchenReturns, toilet } from '../../../apps/web/src/components/visit/services.ts'
 import { Parts } from '../../../apps/web/src/components/visit/parts.ts'
-import { fitInsert, worktopInset } from '../../../apps/web/src/lib/worktop.ts'
+import { boilerBacking, fitInsert, worktopInset } from '../../../apps/web/src/lib/worktop.ts'
 import { roomEdges } from '../../../apps/web/src/private/survey/furnish.ts'
 import { areaComparisons, clearances, comparisons, confirmReading, estimated, fridgeGap, readings, revisedSurvey, roomReadings, type Spans } from '../../../apps/web/src/private/survey/measurements.ts'
 import { starterSurvey } from '../../../apps/web/src/private/survey/starter.ts'
@@ -73,6 +73,155 @@ function serviceSurvey() {
   ])))
   return HomeSurveySchema.parse(data)
 }
+
+function kitchenSurvey(data = survey()) {
+  const values = { boilerReturnLength: 100, boilerReturnDepth: 38, boilerSinkGap: 54, counterPrep: 46, boilerClearance: 61 }
+  for (const [key, cm] of Object.entries(values)) {
+    Object.assign(data.inputs, { [key]: { cm, status: key === 'counterPrep' ? 'provisional' : 'measured', source: 'Example' } })
+  }
+  return HomeSurveySchema.parse(data)
+}
+
+test('the boiler mounts on the finished face and the sink and hob follow both corners across all layouts', () => {
+  const { prior, scene } = visitTemplate()
+  for (const before of [prior, scene]) for (const base of [survey(), serviceSurvey()]) {
+    const original = applySurvey(before, base)
+    const data = kitchenSurvey(base)
+    const fitted = applySurvey(original, data)
+    const face = boilerBacking(fitted.apartment)!
+    const shared = fitted.apartment.walls.find(w => w.id === 'bathroom-south')!
+    close(face.north, shared.from[1] + shared.thickness / 2)
+    close(face.west, .09)
+    close(face.front - face.west, .38)
+    close(face.shoulder - face.north, 1)
+    assert.equal(fitted.apartment.rooms.find(r => r.id === 'kitchen')!.polygon.length, 6)
+    assert.equal(fitted.apartment.floorRegions!.filter(r => r.id === 'kitchen-void').length, 1)
+    assert.ok(!areaComparisons(fitted, data).some(row => row.id === 'kitchen'))
+    assert.deepEqual(clearances(readings(data)), { aisle: 104, effective: 99, recess: 105, ledge: 24, margin: 3, projection: 35 })
+    const spans = dimensions(fitted, data, 'kitchen', null, String)
+    for (const key of ['boilerReturnLength', 'boilerReturnDepth'] as const) {
+      const line = spans.find(l => l.key === key)!
+      close(Math.hypot(line.end[0] - line.start[0], line.end[2] - line.start[2]), readings(data)[key] / 100)
+      assert.equal(line.approximate, false)
+    }
+    for (const layout of getActiveArchitecture(original).layouts) {
+      const current = selectLayout(fitted, layout.id)
+      const other = (items: typeof current.fixtures) => items.filter(f => f.roomId !== 'kitchen')
+      assert.deepEqual(other(current.fixtures), other(layout.fixtures))
+      const item = (id: string) => current.fixtures.find(i => i.id === id)!
+      const bounds = (id: string) => fixtureBounds(item(id), item(id).dimensions!)
+      const sink = bounds('k-sink'), boiler = bounds('k-boiler'), oven = bounds('k-oven'), prep = bounds('k-prep')
+      close(boiler.bottom - prep.top, .61)
+      close(boiler.west, face.front)
+      close(boiler.north - face.north, .09)
+      close(boiler.east - face.front, .30)
+      close(face.height - boiler.top, .50)
+      close(item('k-boiler').rotation, Math.PI / 2)
+      close(sink.north, face.shoulder)
+      close(sink.south, bounds('k-south-cabinet').north)
+      close(sink.east - face.front, .24)
+      const inset = worktopInset(current, item('k-sink'))!
+      const rim = item('k-sink').position[2] - inset[2]! - .82 / 2
+      close(rim - boiler.south, .54)
+      close(rim - face.shoulder, .03)
+      close(bounds('k-upper').north - face.shoulder, .01)
+      close(oven.west - sink.east, .46)
+      close(prep.west, sink.east)
+      close(prep.east, oven.west)
+      close(oven.east, bounds('k-drawers').west)
+      close(item('k-hood').position[0], item('k-oven').position[0])
+      assert.ok(boiler.east < bounds('k-hood').west)
+      assert.equal(current.fixtures.filter(f => f.id === 'k-prep').length, 1)
+    }
+    const restored = ProjectSnapshotSchema.parse(JSON.parse(JSON.stringify(fitted)))
+    assert.deepEqual(applySurvey(restored, data), restored)
+    const profile = visitProfile(fitted.apartment, false)
+    assert.equal(roomMode(profile, 'kitchen'), 'full')
+    if (before === prior && !base.inputs.bathAisleWidth) assert.equal(roomMode(profile, 'bathroom'), null)
+    const revised = applySurvey(restored, revisedSurvey(data, { largeHeight: 280, boilerReturnDepth: 40, counterPrep: 49 }))
+    const position = (s: typeof fitted, id: string) => s.fixtures.find(f => f.id === id)!.position
+    close(position(revised, 'k-boiler')[0] - position(fitted, 'k-boiler')[0], .02)
+    close(position(revised, 'k-oven')[0] - position(fitted, 'k-oven')[0], .03)
+    assert.deepEqual(position(revised, 'k-sink'), position(fitted, 'k-sink'))
+    assert.ok(estimated(data, 'counterPrep'))
+    assert.ok(!estimated(getActiveArchitecture(revised).survey!, 'counterPrep'))
+  }
+})
+
+test('the boiler clearance drives the casing and a derived ceiling until a direct reading arrives', () => {
+  const data = kitchenSurvey()
+  data.inputs.kitchenHeight!.status = 'derived'
+  const first = applySurvey(template(), data)
+  const raised = revisedSurvey(data, { boilerClearance: 64, counterHeight: 91 })
+  const second = applySurvey(first, raised)
+  const fixture = second.fixtures.find(f => f.id === 'k-boiler')!
+  close(fixture.position[1], 1.55)
+  close(boilerBacking(second.apartment)!.height, 2.75)
+  assert.equal(estimated(raised, 'kitchenHeight'), true)
+  assert.equal(readings(confirmReading(raised, 'kitchenHeight')).kitchenHeight, 275)
+  const measured = revisedSurvey(raised, { kitchenHeight: 278 })
+  const final = applySurvey(second, measured)
+  close(boilerBacking(final.apartment)!.height, 2.78)
+  close(final.fixtures.find(f => f.id === 'k-boiler')!.position[1], 1.55)
+  assert.deepEqual(comparisons(readings(measured)).boiler, [275, 278])
+  assert.equal(measured.inputs.kitchenHeight!.cm, 271)
+})
+
+test('a kitchen refit keeps a missing fridge and a replacement oven without losing the stone returns', () => {
+  const scene = removeFixture(visitTemplate().scene, 'k-fridge')
+  const trial = tryModelInCopy(scene, 'trial', 'Cabinet', 'base-cabinet', { replaceId: 'k-oven' })
+  const data = kitchenSurvey()
+  const fitted = applySurvey(trial, data)
+  const revised = applySurvey(fitted, revisedSurvey(data, { boilerReturnLength: 99, boilerSinkGap: 53 }))
+  assert.ok(!revised.fixtures.some(f => f.id === 'k-fridge'))
+  assert.equal(revised.fixtures.find(f => f.id === 'k-oven')!.assetId, 'base-cabinet')
+  const counter = new Parts()
+  kitchenReturns(counter, revised.fixtures, false, false, revised.apartment)
+  assert.ok(counter.finish().some(b => b.surface === 'stone'))
+  const source = selectLayout(revised, 'home')
+  assert.equal(source.fixtures.find(f => f.id === 'k-oven')!.assetId, 'oven-cooktop')
+  assert.ok(source.fixtures.some(f => f.id === 'k-fridge'))
+})
+
+test('the shallow ledge meets the backing without stone behind it in both kitchen finishes and cutaways', () => {
+  const scene = applySurvey(visitTemplate().scene, kitchenSurvey())
+  const { front, shoulder } = boilerBacking(scene.apartment)!
+  for (const cutaway of [false, true]) for (const terrazzo of [false, true]) {
+    const counter = new Parts()
+    kitchenReturns(counter, scene.fixtures, cutaway, terrazzo, scene.apartment)
+    const batches = counter.finish()
+    const stone = new Mesh(batches.find(b => b.surface === (terrazzo ? 'terrazzo' : 'stone'))!.geometry, new MeshBasicMaterial())
+    const height = (x: number) => new Raycaster(new Vector3(x, 2, shoulder - .16), new Vector3(0, -1, 0))
+      .intersectObject(stone)[0]?.point.y
+    assert.equal(height(front - .02), undefined)
+    for (const offset of [.025, .235]) assert.ok(Math.abs(height(front + offset) - .90) < 1e-6)
+    assert.equal(height(front + .25), undefined)
+    stone.material.dispose()
+    for (const batch of batches) checkMesh(batch.geometry)
+    for (const id of ['k-sink', 'k-upper', 'k-prep']) {
+      const fixture = scene.fixtures.find(f => f.id === id)!
+      const asset = scene.assets.find(a => a.id === fixture.assetId)!
+      const parts = fittedParts(fixture, asset, cutaway, worktopInset(scene, fixture), terrazzo, true)!
+      for (const batch of parts.finish()) checkMesh(batch.geometry)
+    }
+  }
+})
+
+test('partial returns and incompatible cabinets, worktops and overhead appliances never replace a valid plan', () => {
+  const data = kitchenSurvey()
+  const partial = structuredClone(data)
+  delete partial.inputs.boilerReturnDepth
+  assert.ok(!HomeSurveySchema.safeParse(partial).success)
+  const scene = applySurvey(template(), data)
+  const original = structuredClone(scene)
+  for (const edit of [{ boilerReturnLength: 59 }, { boilerReturnLength: 104 }, { boilerReturnDepth: 62 },
+    { boilerSinkGap: 49 }, { boilerSinkGap: 80 }, { boilerSide: 82 }, { boilerDepth: 78 }, { counterPrep: 3 },
+    { counterPrep: 90 }, { sinkDepth: 64 }, { sinkWidth: 111 }, { counterWindow: 83 }, { boilerClearance: 0 }, { boilerClearance: 8 },
+    { boilerClearance: 117 }]) {
+    assert.throws(() => applySurvey(scene, revisedSurvey(data, edit)), RangeError)
+  }
+  assert.deepEqual(scene, original)
+})
 
 test('measured service clearances survive refits, serialization and unrelated edits across layouts', () => {
   const data = serviceSurvey()
@@ -325,12 +474,14 @@ test('bathroom trim, pulls and anti-slip ridges stay inside the finished fixture
 
 test('all fitted models produce finite meshes in full and cutaway views and group draws by finish', () => {
   const { scene } = visitTemplate()
+  const stepped = applySurvey(scene, kitchenSurvey())
   for (const cutaway of [false, true]) {
     for (const [id, model] of Object.entries(slots)) {
-      const fixture = scene.fixtures.find(f => f.id === id)!
-      const asset = scene.assets.find(a => a.id === fixture.assetId)!
+      const current = id === 'k-prep' ? stepped : scene
+      const fixture = current.fixtures.find(f => f.id === id)!
+      const asset = current.assets.find(a => a.id === fixture.assetId)!
       assert.equal(asset.id, model)
-      const parts = fittedParts(fixture, asset, cutaway, worktopInset(scene, fixture))!
+      const parts = fittedParts(fixture, asset, cutaway, worktopInset(current, fixture))!
       const batches = parts.finish()
       assert.ok(batches.length > 0 && batches.length <= 6, id)
       assert.equal(new Set(batches.map(b => b.surface)).size, batches.length)
@@ -543,6 +694,23 @@ test('visit checks reopen a pending item and never rewrite the readings', () => 
   const model = applySurvey(template(), next)
   assert.equal(model.apartment.metadata.unresolved.length, 0)
   assert.equal(applySurvey(model, reopened).apartment.metadata.unresolved.length, 1)
+})
+
+test('a flush hob keeps the glass above the stone and leaves the original oven intact', () => {
+  const oven = '/models/current/oven-cooktop.glb'
+  const source = new BufferGeometry()
+  const positions = new Float32BufferAttribute([-.3, .824594, -.30, .30, .869599, .267089], 3)
+  source.setAttribute('position', positions)
+  const before = positions.array.slice()
+  const slab = fitInsert(source, oven, 'T3 current · stone', .6, .52, true)!
+  const glass = fitInsert(source, oven, 'T3 current · hob', .6, .52, true)!
+  const top = slab.getAttribute('position').getY(1)
+  assert.ok(Math.abs(top - .88) < 1e-6)
+  assert.ok(Math.abs(top - glass.getAttribute('position').getY(1)) < 1e-6)
+  assert.ok(Math.abs(slab.getAttribute('position').getZ(1) - .30) < 1e-6)
+  assert.equal(fitInsert(source, oven, 'T3 current · stone', .6, .52), undefined)
+  assert.deepEqual(positions.array, before)
+  for (const mesh of [slab, glass, source]) mesh.dispose()
 })
 
 test('worktop cutouts scale to the measured inserts while cached geometry and cabinet edges stay unchanged', () => {

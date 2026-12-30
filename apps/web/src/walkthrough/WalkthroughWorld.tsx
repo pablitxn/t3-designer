@@ -6,7 +6,7 @@ import { defaultDesignCustomization, type DesignCustomization, type Fixture, typ
 import { Color, DirectionalLight, DoubleSide, Object3D, PMREMGenerator, Vector3 } from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { ArchitecturalDetails } from '../components/ArchitecturalDetails'
-import { worktopInset } from '../lib/worktop'
+import { worktopInset, type WorktopInset } from '../lib/worktop'
 import { fittedT3, fixturePose } from '../lib/fixture-sizing'
 import { fixtureContacts } from './fixture-target'
 import { buildFixtureRig } from './fixture-actions'
@@ -110,7 +110,7 @@ function ModelPlaceholder({ asset, failed = false }: { asset: SceneAsset; failed
 }
 
 function PlacedObject({ inset, fixture, asset, snapshot, preview, id, controls }: {
-  inset?: [number, number]; fixture: Fixture; asset: SceneAsset; snapshot: ProjectSnapshot; preview: boolean; id: string; controls: WalkFixtureControls
+  inset?: WorktopInset; fixture: Fixture; asset: SceneAsset; snapshot: ProjectSnapshot; preview: boolean; id: string; controls: WalkFixtureControls
 }) {
   const url = projectModelUrl(asset.url, snapshot.project.id)
   const { register, lighting } = controls

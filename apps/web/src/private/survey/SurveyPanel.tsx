@@ -10,6 +10,7 @@ import { starterSurvey } from './starter'
 import { ProjectionForms, type ProjectionDraft } from './ProjectionForms'
 import { checkedNote, remaining } from './projections'
 import { SurveyPlan } from './SurveyPlan'
+import { KitchenElevation } from './KitchenPlan'
 import './survey.css'
 
 type Props = { initialGroup?: Group; expanded?: boolean; scene: ProjectSnapshot; readOnly: boolean; onApply: (next: ProjectSnapshot) => boolean; onDraftChange?: (draft: boolean) => void }
@@ -29,7 +30,8 @@ function download(survey: HomeSurvey) {
 function Review({ values, scene, survey }: { values: Spans; scene: ProjectSnapshot; survey: HomeSurvey }) {
   const { locale, formatNumber } = useLocale(), c = surveyCopy(locale)
   const gap = fridgeGap(scene)
-  const titles = { large: roomName('bedroom-1', locale), small: roomName('bedroom-2', locale), kitchen: roomName('kitchen', locale), facade: c.facade, model: c.model, head: c.above }
+  const titles = { large: roomName('bedroom-1', locale), small: roomName('bedroom-2', locale), kitchen: roomName('kitchen', locale),
+    facade: c.facade, model: c.model, head: c.above, boiler: c.boilerStack }
   const format = (n: number) => formatNumber(n, Math.abs(n - Math.round(n)) > .0001 ? 1 : 0)
   return <section className="survey-review">
     <div><h3>{c.review}</h3>
@@ -45,7 +47,7 @@ function Review({ values, scene, survey }: { values: Spans; scene: ProjectSnapsh
       {Object.entries(clearances(values)).map(([key, n]) => <div key={key} className="survey-check">
         <span>{c[key as keyof ReturnType<typeof clearances>]}</span><strong data-warning={n < 0}>{format(n)} cm</strong>
       </div>)}
-      <p>{c.limits}</p>
+      <p>{survey.inputs.boilerReturnLength ? c.kitchenLimits : c.limits}</p>
       {gap !== undefined && <>
         <div className="survey-check"><span>{c.fridge}</span><strong data-warning={gap < 0}>≈ {format(gap)} cm</strong></div>
         <p>{c.fridgeNote}</p>
@@ -118,6 +120,8 @@ function Measured({ scene, readOnly, onApply, onDraftChange, survey, expanded, i
   const { locale } = useLocale(), c = surveyCopy(locale)
   const [tab, setTab] = useState<Tab>('dimensions')
   const [group, setGroup] = useState<Group>(initialGroup ?? 'living')
+  const kitchenDetail = survey.inputs.boilerReturnLength && (group === 'boiler' || group === 'counter')
+  const [elevation, setElevation] = useState(false)
   const [edits, setEdits] = useState<Partial<Record<SurveyKey, string>>>({})
   const [notes, setNotes] = useState<Record<number, string>>({})
   const [projections, setProjections] = useState<Record<string, ProjectionDraft>>({})
@@ -146,6 +150,7 @@ function Measured({ scene, readOnly, onApply, onDraftChange, survey, expanded, i
   const list = useRef<HTMLDivElement>(null)
   function select(key: Group) {
     setGroup(key)
+    setElevation(false)
     if (list.current) list.current.scrollTop = 0
   }
   function discard() { setEdits({}); setInvalid('') }
@@ -180,15 +185,23 @@ function Measured({ scene, readOnly, onApply, onDraftChange, survey, expanded, i
       <button type="button" disabled={hasDraft} onClick={() => download(survey)}>{c.export} ↓</button>
     </div>
     {tab === 'dimensions' ? <div className="survey-content">
-      <figure><SurveyPlan scene={scene} survey={survey} group={group} onSelect={select} />
-        <figcaption>{c.qualifier} · cm</figcaption></figure>
+      <figure>
+        {kitchenDetail && <div className="survey-tabs survey-views" role="group" aria-label={roomName('kitchen', locale)}>
+          <button type="button" aria-pressed={!elevation} onClick={() => setElevation(false)}>{c.overhead}</button>
+          <button type="button" aria-pressed={elevation} onClick={() => setElevation(true)}>{c.front}</button>
+        </div>}
+        {kitchenDetail && elevation ? <KitchenElevation scene={scene} survey={survey} />
+          : <SurveyPlan scene={scene} survey={survey} group={group} onSelect={select} />}
+        <figcaption>{c.qualifier} · cm</figcaption>
+        {kitchenDetail && <button className={button} type="button" onClick={() => select('kitchen')}>{c.backToPlan}</button>}
+      </figure>
       <div className="survey-fields">
         <div className="survey-row"><label htmlFor="survey-sector">{c.group}</label>
           <select className={input} id="survey-sector" value={group} onChange={event => select(event.target.value as Group)}>
             {groups.map(key => <option value={key} key={key}>{roomName(key, locale)}</option>)}
           </select>
         </div>
-        <p>{survey.inputs.bathAisleWidth ? c.fittedNote : c.note}</p>
+        <p>{kitchenDetail ? elevation ? c.elevationNote : c.kitchenNote : survey.inputs.bathAisleWidth ? c.fittedNote : c.note}</p>
         <div className="survey-inputs" ref={list}>
           {!fields[group].some(key => survey.inputs[key]) && <p>{survey.records.find(entry => entry.kind === 'pending' && /baño|bath|bain/i.test(entry.label))?.note ?? c.pending}</p>}
           {fields[group].filter(key => survey.inputs[key]).map(key => {

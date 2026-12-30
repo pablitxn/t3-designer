@@ -12,7 +12,15 @@ export function readings(survey: HomeSurvey): Spans {
     values[key] = input?.cm ?? 0
   }
   for (const { key, cm } of survey.corrections) values[key] = cm
+  // Follow the measured stack until a direct floor-to-ceiling reading
+  // supersedes it. Keep independent readings for the discrepancy check.
+  if (survey.inputs.boilerClearance && survey.inputs.kitchenHeight?.status === 'derived' &&
+    !survey.corrections.some(c => c.key === 'kitchenHeight')) values.kitchenHeight = boilerStack(values)
   return values
+}
+
+function boilerStack(m: Spans) {
+  return Number((m.counterHeight + m.boilerClearance + m.boilerHeight + m.boilerHead).toFixed(2))
 }
 
 export function revisedSurvey(survey: HomeSurvey, patch: Partial<Spans>, date = new Date().toISOString().slice(0, 10)): HomeSurvey {
@@ -26,7 +34,7 @@ export function revisedSurvey(survey: HomeSurvey, patch: Partial<Spans>, date = 
 export function confirmReading(survey: HomeSurvey, key: SurveyKey, date = new Date().toISOString().slice(0, 10)): HomeSurvey {
   const input = survey.inputs[key]
   if (!input || !estimated(survey, key)) return survey
-  return HomeSurveySchema.parse({ ...survey, corrections: [...survey.corrections, { key, date, cm: input.cm }] })
+  return HomeSurveySchema.parse({ ...survey, corrections: [...survey.corrections, { key, date, cm: readings(survey)[key] }] })
 }
 
 export function metres(survey: HomeSurvey): Spans {
@@ -77,6 +85,7 @@ export function comparisons(m: Spans) {
     model: [m.kitchenLength + 10 + m.livingWidth, facade],
     head: [m.balconySill + m.balconyFrameHeight + m.balconyHead, m.livingHeight],
     kitchen: [m.kitchenEffective, m.kitchenWidth],
+    ...(m.boilerClearance ? { boiler: [boilerStack(m), m.kitchenHeight] as const } : {}),
   } as const
 }
 
@@ -84,7 +93,11 @@ export function clearances(m: Spans) {
   return {
     aisle: m.kitchenWidth - m.counterWindow - m.counterCooktop,
     effective: m.kitchenEffective - m.counterWindow - m.counterCooktop,
-    sink: m.counterWindow - m.sinkDepth,
+    ...(m.boilerReturnLength ? {
+      recess: m.kitchenWidth - m.boilerReturnLength,
+      ledge: m.counterSink - m.boilerReturnDepth,
+      margin: m.boilerSide + m.boilerWidth + m.boilerSinkGap - m.boilerReturnLength,
+    } : { sink: m.counterWindow - m.sinkDepth }),
     projection: m.livingWidth - m.livingMinimum,
   }
 }
@@ -100,7 +113,7 @@ export function fridgeGap(scene: ProjectSnapshot): number | undefined {
   }
   const fridge = bounds('k-fridge')
   if (!fridge) return
-  const gaps = ['k-oven', 'k-drawers'].flatMap(id => {
+  const gaps = ['k-oven', 'k-drawers', 'k-prep'].flatMap(id => {
     const other = bounds(id)
     if (!other || other.west >= fridge.east || other.east <= fridge.west || other.north >= fridge.south) return []
     return [(fridge.north - other.south) * 100]
@@ -114,7 +127,8 @@ export function areaComparisons(scene: ProjectSnapshot, survey: HomeSurvey) {
   const spans = metres(survey)
   return scene.apartment.rooms.flatMap(room => {
     const keys = planDimensions[room.id]
-    if (!keys || !room.reportedArea || (room.id === 'wc' && survey.inputs.wcShortDepth)) return []
+    if (!keys || !room.reportedArea || (room.id === 'wc' && survey.inputs.wcShortDepth) ||
+      (room.id === 'kitchen' && survey.inputs.boilerReturnLength)) return []
     const model = spans[keys[0]] * spans[keys[1]]
     const approximate = room.id === 'entrance' || keys.some(key => estimated(survey, key))
     return [{ id: room.id, approximate, model, declared: room.reportedArea }]

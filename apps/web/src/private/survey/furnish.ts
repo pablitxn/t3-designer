@@ -4,6 +4,7 @@ import { demoFixtures } from '../../data/demo-catalog.ts'
 import { metres } from './measurements.ts'
 import { bathroomLayout } from './bathroom.ts'
 import { floorFinishOffset, roomEdges } from '../../lib/fixture-sizing.ts'
+import { boilerBacking, casingScale, sinkOffset } from '../../lib/worktop.ts'
 
 export { roomEdges }
 
@@ -16,18 +17,41 @@ export function installed(apartment: Apartment, survey: HomeSurvey): Fixture[] {
   const k = roomEdges(apartment, 'kitchen'), living = roomEdges(apartment, 'living'), wc = roomEdges(apartment, 'wc')
   const west = k.west + .09, south = k.south - .09, east = k.east - .05
   const kitchenStart = survey.inputs.bathAisleWidth ? k.south - .14 - m.kitchenWidth : k.north
-  const north = kitchenStart + .05
+  const backing = boilerBacking(apartment)
+  const north = backing?.north ?? kitchenStart + .05
   const sinkEnd = west + m.counterSink
-  const ovenEnd = sinkEnd + m.cooktopWidth
-  const underWindow = east - .62 - sinkEnd, drawers = east - ovenEnd - .08
+  const ovenStart = sinkEnd + (backing ? m.counterPrep : 0)
+  const ovenEnd = ovenStart + m.cooktopWidth
+  // In the stepped layout the drawer bank ends at the passage jamb.
+  const underWindow = east - .62 - sinkEnd, drawers = east - ovenEnd - (backing ? 0 : .08)
   const gap = m.kitchenWidth - m.counterCooktop - m.counterWindow
   const box = m.counterHeight - floor
-  const elevation = m.kitchenHeight - m.boilerHeight - m.boilerHead
-  if (gap + 1e-6 < m.sinkWidth || m.sinkDepth > m.counterSink || m.cooktopDepth > m.counterCooktop) throw new RangeError('counterSink')
-  if (underWindow < .35 || drawers < .50 || m.counterCooktop < .38 || m.counterHeight < .55 || m.counterHeight > m.kitchenSill) throw new RangeError('kitchenLength')
-  if (elevation <= m.counterHeight || m.boilerWidth + m.boilerSide > m.counterSink + 1e-6 || m.boilerDepth >= m.counterCooktop) throw new RangeError('boilerWidth')
-  const sinkZ = north + m.counterCooktop + gap / 2
-  const ovenX = sinkEnd + m.cooktopWidth / 2
+  const elevation = backing ? m.counterHeight + m.boilerClearance : m.kitchenHeight - m.boilerHeight - m.boilerHead
+  if ((!backing && gap + 1e-6 < m.sinkWidth) || m.sinkDepth > m.counterSink || m.cooktopDepth > m.counterCooktop) throw new RangeError('counterSink')
+  if (backing && (m.counterPrep < .15 || drawers < .50 - 1e-6 || backing.front + m.boilerDepth > ovenStart + 1e-6)) throw new RangeError('counterPrep')
+  if (underWindow < .35 || drawers < .50 - 1e-6 || m.counterCooktop < .38 || m.counterHeight < .55 || m.counterHeight > m.kitchenSill) throw new RangeError('kitchenLength')
+  // The surveyed height stops at the casing. The catalog connectors
+  // continue below it and must also stay above the stone.
+  if (backing && (m.boilerClearance < m.boilerHeight * (casingScale - 1) ||
+    elevation + m.boilerHeight > m.kitchenHeight + 1e-6)) throw new RangeError('boilerClearance')
+  if (elevation <= m.counterHeight || m.boilerWidth + m.boilerSide > (backing ? m.boilerReturnLength : m.counterSink) + 1e-6 ||
+    (!backing && m.boilerDepth >= m.counterCooktop)) throw new RangeError('boilerWidth')
+  const sinkWidth = backing ? south - m.counterWindow - backing.shoulder : gap
+  const sinkZ = (backing?.shoulder ?? north + m.counterCooktop) + sinkWidth / 2
+  if (backing) {
+    const rim = m.boilerSide + m.boilerWidth + m.boilerSinkGap
+    const offset = sinkOffset(sinkWidth, m.sinkWidth, m.boilerReturnLength, m.boilerSide, m.boilerWidth, m.boilerSinkGap)
+    if (m.boilerReturnLength - m.counterCooktop < .08 || sinkWidth < .30 - 1e-6) throw new RangeError('boilerReturnLength')
+    if (m.counterSink - m.boilerReturnDepth < .08) throw new RangeError('boilerReturnDepth')
+    if (m.cooktopWidth <= 0 || m.cooktopDepth <= 0) throw new RangeError('cooktopWidth')
+    if (m.counterHeight + 1.25 > m.kitchenHeight + 1e-6) throw new RangeError('kitchenHeight')
+    if (m.boilerWidth <= 0 || m.boilerHeight <= 0 || m.boilerDepth <= 0) throw new RangeError('boilerWidth')
+    if (rim < m.boilerReturnLength + .006 - 1e-6 || rim + m.sinkWidth > m.kitchenWidth - .012 + 1e-6) throw new RangeError('boilerSinkGap')
+    // The opening for the bowl must not span the corner joint.
+    if (m.sinkWidth <= 0 || m.sinkDepth <= 0 || offset < -sinkWidth / 2 + .029) throw new RangeError('sinkWidth')
+    if (m.counterSink - m.sinkDepth < .024 - 1e-6) throw new RangeError('sinkDepth')
+  }
+  const ovenX = ovenStart + m.cooktopWidth / 2
   const drawerX = ovenEnd + drawers / 2
   const result = fixturesForApartment(apartment, true)
   function fit(id: string, position: Fixture['position'], dimensions?: Fixture['dimensions']) {
@@ -36,15 +60,28 @@ export function installed(apartment: Apartment, survey: HomeSurvey): Fixture[] {
     if (dimensions) item.dimensions = dimensions
   }
   fit('k-fridge', [east - .305, floor, south - .325])
-  fit('k-sink', [west + m.counterSink / 2, floor, sinkZ], [gap, box * 1.05 / .90, m.counterSink])
+  fit('k-sink', [west + m.counterSink / 2, floor, sinkZ], [sinkWidth, box * 1.05 / .90, m.counterSink])
   fit('k-south-cabinet', [sinkEnd + underWindow / 2, floor, south - m.counterWindow / 2], [underWindow, box, m.counterWindow])
   fit('k-oven', [ovenX, floor, north + m.counterCooktop / 2], [m.cooktopWidth, box, m.counterCooktop])
   fit('k-drawers', [drawerX, floor, north + m.counterCooktop / 2], [drawers, box, m.counterCooktop])
   fit('k-microwave', [drawerX, m.counterHeight + .002, north + .23])
   fit('k-hood', [ovenX, m.counterHeight + .60, north + .25], [m.cooktopWidth, .65, .48])
-  fit('k-boiler', [west + m.boilerSide + m.boilerWidth / 2, elevation, north + m.boilerDepth / 2], [m.boilerWidth, m.boilerHeight, m.boilerDepth])
+  const boiler = result.find(f => f.id === 'k-boiler')!
+  const boilerCentre = m.boilerSide + m.boilerWidth / 2
+  boiler.dimensions = [m.boilerWidth, m.boilerHeight, m.boilerDepth]
+  boiler.position = backing ? [backing.front + m.boilerDepth / 2, elevation, backing.north + boilerCentre]
+    : [west + boilerCentre, elevation, north + m.boilerDepth / 2]
+  if (backing) {
+    boiler.rotation = turn
+    const base = result.find(f => f.id === 'k-drawers')!
+    result.push({ ...base, id: 'k-prep', position: [sinkEnd + m.counterPrep / 2, floor, north + m.counterCooktop / 2],
+      dimensions: [m.counterPrep, box, m.counterCooktop], evidence: 'Fitted base between inside corner and hob.' })
+  }
   if (survey.inputs.upperHeight && (m.upperHeight <= 0 || m.upperHeight + m.counterHeight + .56 > m.kitchenHeight)) throw new RangeError('upperHeight')
-  fit('k-upper', [west + .16, m.counterHeight + .56, sinkZ], survey.inputs.upperHeight ? [.80, m.upperHeight, .32] : undefined)
+  if (backing) {
+    const span = south - backing.shoulder
+    fit('k-upper', [west + .16, m.counterHeight + .56, backing.shoulder + span / 2], [span - .02, m.upperHeight || .70, .32])
+  } else fit('k-upper', [west + .16, m.counterHeight + .56, sinkZ], survey.inputs.upperHeight ? [.80, m.upperHeight, .32] : undefined)
   if (!survey.inputs.bathAisleWidth) fit('b-glass', [wc.east + .05, floor, k.north - .91])
   fit('living-radiator', [living.west + .05 + m.livingRadiatorDepth / 2, m.livingRadiatorTop - m.livingRadiatorHeight, kitchenStart - .12 - m.livingRadiatorWidth / 2],
     [m.livingRadiatorWidth, m.livingRadiatorHeight, m.livingRadiatorDepth])

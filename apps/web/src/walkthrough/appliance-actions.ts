@@ -1,5 +1,6 @@
 import { CircleGeometry, CylinderGeometry, RingGeometry, type Box3 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { casingY } from '../lib/worktop.ts'
 import { shell } from './cabinet-actions.ts'
 import { ease, hinge, type FixtureRig } from './fixture-rig.ts'
 
@@ -115,7 +116,8 @@ export function toilet(rig: FixtureRig, fitted: boolean) {
   rig.action({ id: lid.name, kind: 'lid', sample: hinge(lid, [0, fitted ? .425 : .422, fitted ? -.083 : -.106], fitted ? 1.66 : 1.63, 'x') }, lid)
 }
 
-export function boiler(rig: FixtureRig) {
+export function boiler(rig: FixtureRig, casing = false) {
+  const height = (y: number) => casing ? casingY(y) : y
   const cover = rig.group('Control cover')
   rig.split(({ min, max }) => {
     if (min.z > .139 && min.y > .16 && max.y < .266) return cover
@@ -127,7 +129,7 @@ export function boiler(rig: FixtureRig) {
   }
   rig.box(face, [0, .214, .142], [.047, .027, .001], '#91a4a0')
   rig.action({ id: cover.name, kind: 'cover', sample: hinge(cover, [0, .164, .146], 1.92, 'x'),
-    extension: [-.094, .117, .15, .094, .266, .25] }, cover)
+    extension: [-.094, height(.117), .15, .094, height(.266), .25] }, cover)
 }
 
 /** Move the switch tabs on both the stock panel and fitted installation. */

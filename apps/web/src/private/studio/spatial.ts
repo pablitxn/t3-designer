@@ -1,5 +1,6 @@
 import { fixtureDimensions, type HomeSurvey, type Point2D, type ProjectSnapshot, type SurveyKey } from '@t3-designer/scene-schema'
 import { estimated, metres, planDimensions } from '../survey/measurements.ts'
+import { boilerBacking } from '../../lib/worktop.ts'
 import type { IconName } from './icons.ts'
 
 export type Apartment = ProjectSnapshot['apartment']
@@ -56,6 +57,16 @@ export function dimensions(scene: ProjectSnapshot, survey: HomeSurvey | undefine
     if (!room) continue
     const box = extent(room.polygon)
     const y = scene.geometry.floor.elevation + 1.08
+    const backing = roomId === 'kitchen' && boilerBacking(scene.apartment)
+    if (backing && survey?.inputs.boilerReturnLength && values) {
+      const { west, front, north, shoulder } = backing
+      const length = measuredSpan(survey, values, 'boilerReturnLength', shoulder - north, format)
+      const depth = measuredSpan(survey, values, 'boilerReturnDepth', front - west, format)
+      lines.push({ key: 'boilerReturnLength', start: [front + .04, y, north], end: [front + .04, y, shoulder],
+        text: length.text, approximate: length.approximate },
+      { key: 'boilerReturnDepth', start: [west, y, shoulder + .04], end: [front, y, shoulder + .04],
+        text: depth.text, approximate: depth.approximate })
+    }
     if (values && survey?.inputs.bathAisleWidth && (id === 'bathroom' || id === 'wc')) {
       // The room extents include wall axes and a return. Anchor these
       // dimensions to finished faces so the aisle is never the full room.

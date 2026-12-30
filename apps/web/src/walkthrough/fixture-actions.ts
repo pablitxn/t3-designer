@@ -1,6 +1,7 @@
 import { Box3, Box3Helper, Color, Mesh, MeshStandardMaterial, Vector3, type AnimationClip, type Object3D } from 'three'
 import type { Asset, Fixture, ProjectSnapshot } from '@t3-designer/scene-schema'
 import { ricePaperSource } from '../lib/rice-paper-lamp.ts'
+import { boilerBacking } from '../lib/worktop.ts'
 import { oraneSource } from '../lib/pendant-light.ts'
 import { boiler, breakerPanel, cooking, refrigerator, toilet, washer } from './appliance-actions.ts'
 import { hemnes, joinery, micke } from './cabinet-actions.ts'
@@ -85,7 +86,7 @@ export function buildFixtureRig(model: Object3D, fixture: Fixture, asset: Asset,
   else if (current) {
     switch (id) {
       case 'fridge-freezer': refrigerator(rig); break
-      case 'boiler': boiler(rig); break
+      case 'boiler': boiler(rig, fixture.id === 'k-boiler' && !!scene && !!boilerBacking(scene.apartment)); break
       case 'electrical-panel': breakerPanel(rig, fitted); break
       case 'towel-rail': hangTowel(rig, fitted); break
       case 'radiator': valve(rig, fitted); break
@@ -101,7 +102,9 @@ export function buildFixtureRig(model: Object3D, fixture: Fixture, asset: Asset,
         if (fitted && fixture.id.startsWith('closet-')) books(rig, fixture.id === 'closet-slats' ? 'slats' : 'rack')
         else {
           const drawers = fitted ? fixture.id === 'k-drawers' : id === 'base-cabinet' || id === 'bathroom-vanity'
-          joinery(rig, id, fitted, fixture.position[1], drawers)
+          const single = fitted && fixture.id === 'k-prep' ? 'right'
+            : fitted && fixture.id === 'k-sink' && scene && boilerBacking(scene.apartment) ? 'left' : undefined
+          joinery(rig, id, fitted, fixture.position[1], drawers, single)
         }
     }
   }

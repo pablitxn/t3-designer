@@ -51,7 +51,8 @@ function recalibrate(previous: ArchitectureVariant, apartment: Apartment, survey
       const old = before.fixtures.find(match), fitted = after.fixtures.find(match)
       if (old && fitted && old.roomId === item.roomId) {
         const position = item.position.map((value, i) => value + (fitted.position[i] - old.position[i])) as Fixture['position']
-        return { ...item, position, ...(fitted.dimensions ? { dimensions: fitted.dimensions } : {}) }
+        const rotation = item.rotation + (fitted.rotation - old.rotation)
+        return { ...item, position, rotation, ...(fitted.dimensions ? { dimensions: fitted.dimensions } : {}) }
       }
       const from = roomEdges(previous.apartment, item.roomId), to = roomEdges(apartment, item.roomId)
       const [x, y, z] = item.position
@@ -66,6 +67,12 @@ function recalibrate(previous: ArchitectureVariant, apartment: Apartment, survey
       }
       return { ...item, position: [x + (to.west - from.west), y, z + (to.north - from.north)] }
     })
+    // Add the new module only on first fitting. A later intentional removal
+    // must survive a recalculation, just like removals of other appliances.
+    if (survey.inputs.boilerReturnLength && !previous.survey!.inputs.boilerReturnLength &&
+      fixtures.some(f => f.id === 'k-oven') && !fixtures.some(f => f.id === 'k-prep')) {
+      fixtures.push(after.fixtures.find(f => f.id === 'k-prep')!)
+    }
     if (previous.apartment.id !== 't3-visit' && apartment.id === 't3-visit') {
       for (const item of after.fixtures) {
         if (item.roomId === 'closet' && !fixtures.some(f => f.id === item.id)) fixtures.push(item)

@@ -75,6 +75,15 @@ export function measuredApartment(survey: HomeSurvey, visit = false): Apartment 
     polygons.bathroom = [[wc, bath], [service, bath], [service, kitchen], [back, kitchen], [back, toilet], [wc, toilet]]
     polygons.void = [[0, fit.wcShort], [fit.split, fit.wcShort], [fit.split, toilet], [back, toilet], [back, kitchen], [0, kitchen]]
   }
+  // The return starts at finished faces, independent of bathroom partition
+  // thickness. Keep the two original wall axes for the room's outer extents.
+  const face = kitchenStart + inner
+  const front = outer + m.boilerReturnDepth, shoulder = face + m.boilerReturnLength
+  if (survey.inputs.boilerReturnLength) {
+    check(m.boilerReturnLength > 0 && m.boilerReturnLength < m.kitchenWidth, 'boilerReturnLength')
+    check(m.boilerReturnDepth > 0 && m.boilerReturnDepth < m.counterSink, 'boilerReturnDepth')
+    polygons.kitchen = [[front, kitchen], [service, kitchen], [service, south], [0, south], [0, shoulder], [front, shoulder]]
+  }
   const rooms = t3Apartment.rooms.map(room => ({ ...room, polygon: polygons[room.id] }))
   const ceilings: Record<string, SurveyKey> = {
     'bedroom-1': 'largeHeight', 'bedroom-2': 'smallHeight', kitchen: 'kitchenHeight',
@@ -89,6 +98,10 @@ export function measuredApartment(survey: HomeSurvey, visit = false): Apartment 
   if (fit) floorRegions.push({
     id: 'service-void', polygon: polygons.void, floorElevation: 0, ceilingElevation: 2.7,
     evidence: { confidence: 'inferred', note: 'Unmeasured volume behind the shower and WC return.' },
+  })
+  if (survey.inputs.boilerReturnLength) floorRegions.push({
+    id: 'kitchen-void', polygon: rectangle(0, kitchen, front, shoulder), floorElevation: 0, ceilingElevation: m.kitchenHeight,
+    evidence: { confidence: 'inferred', note: 'Enclosed footprint under the boiler backing.' },
   })
 
   const boundary: [string, Point2D][] = [['exterior-north', [west, north]]]
@@ -112,6 +125,10 @@ export function measuredApartment(survey: HomeSurvey, visit = false): Apartment 
     inside('kitchen-living', [service, kitchen], [service, south]),
     inside('closet-west', [living, hall], [living, closet]),
   ]
+  if (survey.inputs.boilerReturnLength) {
+    const axis = (outer + front) / 2
+    walls.push({ ...inside('kitchen-return', [axis, face], [axis, shoulder], m.boilerReturnDepth), height: m.kitchenHeight })
+  }
   if (fit) {
     const centre = (fit.wcShort + fit.wcRear) / 2, depth = fit.wcRear - fit.wcShort
     const back = fit.trayBack - fit.backThickness / 2

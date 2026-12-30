@@ -33,8 +33,18 @@ export function VisitBathroom({ apartment, fixtures, cutaway }: ServiceProps) {
   </>
 }
 
+export function VisitKitchen({ apartment, fixtures, cutaway }: ServiceProps) {
+  const { kitchenTerrazzo } = useRenovations()
+  const kitchen = useMemo(() => {
+    const parts = new Parts()
+    kitchenReturns(parts, fixtures, cutaway, kitchenTerrazzo, apartment)
+    return parts
+  }, [apartment, fixtures, cutaway, kitchenTerrazzo])
+  return <Batches parts={kitchen} name="Counter returns and backsplash" />
+}
+
 export function VisitDetails({ apartment, fixtures, cutaway }: ServiceProps) {
-  const { kitchenTerrazzo, wardrobe: fitted } = useRenovations()
+  const { wardrobe: fitted } = useRenovations()
   const closet = useMemo(() => {
     const slot = fitted && wardrobeSlot(apartment)
     if (!slot) return
@@ -42,11 +52,6 @@ export function VisitDetails({ apartment, fixtures, cutaway }: ServiceProps) {
     wardrobe(parts, slot.width, slot.height, slot.depth, slot.nicheWidth, slot.projectionDepth, cutaway)
     return { parts, slot }
   }, [apartment, cutaway, fitted])
-  const kitchen = useMemo(() => {
-    const parts = new Parts()
-    kitchenReturns(parts, fixtures, cutaway, kitchenTerrazzo)
-    return parts
-  }, [fixtures, cutaway, kitchenTerrazzo])
   const installation = useMemo(() => {
     const hall = new Parts()
     if (!cutaway) hallServices(hall, apartment, fixtures)
@@ -61,7 +66,7 @@ export function VisitDetails({ apartment, fixtures, cutaway }: ServiceProps) {
     {closet && <group rotation-y={Math.PI / 2} position={[(closet.slot.west + closet.slot.east) / 2, closet.slot.bottom, (closet.slot.north + closet.slot.south) / 2]}>
       <Batches parts={closet.parts} name="Fitted bedroom wardrobe" />
     </group>}
-    <Batches parts={kitchen} name="Counter returns and backsplash" />
+    <VisitKitchen apartment={apartment} fixtures={fixtures} cutaway={cutaway} />
     <VisitBathroom apartment={apartment} fixtures={fixtures} cutaway={cutaway} />
     <Batches parts={installation.hall} name="Service cupboard and intercom" />
     {installation.rooms.map(({ id, parts }) => <Batches key={id} parts={parts} name={id + ' services'} />)}

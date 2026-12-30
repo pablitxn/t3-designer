@@ -20,10 +20,13 @@ export const bathroomKeys = [
   'bathAisleWidth', 'bathAisleLength', 'showerClearance', 'showerWidth', 'showerDepth', 'showerStep',
   'vanityWidth', 'vanityDepth', 'bathDoorFrame', 'bathDoorLeaf', 'wcShortDepth', 'wcReturnWidth',
 ] as const
+// The boiler moves to a different wall face only when both the recess and
+// the appliance offsets are known. Straight-wall surveys remain unchanged.
+const kitchenReturnKeys = ['boilerReturnLength', 'boilerReturnDepth', 'boilerSinkGap', 'counterPrep', 'boilerClearance'] as const
 export const surveyKeys = [
   ...requiredKeys, 'largeClearWidth', 'largeClearHeight', 'smallClearWidth', 'smallClearHeight',
   'smallDoorRight', 'smallRadiatorDepth', 'smallRadiatorLeft', 'upperHeight',
-  ...bathroomKeys,
+  ...bathroomKeys, ...kitchenReturnKeys,
 ] as const
 export type SurveyKey = typeof surveyKeys[number]
 const key = z.enum(surveyKeys)
@@ -60,6 +63,8 @@ export const HomeSurveySchema = z.object({
 }).strict()
   .refine(({ inputs }) => !bathroomKeys.some(k => inputs[k]) || bathroomKeys.every(k => inputs[k]),
     'Incomplete bathroom survey')
+  .refine(({ inputs }) => !kitchenReturnKeys.some(k => inputs[k]) || kitchenReturnKeys.every(k => inputs[k]),
+    'Incomplete kitchen return survey')
   .refine(survey => survey.checks?.every(check => survey.records[check.record]?.kind === 'pending') ?? true, 'Check must reference a pending observation')
   .refine(survey => survey.corrections.every(change => survey.inputs[change.key] !== undefined), 'Correction must reference an input')
 export type HomeSurvey = z.infer<typeof HomeSurveySchema>

@@ -1,6 +1,6 @@
 import { RenovationContext, visitProfile, VisitMode } from '../components/visit/context'
 import { FixtureModel } from '../components/FixtureModel'
-import { worktopInset } from '../lib/worktop'
+import { worktopInset, type WorktopInset } from '../lib/worktop'
 import { fittedT3, fixturePose } from '../lib/fixture-sizing'
 import { pendantDrop } from '../lib/pendant-light'
 import { isRiceLamp } from '../lib/rice-paper-lamp'
@@ -88,7 +88,7 @@ function ModelPlaceholder({ asset, label }: { asset: SceneAsset; label?: string 
   </group>
 }
 
-function PlacedObject({ inset, fitted, fixture, asset, projectId, selected, onSelect, unavailable, lightActive }: { inset?: [number, number]; fitted: boolean; fixture: Fixture; asset: SceneAsset; projectId: string; selected: boolean; onSelect: () => void; unavailable: string; lightActive: boolean }) {
+function PlacedObject({ inset, fitted, fixture, asset, projectId, selected, onSelect, unavailable, lightActive }: { inset?: WorktopInset; fitted: boolean; fixture: Fixture; asset: SceneAsset; projectId: string; selected: boolean; onSelect: () => void; unavailable: string; lightActive: boolean }) {
   const url = projectModelUrl(asset.url, projectId)
   const fallback = <ModelPlaceholder asset={asset} label={unavailable} />
   const light = fixtureLight(fixture)

@@ -62,7 +62,7 @@ export function shell(rig: FixtureRig, [x, low, front]: XYZ, w: number, h: numbe
   return box
 }
 
-export function joinery(rig: FixtureRig, assetId: string, fitted: boolean, bottom: number, drawers: boolean) {
+export function joinery(rig: FixtureRig, assetId: string, fitted: boolean, bottom: number, drawers: boolean, single?: 'left' | 'right') {
   const [w, h, d] = rig.size
   const upper = assetId === 'wall-cabinet', vanity = assetId === 'bathroom-vanity', sink = assetId === 'sink-cabinet'
   const low = upper || (vanity && fitted) ? 0 : fitted ? .091 : .098
@@ -73,11 +73,12 @@ export function joinery(rig: FixtureRig, assetId: string, fitted: boolean, botto
   const nozzle = worktop + (fitted ? (vanity ? .064 : .118) : (vanity ? .05 : .085))
   let outlet: XYZ | undefined
   const rows = drawers ? vanity ? 2 : 3 : 1
-  const parts = Array.from({ length: drawers ? rows : 2 }, (_, index) => rig.group(drawers ? 'Drawer ' + (index + 1) : index ? 'Right door' : 'Left door'))
+  const parts = Array.from({ length: drawers ? rows : single ? 1 : 2 }, (_, index) =>
+    rig.group(drawers ? 'Drawer ' + (index + 1) : index || single === 'right' ? 'Right door' : 'Left door'))
   const levels = fitted ? Array.from({ length: rows + 1 }, (_, i) => low + i * (high - low) / rows)
     : vanity ? [.104, .498, .724] : [.102, .382, .661, .858]
   function index(x: number, y: number) {
-    return drawers ? levels.slice(1, -1).filter(boundary => y >= boundary).length : Number(x > 0)
+    return drawers ? levels.slice(1, -1).filter(boundary => y >= boundary).length : Number(!single && x > 0)
   }
   rig.split(({ min, max }) => {
     // The survey can stretch the insert independently of its host. Locate
@@ -103,9 +104,9 @@ export function joinery(rig: FixtureRig, assetId: string, fitted: boolean, botto
       tray(rig, part, [0, y, face - (fitted ? .01 : .024)], w - .072, Math.min(usable, vanity ? .085 : .185), d * .77, vanity ? white : '#dbb58c')
       return slide(rig, part, d * .62, -.49 * w, .49 * w, levels[i] + .002, levels[i + 1] - .002)
     }
-    const sign = i ? 1 : -1
+    const sign = i || single === 'right' ? 1 : -1
     return rig.action({ id: part.name, kind: 'cabinet', sample: hinge(part, [sign * (w / 2 - .007), 0, face], sign * 1.49),
-      extension: [i ? .001 : -.5 * w, low, d / 2, i ? .5 * w : -.001, high, face + w / 2] }, part)
+      extension: [i ? .001 : -.5 * w, low, d / 2, i || single ? .5 * w : -.001, high, face + (single ? w : w / 2)] }, part)
   })
   rig.fallback = p => actions[index(p.x, p.y)]
   if (outlet) {

@@ -1,7 +1,7 @@
 import { RenovationContext, visitProfile, VisitMode } from '../components/visit/context'
 import { FixtureModel } from '../components/FixtureModel'
 import type { StorageControl } from '../components/useStorageControl'
-import { worktopInset } from '../lib/worktop'
+import { worktopInset, type WorktopInset } from '../lib/worktop'
 import { fittedT3, fixturePose } from '../lib/fixture-sizing'
 import { pendantDrop } from '../lib/pendant-light'
 import { isRiceLamp } from '../lib/rice-paper-lamp'
@@ -77,7 +77,7 @@ function Placeholder({ asset, label }: { asset: SceneAsset; label?: string }) {
   </group>
 }
 
-function PlacedObject({ inset, fitted, fixture, asset, selected, projectId, objects, lightActive, storage, liveReflection }: { inset?: [number, number]; fitted: boolean; fixture: Fixture; asset: SceneAsset; selected: boolean; projectId: string; objects: ObjectMap; lightActive: boolean; storage?: StorageControl; liveReflection: boolean }) {
+function PlacedObject({ inset, fitted, fixture, asset, selected, projectId, objects, lightActive, storage, liveReflection }: { inset?: WorktopInset; fitted: boolean; fixture: Fixture; asset: SceneAsset; selected: boolean; projectId: string; objects: ObjectMap; lightActive: boolean; storage?: StorageControl; liveReflection: boolean }) {
   const { i18n } = useTranslation('common')
   const locale = i18n.resolvedLanguage === 'es' || i18n.resolvedLanguage === 'fr' ? i18n.resolvedLanguage : 'en'
   const url = projectModelUrl(asset.url, projectId)
