@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
 import { ProjectSnapshotSchema } from '@t3-designer/scene-schema'
 import type { Asset } from '@t3-designer/asset-schema'
+import { softwareWebGLArgs } from '../../../apps/web/playwright-webgl'
 import { creditFixture } from './credit-fixture'
 
 test.use({
@@ -9,7 +10,7 @@ test.use({
   launchOptions: {
     channel: process.env.T3_PLAYWRIGHT_CHANNEL,
     executablePath: process.env.T3_PLAYWRIGHT_EXECUTABLE_PATH,
-    args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+    args: softwareWebGLArgs,
   },
 })
 

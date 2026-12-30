@@ -82,6 +82,7 @@ jobs:
         working-directory: apps/web
         run: |
           T3_CI_PREBUILT=true ./node_modules/.bin/playwright test --workers=3 --grep-invert '@webgl|workspace-loading[.]spec[.]ts' --output=test-results/i18n/preview
+          T3_CI_PREBUILT=true ./node_modules/.bin/playwright test --workers=1 --output=test-results/i18n/asset-visit asset-visit-webgl.spec.ts
           ./node_modules/.bin/playwright test --workers=1 --grep-invert @webgl --output=test-results/i18n/modules workspace-loading.spec.ts
       - name: Check both analytics origins, real accounts and the standalone demo
         if: matrix.suite == 'public'

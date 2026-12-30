@@ -135,10 +135,6 @@ test('only the owner can edit the library without running a job or changing a pi
   const route = `/api/projects/${f.projectId}/assets`
   const pinned = JSON.parse(await status(await f.post(route, 'alice', { assetId: asset.id }), 201)).asset
   assert.equal(pinned.label, edited.library.name)
-  const matches = `${route}?library=matches`
-  assert.deepEqual(JSON.parse(await status(await f.send(matches, 'alice'), 200)), { matches: [{ id: pinned.id, libraryId: asset.id }] })
-  assert.deepEqual(JSON.parse(await status(await f.send(matches, 'bob'), 200)), { matches: [] })
-  await status(await f.send(matches, null), 401)
   assert.doesNotMatch(JSON.stringify(pinned), /My private note|New description|library/)
   const cleared = JSON.parse(await status(await patch('alice', { version: 1, name: 'Changed again', comments: '' }), 200)).asset
   assert.deepEqual(cleared.library, { ...edited.library, version: 2, name: 'Changed again', comments: '' })
@@ -147,6 +143,20 @@ test('only the owner can edit the library without running a job or changing a pi
   assert.deepEqual(f.store.getAsset(asset.id)?.asset, asset)
   assert.equal(f.store.listJobs().length, 1)
   assert.equal(f.workerState.kicks, 0)
+})
+
+test('a visit returns only matching library IDs owned by the caller and respects revocation', async t => {
+  const f = await fixture(t, { production: true })
+  const { asset } = await f.seed('alice')
+  const route = `/api/projects/${f.projectId}/assets`
+  const pinned = JSON.parse(await status(await f.post(route, 'alice', { assetId: asset.id }), 201)).asset
+  const matches = `${route}?library=matches`
+  assert.deepEqual(JSON.parse(await status(await f.send(matches, 'alice'), 200)), { matches: [{ id: pinned.id, libraryId: asset.id }] })
+  assert.deepEqual(JSON.parse(await status(await f.send(matches, 'bob'), 200)), { matches: [] })
+  await status(await f.send(matches, 'outsider'), 404)
+  await status(await f.send(matches, null), 401)
+  f.roles.delete(`${f.projectId}:alice`)
+  await status(await f.send(matches, 'alice'), 404)
 })
 
 test('mounting preferences and notes follow the same Laia across models within one account', async t => {
