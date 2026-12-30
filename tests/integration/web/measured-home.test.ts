@@ -293,6 +293,36 @@ function checkMesh(geometry: BufferGeometry) {
   geometry.dispose()
 }
 
+test('bathroom trim, pulls and anti-slip ridges stay inside the finished fixture dimensions', () => {
+  const scene = applySurvey(template(), serviceSurvey())
+  for (const cutaway of [false, true]) {
+    for (const id of ['b-vanity', 'b-shower', 'b-glass']) {
+      const fixture = scene.fixtures.find(f => f.id === id)!
+      const asset = scene.assets.find(a => a.id === fixture.assetId)!
+      const sizes = [fixture.dimensions!]
+      if (id === 'b-shower') sizes.push([.63, .18, .95], [1.12, .21, .64])
+      for (const dimensions of sizes) {
+        const [width, height, depth] = dimensions
+        const batches = fittedParts({ ...fixture, dimensions }, asset, cutaway)!.finish()
+        assert.ok(batches.length)
+        const tolerance = 1e-6
+        for (const { surface, geometry } of batches) {
+          const { min, max } = geometry.boundingBox!
+          const label = id + ' ' + surface
+          assert.ok(min.x >= -width / 2 - tolerance && max.x <= width / 2 + tolerance, label + ' width')
+          assert.ok(min.z >= -depth / 2 - tolerance && max.z <= depth / 2 + tolerance, label + ' depth')
+          assert.ok(min.y >= -tolerance && max.y <= height + tolerance, label + ' height')
+          if (id === 'b-shower' && surface === 'enamel') {
+            assert.ok(Math.abs(max.y - height) < tolerance)
+            assert.ok(Math.abs(max.x - min.x - width) < tolerance && Math.abs(max.z - min.z - depth) < tolerance)
+          }
+          checkMesh(geometry)
+        }
+      }
+    }
+  }
+})
+
 test('all fitted models produce finite meshes in full and cutaway views and group draws by finish', () => {
   const { scene } = visitTemplate()
   for (const cutaway of [false, true]) {

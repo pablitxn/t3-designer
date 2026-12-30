@@ -1,4 +1,5 @@
 import { CylinderGeometry, type Group } from 'three'
+import { vanityFaceInset } from '../lib/fixture-sizing.ts'
 import { ease, hinge, type FixtureRig, type XYZ } from './fixture-rig.ts'
 
 const wood = '#c99f72', white = '#e5e3d9'
@@ -67,7 +68,7 @@ export function joinery(rig: FixtureRig, assetId: string, fitted: boolean, botto
   const low = upper || (vanity && fitted) ? 0 : fitted ? .091 : .098
   const high = fitted ? (vanity ? .91 - bottom - .037 : upper ? h : (sink ? h * .90 / 1.05 : h) - .028)
     : vanity ? .729 : upper ? .7 : .864
-  const face = d / 2 - (fitted ? vanity ? .033 : .028 : .0325)
+  const face = d / 2 - (fitted ? vanity ? vanityFaceInset : .028 : .0325)
   const worktop = fitted ? (vanity ? .91 - bottom : high + .028) : vanity ? .765 : .9
   const nozzle = worktop + (fitted ? (vanity ? .064 : .118) : (vanity ? .05 : .085))
   let outlet: XYZ | undefined

@@ -4,6 +4,10 @@ import { pendantDrop } from './pendant-light.ts'
 /** The visible room finish sits above the structural slab. */
 export const floorFinishOffset = .006
 
+/** Recess the cabinet doors just enough to keep the pulls under the counter.
+ * The mesh and the opening mechanism use the same hinge plane. */
+export const vanityFaceInset = .039
+
 export function roomEdges(apartment: Apartment, roomId: string) {
   const polygon = apartment.rooms.find(room => room.id === roomId)!.polygon
   const x = polygon.map(point => point[0]), z = polygon.map(point => point[1])
