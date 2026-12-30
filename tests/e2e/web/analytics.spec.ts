@@ -420,6 +420,18 @@ for (const failure of ['read', 'write'] as const) {
   })
 }
 
+test('consent from before the account and image notice cannot start analytics', async ({ page }) => {
+  const capture = await interceptAnalytics(page)
+  await page.addInitScript(({ key, version }) => {
+    localStorage.setItem(key, JSON.stringify({ choice: 'accepted', version, expiresAt: Date.now() + 86_400_000 }))
+  }, { key: consentKey, version: '2026-10-04.1:' + siteConfigFixture.privacyRevision })
+  await page.goto('/#building')
+  await expect(page.getByTestId('analytics-consent-banner')).toBeVisible()
+  await idle(page)
+  expect(capture.scripts).toHaveLength(0)
+  expect(capture.posts).toHaveLength(0)
+})
+
 test('an expired decision prompts again without loading the tracker', async ({ page }) => {
   const capture = await interceptAnalytics(page)
   await page.addInitScript(({ key, version }) => {
@@ -633,9 +645,9 @@ test('mobile choices and privacy controls remain keyboard accessible', async ({ 
 })
 
 const privacyLanguages = [
-  { locale: 'en-GB', language: 'en', heading: 'Privacy policy' },
-  { locale: 'es-AR', language: 'es', heading: 'Política de privacidad' },
-  { locale: 'fr-FR', language: 'fr', heading: 'Politique de confidentialité' },
+  { locale: 'en-GB', language: 'en', heading: 'Privacy policy', projects: 'Private projects and access', days: 'days' },
+  { locale: 'es-AR', language: 'es', heading: 'Política de privacidad', projects: 'Proyectos privados y acceso', days: 'días' },
+  { locale: 'fr-FR', language: 'fr', heading: 'Politique de confidentialité', projects: 'Projets privés et accès', days: 'jours' },
 ] as const
 
 for (const variant of privacyLanguages) {
@@ -650,6 +662,13 @@ for (const variant of privacyLanguages) {
         const policy = page.getByTestId('privacy-page')
         await expect(policy).toBeVisible()
         await expect(policy.getByRole('heading', { level: 1 })).toHaveText(variant.heading)
+        await expect(policy.getByRole('link', { name: variant.projects })).toHaveAttribute('href', '#private-projects')
+        await expect(policy.locator('#private-projects')).toContainText('90 ' + variant.days)
+        const processing = policy.locator('#image-processing')
+        await expect(processing).toContainText('EXIF')
+        await expect(processing).toContainText('OpenAI')
+        await expect(processing).toContainText('30 ' + variant.days)
+        await expect(processing).toContainText('90 ' + variant.days)
         await expect(page).toHaveTitle(new RegExp(variant.heading))
         await expect(page.locator('.workspace')).toHaveCount(0)
         await expect(page.getByTestId('privacy-back')).toHaveAttribute('href', '/#building')

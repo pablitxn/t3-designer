@@ -69,6 +69,7 @@ test('the default production demo excludes account chunks and works with no oper
   }
   await page.goto('/privacy')
   await expect(page.getByTestId('privacy-page')).toContainText('has not supplied operator details')
+  await expect(page.locator('#private-projects, #image-processing')).toHaveCount(0)
   for (const value of [siteConfigFixture.operator.name, siteConfigFixture.operator.contactEmail, siteConfigFixture.operator.hosting, siteConfigFixture.operator.operationalLogs, siteConfigFixture.operator.retention]) {
     await expect(page.getByTestId('privacy-page')).not.toContainText(value)
   }

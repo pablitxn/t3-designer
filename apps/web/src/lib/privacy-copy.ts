@@ -1,5 +1,6 @@
 import { privacyDetails } from './privacy-settings'
 import { CONSENT_MONTHS } from './analytics-policy'
+import { backendEnabled } from './build-mode'
 
 type PrivacySection = {
   id: string
@@ -106,6 +107,26 @@ export const privacyCopy: Record<'es' | 'en' | 'fr', PrivacyCopy> = {
         ],
         links: [{ label: 'Política de privacidad de OpenStreetMap Foundation', href: osmPrivacy }],
       },
+      ...(backendEnabled ? [
+        {
+          id: 'private-projects',
+          title: 'Proyectos privados y acceso',
+          paragraphs: [
+            'La cuenta usa tu correo y una cookie de sesión para identificarte. Para recibir acceso nuevo o más permisos, primero verificá tu correo. El operador puede enviarte el código por correo de forma automática o manual. Caduca en 15 minutos.',
+            'Quienes tengan acceso verán el diseño, las notas y los planos adjuntos. El presupuesto y la posibilidad de duplicar el proyecto son permisos separados. Al retirar un acceso o borrar un proyecto, las copias independientes y los objetos guardados en bibliotecas se conservan. Archivar un proyecto lo mantiene guardado.',
+            'El equipo de administración puede revisar durante 90 días los accesos, los cambios de permisos y otras acciones de seguridad. El registro incluye identificadores, fecha, acción y resultado. Funciona incluso si rechazás la analítica.',
+          ],
+        },
+        {
+          id: 'image-processing',
+          title: 'Imágenes y generación con IA',
+          paragraphs: [
+            'T3 elimina metadatos GPS y EXIF antes de compartir las imágenes o enviarlas a la IA. Los originales antiguos pueden quedar en el almacenamiento privado. Revisá los nombres de archivo y tapá direcciones, caras y otros datos visibles antes de subirlos.',
+            'Según la herramienta que uses, OpenAI puede recibir instrucciones, planos, imágenes, medidas y ubicaciones. Las búsquedas pueden consultar enlaces de productos y fuentes catastrales. Cada proveedor aplica sus propios plazos de conservación.',
+            'T3 elimina las solicitudes de generación de diseños iniciales a los 30 días de finalizar, una vez liquidados los créditos. Conserva una referencia durante 90 días más para evitar cobros duplicados. El proyecto resultante, la actividad del taller y los registros de consumo se gestionan por separado.',
+          ],
+        },
+      ] : []),
       {
         id: 'operational-logs',
         title: 'Registros operativos',
@@ -214,6 +235,26 @@ export const privacyCopy: Record<'es' | 'en' | 'fr', PrivacyCopy> = {
         ],
         links: [{ label: 'OpenStreetMap Foundation privacy policy', href: osmPrivacy }],
       },
+      ...(backendEnabled ? [
+        {
+          id: 'private-projects',
+          title: 'Private projects and access',
+          paragraphs: [
+            'Your account uses your email address and a session cookie to identify you. Verify your address before receiving new or expanded access. The operator can email the code automatically or manually. It expires in 15 minutes.',
+            'People with access can see the design, notes and attached plans. Budget access and permission to duplicate are separate choices. Independent copies and library assets survive revocation or deletion of the original project. Archiving keeps the project.',
+            'Administrators can review sign-ins, permission changes and other security events for 90 days. The log records identifiers, time, action and outcome. This applies even if you reject analytics.',
+          ],
+        },
+        {
+          id: 'image-processing',
+          title: 'Images and AI generation',
+          paragraphs: [
+            'T3 removes GPS and EXIF metadata before sharing images or sending them to AI. Older originals may remain in private storage. Check file names and cover addresses, faces and other visible personal details before uploading.',
+            'Depending on the tool you use, OpenAI can receive instructions, plans, images, measurements and locations. Searches may consult product links and land records. Each provider has its own retention policy.',
+            'T3 removes initial design requests 30 days after completion once credits have settled. It keeps a reference for another 90 days to prevent duplicate charges. The resulting project, workshop activity and usage records have separate lifetimes.',
+          ],
+        },
+      ] : []),
       {
         id: 'operational-logs',
         title: 'Operational logs',
@@ -322,6 +363,26 @@ export const privacyCopy: Record<'es' | 'en' | 'fr', PrivacyCopy> = {
         ],
         links: [{ label: 'Politique de confidentialité de la Fondation OpenStreetMap', href: osmPrivacy }],
       },
+      ...(backendEnabled ? [
+        {
+          id: 'private-projects',
+          title: 'Projets privés et accès',
+          paragraphs: [
+            'Votre compte utilise votre adresse e-mail et un cookie de session pour vous identifier. Vérifiez votre adresse avant de recevoir un nouvel accès ou des droits supplémentaires. L’opérateur peut vous envoyer le code par e-mail automatiquement ou manuellement. Il expire au bout de 15 minutes.',
+            'Les personnes autorisées voient le projet, les notes et les plans joints. La consultation du budget et la duplication sont deux droits distincts. Les copies indépendantes et les objets de la bibliothèque sont conservés après le retrait de l’accès ou la suppression du projet initial. L’archivage conserve le projet.',
+            'Les administrateurs peuvent consulter les connexions, les changements de droits et les autres événements de sécurité pendant 90 jours. Le journal enregistre des identifiants, la date, l’action et son résultat, même si vous refusez la mesure d’audience.',
+          ],
+        },
+        {
+          id: 'image-processing',
+          title: 'Images et génération par IA',
+          paragraphs: [
+            'T3 retire les métadonnées GPS et EXIF avant de partager les images ou de les envoyer à l’IA. Les anciens originaux peuvent rester dans le stockage privé. Vérifiez les noms de fichiers et masquez les adresses, les visages et les autres données visibles avant l’envoi.',
+            'Selon l’outil utilisé, OpenAI peut recevoir des consignes, des plans, des images, des mesures et des lieux. Les recherches peuvent consulter des liens vers des produits et des données cadastrales. Chaque prestataire applique ses propres durées de conservation.',
+            'T3 supprime les demandes de génération de projets initiaux 30 jours après leur traitement, une fois les crédits régularisés. Une référence est conservée 90 jours de plus pour éviter les doubles débits. Le projet créé, l’activité de l’atelier et les relevés de consommation sont conservés séparément.',
+          ],
+        },
+      ] : []),
       {
         id: 'operational-logs',
         title: 'Journaux opérationnels',

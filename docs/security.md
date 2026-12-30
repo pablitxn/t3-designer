@@ -120,6 +120,12 @@ hosted budget.
 
 ## Retention and deletion
 
+The full application's privacy page describes private sharing, the security
+log, image processing, provider transfers and generation retention. Update
+all three translations and the policy version for material changes. A version
+change requires a fresh choice before optional analytics resumes. Hosting,
+operator contact and external retention statements come from the site profile.
+
 | Data | Lifetime and cleanup |
 | --- | --- |
 | Security events | 90 days. The read cutoff applies immediately. Maintenance also caps unsuccessful unidentified events at 10,000. |
