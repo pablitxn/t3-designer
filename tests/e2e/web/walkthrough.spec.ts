@@ -47,15 +47,20 @@ async function usePrivateInteractionCanvas(page: Page) {
   // Input/collision fixtures still render the real WebGL world, with its normal
   // lights and physics, but do not need desktop-sized rasterization. The public
   // furnished reference below separately covers the full desktop/mobile view.
-  // Install before React mounts so its first Canvas measurement is also small.
-  await page.addInitScript(() => {
-    const style = document.createElement('style')
-    style.dataset.walkInteractionFixture = 'true'
-    style.textContent = `
+  // Production CSP blocks inline style elements. Serve the fixture from the
+  // same origin so preview and development use the same interaction viewport.
+  await page.route('**/walk-interaction-fixture.css', route => route.fulfill({
+    contentType: 'text/css',
+    body: `
       .walk-stage { width: min(640px, 100%) !important; height: 480px !important; max-height: 480px !important; }
       .walk-overlay { padding: 12px !important; }
       .walk-start-card { padding: 16px !important; }
-    `
+    `,
+  }))
+  await page.addInitScript(() => {
+    const style = document.createElement('link')
+    style.rel = 'stylesheet'
+    style.href = '/walk-interaction-fixture.css'
     const install = () => {
       if (!document.documentElement) return false
       document.documentElement.append(style)
@@ -473,6 +478,7 @@ test.describe('software WebGL walkthrough', { tag: '@webgl' }, () => {
     const server = await mockProject(page, 'owner', false, scene, scene.fixtures)
     await page.goto(projectPath + '#renovations')
     const visit = page.getByTestId('walkthrough')
+    await expect(visit.getByTestId('walk-stage')).toHaveCSS('max-height', '480px')
     await expect(visit.locator('.walk-map > g')).toHaveCount(1, { timeout: 30_000 })
     const bathroom = await mapPose(page)
     const cabinet = visit.locator('.walk-map [data-fixture-id="bedroom-wardrobe"]')
