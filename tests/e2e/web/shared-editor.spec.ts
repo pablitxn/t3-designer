@@ -110,7 +110,17 @@ test('AC-06 · an editor budgets a shared wish and loses an open price draft whe
   await page.reload()
   await page.getByRole('combobox', { name: 'Estado · 1' }).selectOption('quote')
   await expect(page.locator('.balance strong').first()).toHaveText('93,75 €')
+  const saving = page.waitForResponse(response => response.url().endsWith('/api/projects/' + seed.project.id) && response.request().method() === 'PUT')
   await save(page)
+  const response = await saving
+  expect(response.request().postDataJSON()).not.toHaveProperty('scene')
+  expect(response.headers()['preference-applied']).toBe('omit-unchanged-design')
+  const { summary, etag } = await response.json()
+  expect(summary).not.toHaveProperty('scene')
+  expect(summary.planning.items[0].status).toBe('quote')
+  const checking = page.waitForRequest(request => request.url().endsWith('/api/projects/' + seed.project.id) && request.method() === 'GET')
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  expect((await checking).headers()['if-none-match']).toBe(etag)
   await item.click()
   await price.fill('90')
   await scenario.database.db.updateTable('t3_project_member').set({ role: 'viewer' }).where('projectId', '=', seed.project.id).where('userId', '=', seed.editor.id).execute()
@@ -519,11 +529,34 @@ test('late save response cannot replace another project after confirmed navigati
 
 test('focus revalidation preserves dirty editor draft across newer saved revisions', { tag: '@non3d' }, async ({ page, scenario, seed }) => {
   await open(page, scenario, seed)
+  // WebKit's network events report a 200 for a bodyless 304. Observe the
+  // actual Response delivered to the editor without replacing the response.
+  const check = () => page.evaluate(async path => {
+    const send = window.fetch
+    try {
+      return await new Promise<{ status: number; cache: string | null; etag: string | null; validator: string | null }>(resolve => {
+        window.fetch = async (input, init) => {
+          const response = await send(input, init)
+          if (new URL(response.url).pathname === path) resolve({
+            status: response.status, cache: response.headers.get('cache-control'),
+            etag: response.headers.get('etag'), validator: new Headers(init?.headers).get('if-none-match'),
+          })
+          return response
+        }
+        window.dispatchEvent(new Event('focus'))
+      })
+    } finally { window.fetch = send }
+  }, `/api/projects/${seed.project.id}`)
+  const unchanged = await check()
+  expect(unchanged.status).toBe(304)
+  expect(unchanged.cache).toBe('no-store')
+  expect(unchanged.etag).toBeTruthy()
+  expect(unchanged.validator).toBe(unchanged.etag)
   await notes(page, 'Keep my unsaved draft on focus')
   await scenario.database.db.updateTable('t3_project').set({ notes: 'New owner revision', revision: seed.project.revision + 1 }).where('id', '=', seed.project.id).execute()
-  const checked = page.waitForResponse(response => response.url().endsWith(`/api/projects/${seed.project.id}`) && response.request().method() === 'GET')
-  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-  await checked
+  const changed = await check()
+  expect(changed.status).toBe(200)
+  expect(changed.etag).not.toBe(unchanged.etag)
   await assertNotes(page, 'Keep my unsaved draft on focus')
   await page.getByRole('button', { name: 'Guardar cambios', exact: true }).click()
   await expect(page.getByRole('alert')).toContainText('cambió en otra sesión')

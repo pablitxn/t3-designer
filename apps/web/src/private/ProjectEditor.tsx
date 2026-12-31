@@ -8,7 +8,7 @@ import { updateFoundationFloor } from '@t3-designer/scene-model/foundation-scene
 import { getFoundationsCopy } from './foundations-copy'
 import type { PrivateCopy } from './copy'
 import { Sharing } from './Sharing'
-import { mayViewBudget, mutate, PrivateApiError, request, type Project } from './api'
+import { mayViewBudget, PrivateApiError, readProject, saveProject, type Project } from './api'
 import { button, Field, Feedback, input, muted, panel, primary } from './ui'
 import { useLocale } from '../i18n/useLocale'
 import { RouteLink } from './WorkspaceNavigation'
@@ -42,6 +42,12 @@ function DeferredDetails({ id, title, initiallyOpen = false, children }: {
 
 const readOnlyChange = () => undefined
 
+// Keep references to the immutable data returned by the API. In particular,
+// the locally furnished template must still be sent on its first save.
+function savedVersion({ id, revision, scene, foundations, foundationModels, planning }: Project, etag: string | null = null) {
+  return { id, revision, scene, foundations, foundationModels, planning, etag }
+}
+
 export default function ProjectEditor({ id, c }: { id: string; c: PrivateCopy }) {
   const { locale } = useLocale()
   const f = getFoundationsCopy(locale)
@@ -70,27 +76,47 @@ export default function ProjectEditor({ id, c }: { id: string; c: PrivateCopy })
     if (project && !budget && section === 'planning') showDesign()
   }, [project, budget, section, showDesign])
   const generation = useRef(0)
+  // Keep the validator only for this mounted account and project. A discarded
+  // remote revision must still be available after a local draft is closed.
+  const saved = useRef<ReturnType<typeof savedVersion> | null>(null)
   const denyAccess = useCallback(() => {
     generation.current++
+    saved.current = null
     setProject(null); setDirty(false); setConflict(false); setNotice(''); setError(copy.current.projectUnavailable)
   }, [])
   const load = useCallback(async (signal?: AbortSignal) => {
     setError(''); setNotice('')
-    try { const { project } = await request<{ project: Project }>(`/api/projects/${id}`, { signal }); if (!signal?.aborted) { setProject(project); setDirty(false); setConflict(false) } }
-    catch (reason) { if (!signal?.aborted) { if (reason instanceof PrivateApiError && [403, 404].includes(reason.status)) denyAccess(); else setError(copy.current.unavailable) } }
+    try {
+      const data = await readProject(id, signal)
+      if (data && !signal?.aborted) {
+        saved.current = savedVersion(data.project, data.etag)
+        setProject(data.project); setDirty(false); setConflict(false)
+      }
+    } catch (reason) {
+      if (signal?.aborted) return
+      if (reason instanceof PrivateApiError && [403, 404].includes(reason.status)) denyAccess()
+      else setError(copy.current.unavailable)
+    }
   }, [id, denyAccess])
   useEffect(() => { const abort = new AbortController(); void load(abort.signal); return () => { generation.current++; abort.abort() } }, [load])
   // Opening a form must not cancel an in-flight permission check. Inspect
   // the latest draft status when the response arrives, even after a save.
-  const refreshMember = useEffectEvent((current: Project) => {
+  const refreshMember = useEffectEvent((current: Project, tag: string | null) => {
     const financialChange = project && mayViewBudget(current) !== mayViewBudget(project)
+    const acceptRevision = !dirty && !hasDraft
+    if (!project || current.role !== project.role || (acceptRevision && current.revision > project.revision)) {
+      saved.current = savedVersion(current, tag)
+    } else if (saved.current) {
+      if (financialChange) saved.current.planning = current.planning
+      saved.current.etag = current.revision === saved.current.revision ? tag : null
+    }
     if (current.role !== project?.role || financialChange) {
       generation.current++
       setPlanningDraft(false); setEditingCell(false); setTrialSelection(undefined)
       if (current.role !== project?.role) { setDirty(false); setConflict(false); setNotice('') }
     }
     setProject(previous => {
-      if (!previous || previous.role !== current.role || (!dirty && !hasDraft && previous.revision < current.revision)) return current
+      if (!previous || previous.role !== current.role || (acceptRevision && previous.revision < current.revision)) return current
       if (!financialChange && previous.canDuplicate === current.canDuplicate) return previous
       // Keep unrelated unsaved design edits, but drop stale financial data immediately.
       return { ...previous, canDuplicate: current.canDuplicate, canViewBudget: current.canViewBudget,
@@ -102,23 +128,34 @@ export default function ProjectEditor({ id, c }: { id: string; c: PrivateCopy })
     if (!project?.role) return
     const abort = new AbortController()
     let latest = 0
-    const recheck = () => {
-      if (document.hidden) return
-      const sequence = ++latest
+    let queued: number | undefined
+    const check = (sequence: number) => {
+      queued = undefined
       // PrivateApp checks session identity on focus and on the same interval.
       // A background 401 using the previous account's cookie must not expire
       // the new account while its current session check is still in flight.
-      void request<{ project: Project }>(`/api/projects/${id}`, { signal: abort.signal }, false).then(({ project: current }) => {
-        if (abort.signal.aborted || sequence !== latest) return
-        refreshMember(current)
+      void readProject(id, abort.signal, { etag: saved.current?.etag ?? null }).then(data => {
+        if (!data || abort.signal.aborted || sequence !== latest) return
+        refreshMember(data.project, data.etag)
       }).catch(reason => {
         if (!abort.signal.aborted && sequence === latest && reason instanceof PrivateApiError && [403, 404].includes(reason.status)) denyAccess()
       })
     }
+    // Returning to a tab can dispatch visibilitychange and focus together.
+    // Coalesce just that turn, never reuse a check that is already in flight.
+    const recheck = () => {
+      if (document.hidden || queued !== undefined) return
+      const sequence = ++latest
+      queued = window.setTimeout(() => check(sequence), 0)
+    }
     window.addEventListener('focus', recheck)
     document.addEventListener('visibilitychange', recheck)
     const interval = setInterval(recheck, 60_000)
-    return () => { abort.abort(); clearInterval(interval); window.removeEventListener('focus', recheck); document.removeEventListener('visibilitychange', recheck) }
+    return () => {
+      abort.abort(); clearInterval(interval); clearTimeout(queued)
+      window.removeEventListener('focus', recheck)
+      document.removeEventListener('visibilitychange', recheck)
+    }
   }, [id, project?.role, denyAccess])
   useEffect(() => {
     if (!dirty && !hasDraft) return
@@ -142,7 +179,10 @@ export default function ProjectEditor({ id, c }: { id: string; c: PrivateCopy })
     if (busy || project?.role === 'viewer') return
     setProject(next); setDirty(true); setNotice('')
   }
-  function applied(next: Project) { setProject(next); setDirty(false); setConflict(false); setError(''); setNotice(copy.current.saved) }
+  function applied(next: Project, etag: string | null = null) {
+    saved.current = savedVersion(next, etag)
+    setProject(next); setDirty(false); setConflict(false); setError(''); setNotice(copy.current.saved)
+  }
   function selectFloor(levelId: string) {
     if (!project?.foundationModels || !project.scene || busy || conflict) return
     const models = updateFoundationFloor(project.foundationModels, project.scene)
@@ -155,11 +195,23 @@ export default function ProjectEditor({ id, c }: { id: string; c: PrivateCopy })
     if (!project || busy || uploading || surveyDraft || !dirty || !project.name.trim()) return
     if (project.foundations && !ProjectFoundationsSchema.safeParse(project.foundations).success) { setError(f.invalidFields); return }
     setBusy(true); setError(''); setNotice(''); const version = generation.current
-    try { const data = await mutate<{ project: Project }>(`/api/projects/${id}`, { revision: project.revision, name: project.name.trim(), notes: project.notes, ...(budget ? { planning: project.planning } : {}), ...(project.scene ? { scene: project.scene } : {}), ...(project.foundations ? { foundations: project.foundations } : {}), ...(project.foundationModels?.levels.length ? { levels: project.foundationModels.levels, activeLevelId: project.foundationModels.activeLevelId } : {}) }, 'PUT'); if (generation.current === version) { setProject(data.project); setDirty(false); setConflict(false); setNotice(c.saved) } }
-    catch (reason) {
+    try {
+      const base = saved.current
+      const designChanged = !base || base.id !== project.id || base.revision !== project.revision ||
+        base.scene !== project.scene || base.foundations !== project.foundations || base.foundationModels !== project.foundationModels
+      const data = await saveProject(id, {
+        revision: project.revision, name: project.name.trim(), notes: project.notes,
+        ...(budget && (designChanged || base?.planning !== project.planning) ? { planning: project.planning } : {}),
+        ...(designChanged && project.scene ? { scene: project.scene } : {}),
+        ...(designChanged && project.foundations ? { foundations: project.foundations } : {}),
+        ...(designChanged && project.foundationModels?.levels.length ? { levels: project.foundationModels.levels, activeLevelId: project.foundationModels.activeLevelId } : {}),
+      }, designChanged ? undefined : project)
+      if (generation.current === version) applied(data.project, data.etag)
+    } catch (reason) {
       if (generation.current === version) {
         if (reason instanceof PrivateApiError && [403, 404].includes(reason.status)) {
           // Membership may have been removed or changed to viewer during editing.
+          saved.current = null
           setProject(null); setDirty(false); setConflict(false)
           if (reason.status === 403) await load()
           else setError(c.projectUnavailable)

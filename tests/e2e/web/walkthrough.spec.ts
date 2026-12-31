@@ -291,7 +291,7 @@ test('a remodel can send priced and unpriced ideas to the sheet without changing
     if (route.request().method() !== 'PUT') return route.fallback()
     const body = route.request().postDataJSON()
     server.saved.planning = HomePlanSchema.parse(body.planning)
-    server.saved.scene = ProjectSnapshotSchema.parse(body.scene)
+    expect(body).not.toHaveProperty('scene')
     server.saved.revision++
     writes.push(structuredClone(server.saved))
     return route.fulfill({ json: { project: server.saved } })
