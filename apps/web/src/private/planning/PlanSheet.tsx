@@ -1,7 +1,7 @@
-import { Fragment, useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react'
+import { Fragment, memo, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type RefObject } from 'react'
 import { lineEstimate, maxPlanItems, planCategories, planTotals, type HomePlan, type PlanItem } from '@t3-designer/scene-schema'
 import { useLocale } from '../../i18n/useLocale'
-import { formattingLocales } from '../../i18n/locale'
+import { formattingLocales, type Locale } from '../../i18n/locale'
 import type { Project } from '../api'
 import { Button, Hint, Icon, Modal, Search, Tabs } from '../studio/controls'
 import { planningCopy } from './copy'
@@ -20,12 +20,26 @@ type Props = {
 type Filter = 'all' | Group
 const keys = columns.filter(key => key !== 'estimate')
 
-function Cell({ item, col, rooms, label, update, readOnly, preview }: {
-  item: PlanItem; col: Editable; rooms: string[]; label: string; readOnly: boolean
+function sheetFormat(locale: Locale, currency: HomePlan['currency']) {
+  const c = planningCopy(locale), s = sheetCopy[locale]
+  const money = moneyFormatter(locale, currency)
+  const symbol = new Intl.NumberFormat(formattingLocales[locale], { style: 'currency', currency })
+    .formatToParts(0).find(part => part.type === 'currency')?.value ?? currency
+  const names = { name: c.name, room: c.room, qty: s.qty, price: s.price, estimate: c.estimate, paid: s.paid, status: c.status }
+  return { locale, c, s, money, symbol, names }
+}
+
+type SheetFormat = ReturnType<typeof sheetFormat>
+type RowActions = Pick<Props, 'edit' | 'trial'> & {
   update: (item: PlanItem, col: Editable, value: string) => void
+}
+
+function Cell({ item, col, rooms, label, update, readOnly, preview, format }: {
+  item: PlanItem; col: Editable; rooms: string[]; label: string; readOnly: boolean
+  update: RowActions['update']; format: SheetFormat
   preview: (row?: PlanItem | null) => void
 }) {
-  const { locale } = useLocale(), c = planningCopy(locale), s = sheetCopy[locale]
+  const { locale, c, s } = format
   const [draft, setDraft] = useState<{ value: string; invalid: boolean }>()
   const display = cellText(item, col, locale)
   const props = { 'data-row': item.id, 'data-col': col, 'aria-label': label }
@@ -82,10 +96,36 @@ function Cell({ item, col, rooms, label, update, readOnly, preview }: {
   </td>
 }
 
+const SheetRow = memo(function SheetRow({ item, index, estimate, highlighted, mark, canTry, readOnly, rooms, format, actions, preview }: {
+  item: PlanItem; index: number; estimate: number | null; highlighted: boolean; mark: (id: string) => void
+  canTry: boolean; readOnly: boolean; rooms: string[]; format: SheetFormat
+  actions: RefObject<RowActions>; preview: (row?: PlanItem | null) => void
+}) {
+  const { c, s, names, money } = format
+  const update: RowActions['update'] = (item, col, value) => actions.current.update(item, col, value)
+  return <tr className={'budgetRow ' + (item.status === 'wish' ? 'off ' : '') + (highlighted ? 'justAdded' : '')}
+    onMouseDown={() => mark('')}>
+    <td><button type="button" className="rowIndex" title={s.edit + ' ' + index} aria-label={s.edit + ' ' + index}
+      onClick={() => actions.current.edit(item.id)}>{index}</button></td>
+    {columns.map(col => col === 'estimate' ? <td key={col} className="subamount" title={s.formula}>
+      {estimate === null ? c.unknown : money(estimate)}</td>
+      : <Cell key={col} item={item} col={col} label={names[col] + ' · ' + index} rooms={rooms} format={format}
+          update={update} readOnly={readOnly} preview={preview} />)}
+    <td>{canTry
+      ? <Button icon="cube" size={17} label={c.trial + ' · ' + item.name} onClick={() => actions.current.trial(item.id)} />
+      : <Button icon="more" size={17} label={s.details + ' ' + item.name} onClick={() => actions.current.edit(item.id)} />}</td>
+  </tr>
+})
+
 export function PlanSheet({ project, plan, readOnly, change, limit, edit, trial, undo, redo, onCellDraft }: Props) {
-  const { locale } = useLocale(), c = planningCopy(locale), s = sheetCopy[locale]
+  const { locale } = useLocale()
   const labels = useCatalogLabels(project.scene)
   const { items, currency, limitCents } = plan
+  const format = useMemo(() => sheetFormat(locale, currency), [locale, currency])
+  const { c, s, money, names, symbol } = format
+  // Unchanged rows must commit against the latest plan, including edits to other rows.
+  const actions = useRef({ update, edit, trial })
+  useLayoutEffect(() => { actions.current = { update, edit, trial } })
   // Preview valid numbers in totals, but create one history entry per cell.
   // A partial number still protects the project revision during a focus refresh.
   const [preview, setPreview] = useState<PlanItem | null>()
@@ -96,9 +136,6 @@ export function PlanSheet({ project, plan, readOnly, change, limit, edit, trial,
     return () => onCellDraft(false)
   }, [editing, onCellDraft])
   const projected = (row: PlanItem) => preview?.id === row.id ? preview : row
-  const money = moneyFormatter(locale, currency)
-  const symbol = new Intl.NumberFormat(formattingLocales[locale], { style: 'currency', currency })
-    .formatToParts(0).find(part => part.type === 'currency')?.value ?? currency
   const [filter, setFilter] = useState<Filter>('all'), [query, search] = useState('')
   const [status, setStatus] = useState<Status | 'all' | 'budget'>('all'), [area, setArea] = useState('')
   const [category, chooseCategory] = useState<PlanItem['category'] | ''>('')
@@ -106,19 +143,25 @@ export function PlanSheet({ project, plan, readOnly, change, limit, edit, trial,
   const [help, showHelp] = useState(false), [highlight, mark] = useState('')
   const [notice, notify] = useState<{ text: string; error?: boolean }>()
   const grid = useRef<HTMLDivElement>(null)
-  const rooms = [...new Set([...labels.rooms.map(room => room.name), ...items.map(item => item.room)].filter(Boolean))]
-  const names = { name: c.name, room: c.room, qty: s.qty, price: s.price, estimate: c.estimate, paid: s.paid, status: c.status }
-  const visible = items.filter(item => {
+  // Rebuild every room selector only when its ordered set of choices changes.
+  const roomKey = useMemo(() => JSON.stringify([...new Set([
+    ...labels.rooms.map(room => room.name), ...items.map(item => item.room),
+  ].filter(Boolean))]), [labels.rooms, items])
+  const rooms = useMemo(() => JSON.parse(roomKey) as string[], [roomKey])
+  const term = matchText(query)
+  const visible = useMemo(() => items.filter(item => {
     if (filter !== 'all' && groupOf(item.category) !== filter || area && area !== item.room || category && item.category !== category) return false
     if (status === 'budget' ? item.status === 'wish' : status !== 'all' && status !== statusOf(item)) return false
-    if (!query) return true
+    if (!term) return true
     const asset = planningAsset(project, item.model)
     return matchText([item.name, item.room, item.notes, item.link, item.supplier, c.categories[item.category],
-      s[groupOf(item.category)], asset?.label, asset && labels.model(asset)].join(' ')).includes(matchText(query))
-  })
-  const grouped = groups.map(group => ({ group, rows: visible.filter(row => groupOf(row.category) === group) })).filter(g => g.rows.length)
-  const live = grouped.flatMap(g => fold[g.group] ? [] : g.rows)
-  const totals = planTotals(items.map(projected)), sub = planTotals(visible.map(projected))
+      s[groupOf(item.category)], asset?.label, asset && labels.model(asset)].join(' ')).includes(term)
+  }), [items, filter, area, category, status, term, project, labels, c, s])
+  const grouped = useMemo(() => groups.map(group => ({
+    group, rows: visible.filter(row => groupOf(row.category) === group),
+  })).filter(g => g.rows.length), [visible])
+  const live = useMemo(() => grouped.flatMap(g => fold[g.group] ? [] : g.rows), [grouped, fold])
+  const totals = planTotals(items.map(projected)), sub = visible.length === items.length ? totals : planTotals(visible.map(projected))
   const available = limitCents === null ? null : limitCents - totals.forecast
   const longTotals = [totals.forecast, totals.spent, totals.forecast - totals.spent, Math.abs(available ?? 0)].some(n => money(n).length > 11)
   const progress = (n: number) => (!limitCents ? 0 : Math.min(100, n * 100 / limitCents)) + '%'
@@ -261,21 +304,10 @@ export function PlanSheet({ project, plan, readOnly, change, limit, edit, trial,
             {!readOnly && <Button icon="plus" label={s.addTo + ' ' + s[group]} size={16} disabled={full} onClick={() => add(group)} />}
           </div></td></tr>
           {!fold[group] && rows.map(item => {
-            const index = ++ordinal
-            const estimate = lineEstimate(projected(item))
-            const asset = planningAsset(project, item.model)
-            const canTry = !readOnly && asset && item.model?.levelId === (project.foundationModels?.activeLevelId ?? null)
-            return <tr key={item.id} className={'budgetRow ' + (item.status === 'wish' ? 'off ' : '') + (highlight === item.id ? 'justAdded' : '')}
-              onMouseDown={() => mark('')}>
-              <td><button type="button" className="rowIndex" title={s.edit + ' ' + index} aria-label={s.edit + ' ' + index}
-                onClick={() => edit(item.id)}>{index}</button></td>
-              {columns.map(col => col === 'estimate' ? <td key={col} className="subamount" title={s.formula}>
-                {estimate === null ? c.unknown : money(estimate)}</td>
-                : <Cell key={col} item={item} col={col} label={names[col] + ' · ' + index} rooms={rooms} update={update} readOnly={readOnly} preview={setPreview} />)}
-              <td>{canTry
-                ? <Button icon="cube" size={17} label={c.trial + ' · ' + item.name} onClick={() => trial(item.id)} />
-                : <Button icon="more" size={17} label={s.details + ' ' + item.name} onClick={() => edit(item.id)} />}</td>
-            </tr>
+            const canTry = !readOnly && item.model?.levelId === (project.foundationModels?.activeLevelId ?? null) && !!planningAsset(project, item.model)
+            return <SheetRow key={item.id} item={item} index={++ordinal} estimate={lineEstimate(projected(item))}
+              highlighted={highlight === item.id} mark={mark} canTry={canTry} readOnly={readOnly}
+              rooms={rooms} format={format} actions={actions} preview={setPreview} />
           })}
         </Fragment>)}</tbody>
       </table>
