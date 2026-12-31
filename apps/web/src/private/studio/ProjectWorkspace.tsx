@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
+import { preloadRenderer } from '../../editor/renderer-pages'
 import { useLocale } from '../../i18n/useLocale'
 import { mayViewBudget, type Project } from '../api'
 import { getPrivateCopy } from '../copy'
@@ -43,6 +44,10 @@ export function ProjectWorkspace({ section, go, project, dirty, busy, save, erro
   const readOnly = project.role === 'viewer'
   const locked = surveyDraft || planningDraft
   const view = section.startsWith('info') ? 'info' : section
+  // Start the renderer alongside the controls only for a ready project.
+  useEffect(() => {
+    if (section === 'editor') preloadRenderer()
+  }, [section])
   const walking = section === 'walkthrough'
   const tabs = { editor: s.design, renovations: s.renovate, planning: c.planning, info: 'Info' }
   const close = () => setPanel(null)

@@ -4,6 +4,32 @@ import { foundationAgentFixture, projectPath } from './foundation-agent-fixture'
 
 test.use({ locale: 'es-AR' })
 
+test('opening a ready design loads its selected renderer alongside the editor controls', async ({ page }) => {
+  const server = await foundationAgentFixture(page)
+  server.makeReady()
+  const requests: string[] = []
+  page.on('request', request => requests.push(new URL(request.url()).pathname))
+  let release!: () => void
+  const blocked = new Promise<void>(resolve => { release = resolve })
+  const editor = /\/ApartmentEditor(?:\.tsx|-[\w-]+\.js)(?:\?.*)?$/
+  const fallback = /\/ApartmentFallback(?:\.tsx|-[\w-]+\.js)(?:\?.*)?$/
+  await page.route(editor, async route => {
+    await blocked
+    await route.continue()
+  })
+  const paths = (pattern: RegExp) => requests.filter(path => pattern.test(path))
+  try {
+    await page.goto(projectPath + '#editor', { waitUntil: 'domcontentloaded' })
+    await expect.poll(() => paths(editor)).toHaveLength(1)
+    await expect.poll(() => paths(fallback)).toHaveLength(1)
+    await expect(page.locator('.editor-scene')).toHaveCount(0)
+  } finally { release() }
+  await expect(page.locator('.editor-scene svg')).toBeVisible()
+  expect(paths(fallback)).toHaveLength(1)
+  expect(paths(/\/EditorScene[.-]|\.glb$/)).toEqual([])
+  expect(server.writes).toEqual([])
+})
+
 test('the project list loads editor code on intent and requests private data only on navigation', async ({ page }) => {
   const server = await foundationAgentFixture(page)
   server.makeReady(true)

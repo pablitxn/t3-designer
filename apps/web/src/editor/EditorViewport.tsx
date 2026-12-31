@@ -1,18 +1,8 @@
 import { memo, useCallback, useLayoutEffect, useRef } from 'react'
-import { useTranslation } from 'react-i18next'
 import { WebGLGuard } from '../components/WebGLGuard'
-import { pageWithFallback } from '../lib/route-page'
 import type { EditorSceneProps } from './EditorScene'
+import { EditorScene, FloorPlanFallback } from './renderer-pages'
 import { schematicTools } from './ruler-projection'
-
-function Loading() {
-  const { t } = useTranslation('assets')
-  return <p className="workspace-pending tw:grid tw:h-full tw:place-items-center tw:m-0 tw:text-sm" role="status">{t('library.loading')}</p>
-}
-
-// Test capabilities before importing either renderer. A later mount can retry a failed WebGL probe.
-const EditorScene = pageWithFallback(() => import('./EditorScene').then(module => module.EditorScene), Loading)
-const FloorPlanFallback = pageWithFallback(() => import('../components/ApartmentFallback').then(module => module.FloorPlanFallback), Loading)
 
 const Renderer = memo(function Renderer(props: EditorSceneProps) {
   const selection = props.focus?.id ?? props.selectedId
