@@ -50,19 +50,25 @@ function checkpointDocument(project: ProjectDocument) {
   return JSON.stringify({ ...project, planning: undefined })
 }
 
+// A rebuilt floor can retire a model. Keep the existing cost editable.
+// Only a new or changed link needs to be checked against the floor catalog.
+function newModelLinks(plan: HomePlan, previous: HomePlan | undefined) {
+  const saved = new Map(previous?.items.map(item => [item.id, item.model]))
+  return plan.items.flatMap(({ id, model }) => {
+    if (!model) return []
+    const original = saved.get(id)
+    return original?.assetId === model.assetId && original.levelId === model.levelId ? [] : [model]
+  })
+}
+
 function validatePlanning(value: unknown, previous: HomePlan | undefined, scene: ProjectSnapshot | null, models: FoundationModels | null) {
   const plan = parseInput(HomePlanSchema, value)
   const catalogs = new Map<string | null, Set<string>>()
   if (models?.levels.length) {
     for (const level of models.levels) catalogs.set(level.id, new Set(level.scene.assets.map(asset => asset.id)))
   } else if (scene) catalogs.set(null, new Set(scene.assets.map(asset => asset.id)))
-  const saved = new Map(previous?.items.map(item => [item.id, item.model]))
-  for (const { id, model } of plan.items) {
-    if (!model || catalogs.get(model.levelId)?.has(model.assetId)) continue
-    // A rebuilt floor can retire a model. Keep the existing cost editable
-    // without authorizing a new link to a missing asset.
-    const original = saved.get(id)
-    if (original?.assetId !== model.assetId || original.levelId !== model.levelId) {
+  for (const model of newModelLinks(plan, previous)) {
+    if (!catalogs.get(model.levelId)?.has(model.assetId)) {
       throw new AccountError(400, 'El modelo no pertenece al catálogo de la planta.')
     }
   }
@@ -203,10 +209,19 @@ export async function createProjects(options: {
     response.setHeader('ETag', projectTag(user, project))
     accountJson(response, 200, { project })
   }
+  function summaries(user: User, connection = db) {
+    return readable(user, connection).select(['p.id', 'p.name', 'p.notes', 'p.revision', 'p.createdAt', 'p.updatedAt', 'p.foundations'])
+      .select(eb => eb('p.scene', '!=', 'null').as('hasScene'))
+  }
   async function list(user: User): Promise<ProjectSummary[]> {
-    const rows = await readable(user).select(['p.id', 'p.name', 'p.notes', 'p.revision', 'p.createdAt', 'p.updatedAt', 'p.foundations'])
-      .select(eb => eb('p.scene', '!=', 'null').as('hasScene')).orderBy('p.updatedAt', 'desc').execute()
+    const rows = await summaries(user).orderBy('p.updatedAt', 'desc').execute()
     return rows.map(row => summary(row, roleOf(user, row), decodeFoundations(row.foundations), Boolean(row.hasScene), row))
+  }
+  async function savedSummary(user: User, id: string, tx: Transaction<AppTables>) {
+    const row = await summaries(user, tx).select('p.planning').where('p.id', '=', id).executeTakeFirst()
+    if (!row) throw new AccountError(404, 'Proyecto no encontrado.')
+    const details = summary(row, roleOf(user, row), decodeFoundations(row.foundations), Boolean(row.hasScene), row)
+    return { ...details, ...(details.canViewBudget ? { planning: decodePlanning(row.planning) } : {}) }
   }
   async function listArchived(user: User) {
     return db.selectFrom('t3_project').select(['id', 'name', 'revision', 'archivedAt'])
@@ -360,15 +375,28 @@ export async function createProjects(options: {
     })
     return get(user, id)
   }
-  async function save(user: User, projectId: string, input: ProjectUpdate): Promise<ProjectDocument> {
-    return (await saveChanges(user, projectId, input)).project
+  // Unchanged names and model links need no design columns. Returning null
+  // delegates renames, new links and floor edits to full design validation.
+  async function metadataUpdate(user: User, projectId: string, input: ProjectUpdate) {
+    if (input.scene !== undefined || input.foundations !== undefined || input.levels !== undefined || input.activeLevelId !== undefined) return null
+    const current = await readable(user).select(['p.name', 'p.notes', 'p.revision'])
+      .$if(input.planning !== undefined, query => query.select('p.planning'))
+      .where('p.id', '=', projectId).executeTakeFirst()
+    if (!current) throw new AccountError(404, 'Proyecto no encontrado.')
+    if (current.revision !== input.revision) throw new AccountError(409, 'El proyecto cambió. Recargalo antes de guardar.')
+    if (input.name !== undefined && input.name !== current.name) return null
+    const planning = input.planning === undefined ? undefined : parseInput(HomePlanSchema, input.planning)
+    if (planning && newModelLinks(planning, decodePlanning(current.planning ?? null)).length) return null
+    return { name: current.name, notes: input.notes ?? current.notes, planning, design: null }
   }
-  async function saveChanges(user: User, projectId: string, input: ProjectUpdate) {
+  async function prepareUpdate(user: User, projectId: string, input: ProjectUpdate) {
     await requireAccess(user, projectId, 'write')
     if (input.planning !== undefined) {
       const current = await readable(user).where('p.id', '=', projectId).executeTakeFirst()
       if (!current || (current.ownerId !== user.id && !current.canViewBudget)) throw new AccountError(403, 'No tenés acceso al presupuesto.')
     }
+    const metadata = await metadataUpdate(user, projectId, input)
+    if (metadata) return metadata
     const previous = await activeProject(projectId)
     if (previous.revision !== input.revision) throw new AccountError(409, 'El proyecto cambió. Recargalo antes de guardar.')
     const previousFoundations = decodeFoundations(previous.foundations)
@@ -419,21 +447,27 @@ export async function createProjects(options: {
       scene: JSON.stringify(scene),
       foundations: foundations ? JSON.stringify(foundations) : null,
       foundationModels: foundationModels ? JSON.stringify(foundationModels) : null,
-    } : {}
+    } : null
+    return { name, notes: input.notes ?? previous.notes, planning, design }
+  }
+  async function save(user: User, projectId: string, input: ProjectUpdate): Promise<ProjectDocument> {
+    return saveChanges(user, projectId, input, tx => get(user, projectId, tx))
+  }
+  async function saveChanges<T>(user: User, projectId: string, input: ProjectUpdate, read: (tx: Transaction<AppTables>, wroteDesign: boolean) => Promise<T>) {
+    const { name, notes, planning, design } = await prepareUpdate(user, projectId, input)
     // Serialize the final permission check, write and response with membership
     // changes. A later save must never become the response to this revision.
-    const project = await db.transaction().execute(async tx => {
+    return db.transaction().execute(async tx => {
       await lockActiveProject(tx, projectId)
-      const row = await tx.updateTable('t3_project').set({ name, notes: input.notes ?? previous.notes, ...design,
+      const row = await tx.updateTable('t3_project').set({ name, notes, ...design,
         ...(planning ? { planning: JSON.stringify(planning) } : {}), revision: input.revision + 1, updatedAt: new Date().toISOString() })
         .where('id', '=', projectId).where('revision', '=', input.revision).where('archivedAt', 'is', null)
         .where(eb => eb.or([eb('ownerId', '=', user.id), eb.exists(eb.selectFrom('t3_project_member').select('projectId').whereRef('projectId', '=', 't3_project.id').where('userId', '=', user.id).where('role', '=', 'editor')
           .$if(input.planning !== undefined, query => query.where('canViewBudget', '=', database.bool(true))))]))
         .returning('id').executeTakeFirst()
       if (!row) throw new AccountError(409, 'El proyecto cambió. Recargalo antes de guardar.')
-      return get(user, projectId, tx)
+      return read(tx, design !== null)
     })
-    return { project, writeDesign }
   }
   async function saveScene(user: User, projectId: string, scene: unknown, expectedRevision: number): Promise<ProjectDocument> {
     return save(user, projectId, { scene, revision: expectedRevision })
@@ -581,14 +615,13 @@ export async function createProjects(options: {
       }
       if (!action && method === 'PUT') {
         const input = parseInput(z.object({ revision: revisionSchema, name: nameSchema.optional(), notes: notesSchema.optional(), scene: z.unknown().optional(), foundations: z.unknown().optional(), levels: z.unknown().optional(), activeLevelId: z.string().optional(), planning: z.unknown().optional() }).strict(), await accountBody(request, 4 * 1024 * 1024))
-        const { project, writeDesign } = await saveChanges(user, id, input)
-        // Only omit the design when this transaction left it intact. The
-        // authorized summary still replaces all permissions and budget data.
-        if (!writeDesign && request.headers.prefer === 'omit-unchanged-design') {
-          response.setHeader('Preference-Applied', 'omit-unchanged-design')
-          const summary = { ...project, scene: undefined, foundations: undefined, foundationModels: undefined }
-          accountJson(response, 200, { summary, etag: projectTag(user, project) })
-        } else accountJson(response, 200, { project })
+        const result = await saveChanges(user, id, input, async (tx, wroteDesign) => {
+          if (wroteDesign || request.headers.prefer !== 'omit-unchanged-design') return { project: await get(user, id, tx) }
+          const summary = await savedSummary(user, id, tx)
+          return { summary, etag: projectTag(user, summary) }
+        })
+        if (result.summary) response.setHeader('Preference-Applied', 'omit-unchanged-design')
+        accountJson(response, 200, result)
         return true
       }
       if (action === 'clone' && !memberId && method === 'POST') {

@@ -311,7 +311,7 @@ for (const dialect of process.env.TEST_DATABASE_URL ? ['sqlite', 'postgres'] : [
       assert.deepEqual(renamed.body.project.scene, { ...original.scene, project: { id: original.id, name: 'Updated name' } })
       assert.deepEqual(renamed.body.project.planning, linked)
     })
-    await t.test('opt-in save responses reuse only an unchanged design and return live budget permissions', async () => {
+    await t.test('opt-in save responses reuse only an unchanged design and return live budget permissions', async context => {
       const original = await existingProject(planner.user, 'Compact updates')
       const path = '/api/projects/' + original.id
       const prefer = 'omit-unchanged-design'
@@ -348,6 +348,47 @@ for (const dialect of process.env.TEST_DATABASE_URL ? ['sqlite', 'postgres'] : [
       const design = await put(planner.cookie, { revision: 4, scene: renamed.data.project?.scene })
       assert.equal(design.applied, null)
       assert.deepEqual(design.data.project?.scene, renamed.data.project?.scene)
+      const model = { assetId: original.scene.assets[0].id, levelId: null }
+      const item = { ...planning.items[0], model }
+      const linked = await put(planner.cookie, { revision: 5, planning: { ...planning, items: [item] } })
+      assert.equal(linked.applied, prefer)
+      assert.deepEqual(linked.data.summary?.planning?.items[0].model, model)
+      const update = { ...planning, items: [{ ...item, unitCents: 32000 }] }
+      const priced = await put(planner.cookie, { revision: 6, planning: update })
+      assert.equal(priced.applied, prefer)
+      assert.deepEqual(priced.data.summary?.planning, update)
+      assert.equal(priced.data.summary?.stage, 'ready')
+      for (const invalid of [{ ...model, assetId: 'missing' }, { ...model, levelId: 'other-floor' }]) {
+        const result = await put(planner.cookie, { revision: 7, planning: { ...planning, items: [{ ...item, model: invalid }] } })
+        assert.equal(result.status, 400)
+      }
+      assert.equal((await put(planner.cookie, { revision: 7, activeLevelId: 'other-floor' })).status, 400)
+      const stored = await projects.get(planner.user, original.id)
+      assert.equal(stored.revision, 7)
+      assert.deepEqual(stored.planning, update)
+      assert.deepEqual(stored.scene, design.data.project?.scene)
+      await context.test('a compact note and a rename competing for one revision cannot overwrite each other', async () => {
+        const [note, rename] = await Promise.all([
+          put(planner.cookie, { revision: 7, notes: 'Concurrent note' }),
+          put(planner.cookie, { revision: 7, name: 'Concurrent rename' }),
+        ])
+        assert.deepEqual([note.status, rename.status].sort(), [200, 409])
+        const final = await projects.get(planner.user, original.id)
+        assert.equal(final.revision, 8)
+        assert.deepEqual(final.planning, update)
+        if (note.status === 200) {
+          assert.equal(note.applied, prefer)
+          assert.equal(note.data.summary?.revision, final.revision)
+          assert.equal(final.notes, 'Concurrent note')
+          assert.equal(final.name, stored.name)
+          assert.deepEqual(final.scene, stored.scene)
+        } else {
+          assert.equal(rename.applied, null)
+          assert.equal(final.notes, stored.notes)
+          assert.equal(final.scene?.project.name, 'Concurrent rename')
+          assert.deepEqual(rename.data.project, final)
+        }
+      })
     })
     await t.test('conditional reads recheck the account, role, both grants and project revision without caching private data', async () => {
       const original = await projects.create(planner.user, { name: 'Conditional reads' })
