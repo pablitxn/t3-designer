@@ -1,6 +1,6 @@
 import { BoxGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Vector3 } from 'three'
 
-/** The demo's fixed walls, doors and railings contain hundreds of untextured
+/** Fixed walls, doors and railings contain hundreds of untextured
  * boxes. Keep glass, shaped hardware, and anything with its own shader or
  * maps on the original path. Never include pickable furniture in this group. */
 export function batchArchitecture(root: Group) {

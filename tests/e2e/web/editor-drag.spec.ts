@@ -1,8 +1,10 @@
 import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
+import type { RootStore } from '@react-three/fiber'
+import type { DirectionalLight } from 'three'
 import { apartmentBounds } from '@t3-designer/geometry'
 import { ProjectSnapshotSchema } from '@t3-designer/scene-schema'
-import { action, dismissTools, inspectItem, openCustomizationSection } from './studio-helpers'
+import { action, dismissTools, inspectItem, openCustomizationSection, projectDetails } from './studio-helpers'
 import type { Project } from '../../../apps/web/src/private/api'
 
 // This suite deliberately exercises a real software WebGL context. Other browser
@@ -71,6 +73,57 @@ async function openScene(page: Page, mode: '3d' | 'top') {
   await frames(page)
   return { canvas, point }
 }
+
+test('the editor reuses full shadows on zoom and refreshes them on drag and cancellation', { tag: '@webgl' }, async ({ page }) => {
+  await page.addInitScript(() => performance.setResourceTimingBufferSize(4000))
+  const server = await projectServer(page)
+  const { canvas, point } = await openScene(page, 'top')
+  await page.waitForLoadState('networkidle')
+  const editor = await canvas.evaluateHandle(async element => {
+    const modules = performance.getEntriesByType('resource').filter(entry => entry.name.includes('/@react-three_fiber.js'))
+    const roots = await Promise.all(modules.map(async entry => (await import(entry.name))._roots))
+    const store: RootStore = roots.find(group => group.has(element)).get(element).store
+    const { camera, gl, scene } = store.getState()
+    const sun = scene.children.find(child => child.type === 'DirectionalLight') as DirectionalLight
+    let instances = 0
+    scene.traverseVisible(node => {
+      if ('isInstancedMesh' in node && 'count' in node && typeof node.count === 'number') instances += node.count
+    })
+    const shadow = sun.shadow, update = shadow.updateMatrices.bind(shadow)
+    const count = { passes: 0 }
+    shadow.updateMatrices = (...args) => { count.passes++; update(...args) }
+    return { store, camera, before: camera.position.clone(), gl, shadow, count, instances }
+  })
+  const settle = () => expect.poll(() => editor.evaluate(({ store }) => store.getState().internal.frames)).toBe(0)
+  const passes = () => editor.evaluate(({ count }) => count.passes)
+  await settle()
+  expect(await editor.evaluate(({ gl, shadow }) => [gl.shadowMap.enabled, gl.shadowMap.autoUpdate, shadow.map?.width])).toEqual([true, false, 1024])
+  expect(await editor.evaluate(({ instances }) => instances)).toBeGreaterThan(1)
+  const idle = await passes()
+  await projectDetails(page)
+  await page.getByLabel(/^Notas del proyecto/).fill('Notes behind the inspector')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await settle()
+  expect(await passes()).toBe(idle)
+  await canvas.dispatchEvent('wheel', { deltaY: -10, bubbles: true, cancelable: true })
+  await expect.poll(() => editor.evaluate(({ camera, before }) => camera.position.equals(before))).toBe(false)
+  await settle()
+  expect(await passes()).toBe(idle)
+  await page.mouse.move(point.x, point.y)
+  await page.mouse.down()
+  await settle()
+  const start = await passes()
+  await page.mouse.move(point.x + 42, point.y + 20)
+  await expect.poll(passes).toBeGreaterThan(start)
+  await settle()
+  const dragged = await passes()
+  await page.keyboard.press('Escape')
+  await page.mouse.up()
+  await expect.poll(passes).toBeGreaterThan(dragged)
+  await expect(page.getByRole('button', { name: /Deshacer/ })).toBeDisabled()
+  expect(server.writes()).toBe(0)
+})
 
 test('a real WebGL drag previews without history, commits once, snaps and persists on save', { tag: '@webgl' }, async ({ page }) => {
   const server = await projectServer(page)
