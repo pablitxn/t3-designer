@@ -62,7 +62,11 @@ test('activation, login, project persistence, sharing and revocation through the
     page.on('pageerror', error => errors.push(error.message)); other.on('pageerror', error => errors.push(error.message))
     const password = randomBytes(24).toString('base64url')
     const home = await owner.newPage()
-    const response = await home.goto(origin)
+    const [guestCheck, response] = await Promise.all([
+      home.waitForEvent('requestfinished', { predicate: request => request.url() === origin + '/api/me', timeout: 10_000 }),
+      home.goto(origin),
+    ])
+    assert.equal((await guestCheck.response())?.status(), 401)
     if (process.env.CI === 'true' && process.env.T3_CI_PREBUILT === 'true') {
       assert.match(response?.headers()['content-security-policy'] ?? '', /script-src 'self' 'wasm-unsafe-eval';/)
     }

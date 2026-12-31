@@ -15,6 +15,9 @@ function fetchPrivate(path: string, options: RequestInit) {
 }
 async function privateJson<T>(response: Response, notifyUnauthorized: boolean): Promise<T> {
   if (!response.ok) {
+    // Let the browser finish the request without buffering error pages or
+    // delaying the status notification until the body or timeout arrives.
+    void response.body?.pipeTo(new WritableStream()).catch(() => undefined)
     if (response.status === 401 && notifyUnauthorized) window.dispatchEvent(new Event('t3:session-expired'))
     throw new PrivateApiError(response.status)
   }
