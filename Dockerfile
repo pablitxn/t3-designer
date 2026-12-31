@@ -16,8 +16,13 @@ COPY packages/geometry/package.json packages/geometry/package.json
 RUN pnpm install --frozen-lockfile --ignore-scripts
 COPY . .
 ARG WEB_MODE=demo
+# Build lossless variants once. Keep the originals for identity requests.
 RUN case "$WEB_MODE" in demo|full) ;; *) exit 1 ;; esac \
-    && pnpm --filter @t3-designer/web exec vite build --mode "$WEB_MODE"
+    && pnpm --filter @t3-designer/web exec vite build --mode "$WEB_MODE" \
+    && cd apps/web/dist \
+    && find assets models demo-assets -type f -size +1023c \
+       \( -name '*.glb' -o -name '*.js' -o -name '*.css' -o -name '*.wasm' \) \
+       -exec gzip -6 -n -k -- {} +
 
 FROM ${NGINX_IMAGE}
 # Apply signed security fixes within the pinned Alpine release.

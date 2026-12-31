@@ -57,8 +57,25 @@ wget -q -O /tmp/t3-demo-model http://127.0.0.1:8080/demo-assets/strandmon-v1/mod
 [ -s /tmp/t3-demo-model ]
 wget -q -O /tmp/t3-demo-preview http://127.0.0.1:8080/demo-assets/strandmon-v1/preview.png
 [ -s /tmp/t3-demo-preview ]
+# Compare the negotiated bytes with an ordinary client, including behind a proxy.
+entry=$(sed -n 's|.*src="\(/assets/[^"]*\.js\)".*|\1|p' /tmp/t3-index | head -n 1)
+test -n "$entry"
+for path in "$entry" /models/current/fridge-freezer.glb /demo-assets/strandmon-v1/model.glb; do
+  wget -q --header='Accept-Encoding: identity' -O /tmp/t3-identity "http://127.0.0.1:8080$path"
+  printf 'GET %s HTTP/1.1\r\nHost: localhost\r\nAccept-Encoding: gzip\r\nVia: 1.1 local\r\nConnection: close\r\n\r\n' "$path" \
+    | nc -w 4 127.0.0.1 8080 > /tmp/t3-response
+  sed '/^[[:space:]]*$/q' /tmp/t3-response > /tmp/t3-headers
+  grep -q '^HTTP/1.1 200 ' /tmp/t3-headers
+  grep -Fiq 'Content-Encoding: gzip' /tmp/t3-headers
+  grep -Fiq 'Vary: Accept-Encoding' /tmp/t3-headers
+  check_policy
+  size=$(awk 'tolower($1) == "content-length:" { print $2 + 0 }' /tmp/t3-headers)
+  test "$size" -lt "$(wc -c < /tmp/t3-identity)"
+  tail -c "$size" /tmp/t3-response | gzip -dc > /tmp/t3-inflated
+  cmp /tmp/t3-identity /tmp/t3-inflated
+done
 # The generic demo image has neither backend nor analytics upstreams.
-for path in /models/missing.glb /demo-assets/missing.glb /demo-assets/strandmon-v1/request.json \
+for path in /models/missing.glb /demo-assets/missing.glb /demo-assets/strandmon-v1/request.json /models/current/fridge-freezer.glb.gz \
             /umami/api/websites /umami/ /api/me /umami/script.js /umami/api/send; do
   # BusyBox wget stops reading after a non-2xx status line.
   printf 'GET %s HTTP/1.1\r\nHost: 127.0.0.1:8080\r\nConnection: close\r\n\r\n' "$path" \
