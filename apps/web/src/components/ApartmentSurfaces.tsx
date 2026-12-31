@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import type { Apartment, DesignCustomization, Point2D } from '@t3-designer/scene-schema'
-import { roomFinish } from '../materials/surfaces'
+import { roomFinish } from '../materials/floor-finish'
 import { floorFinishOffset } from '../lib/fixture-sizing'
 import { Floor } from './Floor'
 

@@ -7,7 +7,7 @@ import { getPrivateCopy } from './copy'
 export function workspacePage<Props extends object>(load: () => Promise<ComponentType<Props>>) {
   return pageWithFallback(load, function Loading() {
     const { i18n } = useTranslation('common')
-    return <p role="status">{getPrivateCopy(i18n.resolvedLanguage).loading}</p>
+    return <p className="workspace-pending" role="status">{getPrivateCopy(i18n.resolvedLanguage).loading}</p>
   })
 }
 
@@ -21,6 +21,13 @@ export const pages = {
   People: workspacePage(() => import('./AccountHub').then(module => module.People)),
   SecuritySettings: workspacePage(() => import('./SecuritySettings').then(module => module.SecuritySettings)),
   UsagePage: workspacePage(() => import('./UsagePage').then(module => module.UsagePage)),
+}
+
+// Optional downloads respect the current network. Direct visits can still load
+// the requested page in parallel with the session check.
+export function allowPrefetch() {
+  const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection
+  return !connection?.saveData && connection?.effectiveType !== '2g' && connection?.effectiveType !== 'slow-2g'
 }
 
 // Only warm code on intent. Private API requests still start on authenticated mount.

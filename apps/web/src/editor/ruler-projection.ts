@@ -1,7 +1,6 @@
 import type { Fixture } from '@t3-designer/scene-schema'
-import { Vector3 } from 'three'
 import type { SchematicView } from '../components/ApartmentFallback'
-import { labelPoint, type Dimension } from '../private/studio/spatial'
+import { labelPoint, type Dimension } from '../private/studio/spatial.ts'
 import type { SceneToolState } from './SceneTools'
 
 export type Box = [number, number, number, number]
@@ -39,10 +38,13 @@ export function schematicTools(tools: SceneToolState, fixture?: Fixture) {
     if (zoomLabel.current) zoomLabel.current.textContent = Math.round(zoom * 100) + '%'
     const svg = sheet.current
     if (svg && lines.length) {
+      const sin = Math.sin(fixture?.rotation ?? 0), cos = Math.cos(fixture?.rotation ?? 0)
       drawRulers(svg, lines, bounds.width * scale, bounds.height * scale, (point, local) => {
-        const p = new Vector3(...point)
-        if (local && fixture) p.applyAxisAngle(new Vector3(0, 1, 0), fixture.rotation).add(new Vector3(...fixture.position))
-        const [x, y] = camera.at([p.x, p.z], p.y)
+        const [u, height, v] = point
+        // Match the editor group's Y rotation without importing Three.js for the SVG plan.
+        const [x, y] = local && fixture
+          ? camera.at([fixture.position[0] + cos * u + sin * v, fixture.position[2] + cos * v - sin * u], height + fixture.position[1])
+          : camera.at([u, v], height)
         return [(x - bounds.x) * scale, (y - bounds.y) * scale, 0]
       }, reservedAreas(svg))
     }

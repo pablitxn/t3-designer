@@ -6,7 +6,8 @@ import { isRiceLamp } from '../lib/rice-paper-lamp'
 import { isMonsteraRug } from '../lib/monstera-rug'
 import { surveyCopy } from '../private/survey/copy'
 import { roomReadings } from '../private/survey/measurements'
-import { pageWithFallback } from '../lib/route-page'
+import { workspacePage } from '../private/workspace-pages'
+import { Dossier, RenovationTour, Walkthrough } from '../private/studio/section-pages'
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { fixtureDimensions, isFixtureMovable, withinTurn, type Fixture, type FoundationModels, type ProjectSnapshot, type HomePlan } from '@t3-designer/scene-schema'
 import { OrientationControls } from '../components/OrientationControls'
@@ -18,8 +19,8 @@ import { LengthInput } from '../components/LengthInput'
 import { type BedLayer, useStorageControl } from '../components/useStorageControl'
 import { editorCopy } from './copy'
 import type { EditorSceneProps } from './EditorScene'
+import { EditorViewport } from './EditorViewport'
 import { inspectPlacement, mirrorMount, rehangMirror } from './wall-mirror'
-import { walkCopy } from '../walkthrough/copy'
 import { renovationCopy } from './renovation-copy'
 import { applyRenovation, type RenovationDraft } from './renovations'
 import type { WalkMemory } from '../walkthrough/Walkthrough'
@@ -38,24 +39,8 @@ const label = 'tw:grid tw:gap-1.5 tw:text-xs tw:font-medium'
 const muted = 'tw:text-[color:var(--settings-muted)] tw:text-xs tw:leading-5'
 const heading = 'tw:m-0 tw:text-xs tw:font-semibold tw:uppercase tw:tracking-wide'
 type History = { past: ProjectSnapshot[]; future: ProjectSnapshot[] }
-// A linked layout and its measurements are usable while WebGL starts up.
-const EditorScene = pageWithFallback(
-  () => import('./EditorScene').then(module => module.EditorScene),
-  function Loading() {
-    const { t } = useTranslation('assets')
-    return <p className="tw:grid tw:h-full tw:place-items-center tw:m-0 tw:text-sm" role="status">{t('library.loading')}</p>
-  },
-)
-function LoadingTour() {
-  const { locale } = useLocale()
-  return <p role="status">{walkCopy[locale].loading}</p>
-}
-const Walkthrough = pageWithFallback(() => import('../walkthrough/Walkthrough').then(module => module.Walkthrough), LoadingTour)
-const RenovationTour = pageWithFallback(() => import('./RenovationTour').then(module => module.RenovationTour), LoadingTour)
-
-const StudioLibrary = pageWithFallback(() => import('../private/studio/StudioLibrary').then(module => module.StudioLibrary), LoadingTour)
-const ProjectOverview = pageWithFallback(() => import('../private/studio/ProjectOverview').then(module => module.ProjectOverview), LoadingTour)
-const Dossier = pageWithFallback(() => import('../private/studio/Dossier').then(module => module.Dossier), LoadingTour)
+const StudioLibrary = workspacePage(() => import('../private/studio/StudioLibrary').then(module => module.StudioLibrary))
+const ProjectOverview = workspacePage(() => import('../private/studio/ProjectOverview').then(module => module.ProjectOverview))
 
 function NumberField({ name, value, disabled, onChange, minimum = -1000, maximum = 1000, step = .05, length = false }: { name: string; value: number; disabled: boolean; onChange: (value: number) => void; minimum?: number; maximum?: number; step?: number; length?: boolean }) {
   const units = useUnits()
@@ -348,7 +333,7 @@ export function ApartmentEditor({ snapshot, onChange, readOnly: locked, foundati
   </>
   if (section === 'projects') return <>
     <ProjectOverview workspace={workspace} scene={scene}>
-      <EditorScene scene={scene} selectedId={null} onSelect={() => {}} onMove={() => {}} mode="3d" editable={false}
+      <EditorViewport scene={scene} selectedId={null} onSelect={() => {}} onMove={() => {}} mode="3d" editable={false}
         snap={0} projectId={catalog.projectId} stairs={stairs} lighting="studio" cutaway cover />
     </ProjectOverview>
     {layoutDialog}
@@ -505,7 +490,7 @@ export function ApartmentEditor({ snapshot, onChange, readOnly: locked, foundati
           </div>}
       </>}
       renderScene={(tools, choose) =>
-          <EditorScene scene={scene} lighting={studio ? 'studio' : 'scene'} stairs={stairs}
+          <EditorViewport scene={scene} lighting={studio ? 'studio' : 'scene'} stairs={stairs}
             selectedId={selected?.id ?? null} onSelect={choose} tools={tools} focus={focus}
             storage={bedPreview ? { ...storage.control, bedLayer: storage.bedLayer } : storage.control}
             onMove={(id, next) => { apply(current => updateFixture(current, id, { position: next })) }}

@@ -128,6 +128,38 @@
   .project-studio .lightPanel, .project-studio .optionsPanel { max-height: calc(100% - 138px); }
 }
 
+.project-studio :is(.studio-main,.editor-scene) > .workspace-pending {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  height: 100%;
+  margin: 0;
+  font-size: 14px;
+  color: var(--sub);
+}
+.project-studio .workspace-pending::before {
+  content: "";
+  width: 15px;
+  height: 15px;
+  border: 2px solid var(--stroke);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+}
+
+@media (prefers-reduced-motion:no-preference) {
+  .project-studio .workspace-pending::before { animation: studio-spin .8s linear infinite; }
+  .project-studio .modal[open], .project-studio .toast { animation: studio-arrive .15s ease-out; }
+  .project-studio .modal.side[open] { --entry-offset: 9px 0; }
+  .project-studio .toolsPanel, .project-studio .roompop { animation: studio-reveal .13s ease-out; }
+  .project-studio :is(.mast nav,.tabs) .btn.active::after { animation: studio-underline .16s ease-out; }
+
+  @keyframes studio-spin { to { rotate: 1turn; } }
+  @keyframes studio-arrive { from { opacity: .4; translate: var(--entry-offset, 0 6px); } }
+  @keyframes studio-reveal { from { opacity: .55; } }
+  @keyframes studio-underline { from { transform: scaleX(.35); opacity: .4; } }
+}
+
 @media (prefers-reduced-motion:reduce) {
 
   .project-studio *, .project-studio *::after, .project-studio *::before {

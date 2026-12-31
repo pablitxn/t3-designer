@@ -11,11 +11,16 @@ import { useUnits } from '../lib/useUnits'
 import { roomLabel } from '../i18n/workspace-labels'
 import { localizeDossier, matchesDossierQuery as matches, type LocalizedFact } from '../i18n/dossier-content'
 import { resources } from '../i18n/resources'
+import { i18n } from '../i18n/instance'
+import { supportedLocales } from '../i18n/locale'
 import { BuildingMap } from './BuildingMap'
 import { localDossierCopy } from './local-site-copy'
 import { DossierApartmentPlan, DossierIcon, DossierSitePlan } from './DossierVisuals'
 import { StudioIcon } from './StudioIcon'
 import '../dossier.css'
+
+// This module is loaded on route intent. Install all languages before the first render.
+for (const language of supportedLocales) i18n.addResourceBundle(language, 'dossier', resources[language].dossier)
 
 type Section = 'overview' | 'apartment' | 'building' | 'energy' | 'sources'
 type OpenSource = (id: string) => void

@@ -1,6 +1,6 @@
 import { CanvasTexture, MirroredRepeatWrapping, RepeatWrapping, SRGBColorSpace, TextureLoader, type Texture } from 'three'
+import type { FloorFinish } from './floor-finish'
 
-export type FloorFinish = 'parquet' | 'slate' | 'ivory-tile' | 'entry-tile' | 'balcony'
 type Surface = { color: CanvasTexture; relief: CanvasTexture; roughness: number }
 const surfaces = new Map<FloorFinish, Surface>()
 
@@ -188,11 +188,4 @@ export function floorSurface(finish: FloorFinish): Surface {
     surfaces.set(finish, surface)
   }
   return surface
-}
-
-export function roomFinish(roomId: string): FloorFinish {
-  if (roomId === 'bathroom') return 'ivory-tile'
-  if (roomId === 'kitchen') return 'slate'
-  if (roomId === 'entrance' || roomId === 'wc') return 'entry-tile'
-  return 'parquet'
 }

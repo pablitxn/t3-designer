@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useState, type ReactNode } from 'react'
+import { useEffect, useEffectEvent, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { useLocale } from '../../i18n/useLocale'
 import { mayViewBudget, type Project } from '../api'
@@ -8,20 +8,20 @@ import { surveyCopy } from '../survey/copy'
 import { Button, Icon, Modal, Row } from './controls'
 import { studioCopy } from './copy'
 import type { Section, StudioControls } from './navigation'
+import { preloadSection } from './section-pages'
 import './workspace.css'
 
 type Props = Pick<StudioControls, 'section' | 'go' | 'save' | 'addToBudget' | 'onProposalChange'> & {
   project: Project; dirty: boolean; busy: boolean; error: string; notice: string; reload?: () => void
   surveyDraft: boolean; proposalDraft: boolean; planningDraft: boolean
   details: ReactNode; tools?: ReactNode; level: ReactNode; sharing?: ReactNode
-  preloadPlan: () => void
   children: (controls: StudioControls) => ReactNode
 }
 
 type Panel = 'menu' | 'details' | 'tools' | 'share' | 'layouts' | null
 
 export function ProjectWorkspace({ section, go, project, dirty, busy, save, error, notice, reload, surveyDraft, proposalDraft,
-  planningDraft, details, tools, level, sharing, preloadPlan, addToBudget, onProposalChange, children }: Props) {
+  planningDraft, details, tools, level, sharing, addToBudget, onProposalChange, children }: Props) {
   const { locale } = useLocale(), c = getPrivateCopy(locale), s = studioCopy[locale]
   const [panel, setPanel] = useState<Panel>(() => tools && new URLSearchParams(location.search).has('runId') ? 'tools' : null)
   const [toolsVisited, setToolsVisited] = useState(panel === 'tools')
@@ -52,6 +52,21 @@ export function ProjectWorkspace({ section, go, project, dirty, busy, save, erro
     setPanel(open ? 'layouts' : null)
   }
   const navigate = (next: Section) => { close(); go(next) }
+  // Avoid starting a tour download as the cursor crosses the navigation bar.
+  const hover = useRef<number | undefined>(undefined)
+  useEffect(() => () => clearTimeout(hover.current), [locked, section])
+  function intent(next: Section) {
+    if (locked || view === next) return
+    const cancel = () => clearTimeout(hover.current)
+    const preload = () => { cancel(); preloadSection(next) }
+    return {
+      onPointerEnter: (event: PointerEvent) => {
+        cancel()
+        if (event.pointerType === 'mouse') hover.current = window.setTimeout(preload, 140)
+      },
+      onPointerLeave: cancel, onPointerDown: preload, onFocus: preload,
+    }
+  }
   const saveLatest = useEffectEvent(() => save?.())
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
@@ -84,7 +99,7 @@ export function ProjectWorkspace({ section, go, project, dirty, busy, save, erro
       </div>
       <nav aria-label={s.sections}>{(Object.keys(tabs) as (keyof typeof tabs)[]).filter(key => key !== 'planning' || mayViewBudget(project)).map(key =>
         <Button key={key} active={view === key} disabled={locked && key !== view}
-          onPointerEnter={key === 'planning' ? preloadPlan : undefined} onFocus={key === 'planning' ? preloadPlan : undefined}
+          {...intent(key)}
           onClick={() => navigate(key)}>{tabs[key]}{key === 'renovations' && proposalDraft && <i title={s.reviewDraft} />}</Button>
       )}</nav>
       <div className="session">
@@ -94,7 +109,7 @@ export function ProjectWorkspace({ section, go, project, dirty, busy, save, erro
             <span>{busy ? c.pending : s.persist}</span>
             {dirty && <i role="status" aria-label={c.unsaved} />}
           </Button>}
-        <Button icon="compass" className="primary tourbutton" label={s.walk} size={20} disabled={locked} onClick={() => navigate('walkthrough')}>
+        <Button icon="compass" className="primary tourbutton" label={s.walk} size={20} disabled={locked} {...intent('walkthrough')} onClick={() => navigate('walkthrough')}>
           <span>{s.walk}</span>
         </Button>
         <Button icon="menu" className="hamb" label={s.more} size={21} onClick={() => setPanel('menu')} />

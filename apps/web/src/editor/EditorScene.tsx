@@ -13,7 +13,6 @@ import { Html, OrbitControls } from '@react-three/drei'
 import { apartmentBounds } from '@t3-designer/geometry'
 import { fixtureDimensions, type Fixture, type ProjectSnapshot, type StairGeometry } from '@t3-designer/scene-schema'
 import { Group, PCFShadowMap, PerspectiveCamera } from 'three'
-import { schematicTools } from './ruler-projection'
 import { SceneTools, type SceneToolState } from './SceneTools'
 import { useTranslation } from 'react-i18next'
 import { useResolvedTheme } from '../lib/theme'
@@ -22,13 +21,11 @@ import { Floor } from '../components/Floor'
 import { ApartmentSurfaces } from '../components/ApartmentSurfaces'
 import { Staircase } from '../components/Staircase'
 import { Wall } from '../components/Wall'
-import { FloorPlanFallback } from '../components/ApartmentFallback'
-import { WebGLGuard } from '../components/WebGLGuard'
 import { projectModelUrl } from '../private/project-scene'
 import { sceneCopy } from '../private/scene-copy'
 import { DesignEnvelope, DesignLighting, LightEmitter } from '../components/DesignLighting'
 import { activeFixtureLightIds, fixtureLight } from '../lib/design-lighting'
-import { roomFinish } from '../materials/surfaces'
+import { roomFinish } from '../materials/floor-finish'
 import { ObjectInteractions } from './ObjectInteractions'
 import { DrawerBedStudio, InspectionWall } from './DrawerBedInspection'
 
@@ -270,17 +267,9 @@ function EditorWorld(props: EditorSceneProps) {
 
 export function EditorScene(props: EditorSceneProps) {
   const { t } = useTranslation('workspace')
-  const selection = props.focus?.id ?? props.selectedId
   const fallback = <div className="canvas-fallback">{t('apartment.canvasFallback')}</div>
-  return <div className="editor-scene" style={{ height: '100%', minHeight: props.tools || props.cover || props.visitPreview ? 0 : 420, position: 'relative' }}>
-    <WebGLGuard fallback={<FloorPlanFallback scene={props.scene} mode={props.mode}
-      cutaway={props.cutaway} selectedId={selection} onSelect={props.cover || props.tools?.locked ? undefined : props.onSelect}
-      focusRoomId={props.tools?.room ?? undefined} showGrid={props.cover ? false : props.tools?.grid}
-      onView={props.tools && schematicTools(props.tools, props.scene.fixtures.find(obj => obj.id === selection))} />}>
-      <Canvas gl={{ alpha: true, antialias: true }} shadows={{ type: PCFShadowMap }} frameloop="demand" dpr={[1, 1.5]} camera={{ fov: 42, near: .05, far: 500 }}
-        style={{ touchAction: 'none' }} fallback={fallback} aria-label={t('apartment.canvasAria')}>
-        <EditorWorld {...props} />
-      </Canvas>
-    </WebGLGuard>
-  </div>
+  return <Canvas gl={{ alpha: true, antialias: true }} shadows={{ type: PCFShadowMap }} frameloop="demand" dpr={[1, 1.5]} camera={{ fov: 42, near: .05, far: 500 }}
+    style={{ touchAction: 'none' }} fallback={fallback} aria-label={t('apartment.canvasAria')}>
+    <EditorWorld {...props} />
+  </Canvas>
 }

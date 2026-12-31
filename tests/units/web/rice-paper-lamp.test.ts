@@ -6,7 +6,8 @@ import { ProjectSnapshotSchema } from '@t3-designer/scene-schema'
 import { Group, Mesh, MeshStandardMaterial, ShaderLib, Texture, type WebGLRenderer } from 'three'
 import { addFixture, setFixtureLight } from '../../../apps/web/src/editor/model.ts'
 import { kelvinColor } from '../../../apps/web/src/lib/design-lighting.ts'
-import { isRiceLamp, lightRicePaper, riceLampDefaults } from '../../../apps/web/src/lib/rice-paper-lamp.ts'
+import { lightRicePaper } from '../../../apps/web/src/lib/rice-paper-shade.ts'
+import { isRiceLamp, riceLampDefaults } from '../../../apps/web/src/lib/rice-paper-lamp.ts'
 import { walkLighting } from '../../../apps/web/src/walkthrough/fixture-lights.ts'
 
 const lamp = AssetRequestSchema.parse(JSON.parse(readFileSync(

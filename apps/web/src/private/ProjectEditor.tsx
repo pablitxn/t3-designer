@@ -19,13 +19,13 @@ import { workspacePage } from './workspace-pages'
 import { emptyPlan } from './planning/model'
 import { useProjectNavigation } from './studio/navigation'
 import { ProjectWorkspace } from './studio/ProjectWorkspace'
+import { ApartmentEditorPage, HomePlanning, preloadSection } from './studio/section-pages'
 
 const FoundationAgentWorkshop = lazy(() => import('./FoundationAgentWorkshop').then(module => ({ default: module.FoundationAgentWorkshop })))
 const FoundationPreview = memo(workspacePage(() => import('./FoundationPreview').then(module => module.FoundationPreview)))
 const ProjectCheckpoints = lazy(() => import('./ProjectCheckpoints').then(module => ({ default: module.ProjectCheckpoints })))
 const ProjectScene = memo(workspacePage(() => import('./ProjectScene').then(module => module.ProjectScene)))
-const ApartmentEditor = memo(workspacePage(() => import('../editor/ApartmentEditor').then(module => module.ApartmentEditor)))
-const HomePlanning = workspacePage(() => import('./planning/HomePlanning').then(module => module.HomePlanning))
+const ApartmentEditor = memo(ApartmentEditorPage)
 const ProjectEnergy = memo(workspacePage(() => import('../energy/ProjectEnergy').then(module => module.ProjectEnergy)))
 
 // Mount costly hidden panels on first use and keep drafts and active runs alive after closing.
@@ -253,7 +253,7 @@ export default function ProjectEditor({ id, c }: { id: string; c: PrivateCopy })
       notice={notice} reload={conflict ? () => { void load() } : undefined}
       surveyDraft={surveyDraft} planningDraft={planningDraft} proposalDraft={proposalDraft} onProposalChange={setProposalDraft}
       save={disabled || surveyDraft || planningDraft || (!dirty && !editingCell) || !project.name.trim() ? undefined : () => { void save() }}
-      details={metadata} tools={workshops} level={level} sharing={share} preloadPlan={HomePlanning.preload}
+      details={metadata} tools={workshops} level={level} sharing={share}
       addToBudget={disabled || !budget ? undefined : additions => {
         const previous = project.planning ?? emptyPlan
         const fresh = additions.filter(row => !previous.items.some(item => item.id === row.id))
@@ -299,7 +299,7 @@ export default function ProjectEditor({ id, c }: { id: string; c: PrivateCopy })
       <button type="button" aria-pressed={!planning} onClick={showDesign}>
         <StudioIcon name="plan" size={18} />{c.scene}
       </button>
-      {budget && <button type="button" disabled={surveyDraft} aria-pressed={planning} onPointerEnter={HomePlanning.preload} onFocus={HomePlanning.preload} onClick={() => showPlanning()}>
+      {budget && <button type="button" disabled={surveyDraft} aria-pressed={planning} onPointerEnter={() => preloadSection('planning')} onFocus={() => preloadSection('planning')} onClick={() => showPlanning()}>
         <StudioIcon name="calendar" size={18} />{c.planning}
       </button>}
     </div>}

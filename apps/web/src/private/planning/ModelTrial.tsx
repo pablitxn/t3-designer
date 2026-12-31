@@ -1,4 +1,5 @@
-import { lazy, Suspense, useMemo, useState, type FormEvent } from 'react'
+import { useMemo, useState, type FormEvent } from 'react'
+import { EditorViewport } from '../../editor/EditorViewport'
 import { fixtureDimensions, getAssetMobility, isFixtureMovable, type PlanItem, type ProjectSnapshot } from '@t3-designer/scene-schema'
 import { ensureEditor, getActiveArchitecture, getActiveLayout, renameLayout, tryModelInCopy, type TrialSelection } from '../../editor/model'
 import { useUnits } from '../../lib/useUnits'
@@ -8,7 +9,6 @@ import type { PlanningCopy } from './copy'
 import { matchText, type CatalogAsset } from './model'
 import { useCatalogLabels } from './useCatalogLabels'
 
-const EditorScene = lazy(() => import('../../editor/EditorScene').then(module => ({ default: module.EditorScene })))
 const inspect = () => undefined
 
 type Props = {
@@ -74,11 +74,9 @@ export function ModelTrial({ c, scene, item, asset, targetId, onKeep, onClose }:
             {trial && <button className={button} type="button" onClick={() => setOverview(!overview)}>{overview ? c.focus : c.overview}</button>}
           </div>
           <div className="planning-canvas">
-            <Suspense fallback={<p role="status">{c.model}…</p>}>
-              <EditorScene scene={trial ?? scene} mode="3d" editable={false} snap={0} projectId={scene.project.id}
-                lighting="studio" selectedId={overview ? trialId : null} focus={overview ? undefined : focus}
-                onMove={inspect} onSelect={pick} />
-            </Suspense>
+            <EditorViewport scene={trial ?? scene} mode="3d" editable={false} snap={0} projectId={scene.project.id}
+              lighting="studio" selectedId={overview ? trialId : null} focus={overview ? undefined : focus}
+              onMove={inspect} onSelect={pick} />
           </div>
           <p className="planning-simplified">{c.simplified}</p>
         </div>

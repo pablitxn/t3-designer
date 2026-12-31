@@ -1,6 +1,6 @@
 import { createInstance } from 'i18next'
 import { initReactI18next } from 'react-i18next'
-import { resources } from './resources'
+import { startupResources } from './startup-resources'
 import { fallbackLocale, languageStorageKey, parsePreference, resolveLocale, supportedLocales, type LanguagePreference } from './locale'
 
 export function browserLanguages(): readonly string[] {
@@ -17,7 +17,7 @@ export function readPreference(): LanguagePreference {
 
 export const i18n = createInstance()
 void i18n.use(initReactI18next).init({
-  resources,
+  resources: startupResources,
   lng: resolveLocale(readPreference(), browserLanguages()),
   supportedLngs: [...supportedLocales],
   fallbackLng: fallbackLocale,
