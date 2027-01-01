@@ -4,6 +4,7 @@ import test from 'node:test'
 import { browserLanes, cleanEnvironment, runLanes, type Task } from '../../../scripts/ci/browser.ts'
 import { approvedKey, assertProof, proofMessage, proofTag, sha256 } from '../../../scripts/ci/local-proof.ts'
 import { releaseLanes } from '../../../scripts/ci/local.ts'
+import { updatePlan } from '../../../scripts/ci/sync.ts'
 
 const sha = 'a'.repeat(40)
 const now = 1_800_000_000
@@ -26,7 +27,7 @@ test('a verified signature must bind the full check set, tag name, revision and 
   }
 })
 
-test('the local plan covers the hosted browser groups and all three image checks', () => {
+test('the local plan covers all browser groups and all three image checks', () => {
   const { prepare, validate } = releaseLanes('/example', 2)
   const tasks = [...prepare.flat(), ...validate.flat()]
   assert.deepEqual(tasks.map(t => t.name).sort(), [
@@ -97,4 +98,18 @@ test('a pipeline variable cannot select a new validation key', () => {
   assert.throws(() => approvedKey(key.replace('example', 'another'), pin))
   const privateInput = key.replaceAll('PUBLIC', 'PRIVATE')
   assert.throws(() => approvedKey(privateInput, sha256(privateInput)))
+})
+
+test('sync requires a fast-forward and the exact same receipt on both remotes', () => {
+  const previous = 'b'.repeat(40)
+  const tag = 'c'.repeat(40)
+  const current = sha + '\trefs/heads/main\n'
+  const proof = tag + '\trefs/tags/' + proofTag(sha) + '\n'
+  assert.deepEqual(updatePlan(current + proof, sha, tag, () => false), { tip: sha, ready: true })
+  assert.equal(updatePlan(current, sha, tag, () => false).ready, false)
+  const older = previous + '\trefs/heads/main\n'
+  assert.equal(updatePlan(older, sha, tag, tip => tip === previous).ready, false)
+  assert.throws(() => updatePlan(older, sha, tag, () => false), /moved/)
+  assert.throws(() => updatePlan(current + proof, sha, previous, () => true), /Conflicting/)
+  assert.throws(() => updatePlan(proof, sha, tag, () => true), /missing/)
 })

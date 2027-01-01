@@ -10,14 +10,9 @@ concurrency:
   group: checks-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  local-proof:
-    # Forks and manual dispatches always run the full hosted path.
-    if: >-
-      vars.T3_LOCAL_CI_PUBLIC_KEY != '' && (github.event_name == 'push' ||
-      (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
+  check:
     runs-on: ubuntu-latest
-    outputs:
-      verified: ${{ steps.proof.outputs.verified }}
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -27,211 +22,16 @@ jobs:
         with:
           node-version: '26.15.1'
           package-manager-cache: false
-      - name: Verify the exact commit and audit the published history
-        id: proof
+      - name: Verify the tested source and publication boundary
         env:
-          T3_LOCAL_CI_PUBLIC_KEY: ${{ vars.T3_LOCAL_CI_PUBLIC_KEY }}
           SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
-          if ! git show-ref --verify --quiet "refs/tags/local-ci/$SOURCE_SHA"; then
-            echo 'verified=false' >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-            # Only reuse a signed PR head if it contains the target and the
-            # synthetic merge adds no content. Pushes require the actual tip.
-            if [ "$(git show -s --format=%P HEAD)" != "$BASE_SHA $SOURCE_SHA" ] ||
-               ! git merge-base --is-ancestor "$BASE_SHA" "$SOURCE_SHA" ||
-               [ "$(git rev-parse 'HEAD^{tree}')" != "$(git rev-parse "$SOURCE_SHA^{tree}")" ]; then
-              echo 'verified=false' >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
+            # The merge preview must add no content to the tested candidate.
+            test "$(git show -s --format=%P HEAD)" = "$BASE_SHA $SOURCE_SHA"
+            git merge-base --is-ancestor "$BASE_SHA" "$SOURCE_SHA"
+            test "$(git rev-parse 'HEAD^{tree}')" = "$(git rev-parse "$SOURCE_SHA^{tree}")"
             git switch --detach "$SOURCE_SHA"
           fi
-          node scripts/ci/local-proof.ts --commit "$SOURCE_SHA"
-          node scripts/audit/audit_public_history.mjs "refs/tags/local-ci/$SOURCE_SHA"
-          node scripts/audit/audit_public_artifacts.mjs
-          node scripts/audit/audit_english.mjs
-          echo 'verified=true' >> "$GITHUB_OUTPUT"
-
-  quality:
-    needs: local-proof
-    if: &hosted >-
-      always() && !cancelled() && (needs.local-proof.result == 'skipped' ||
-      (needs.local-proof.result == 'success' && needs.local-proof.outputs.verified == 'false'))
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: '26.15.1'
-          package-manager-cache: false
-      - run: |
-          node scripts/ci/install-pnpm.mjs "$RUNNER_TEMP/t3-pnpm"
-          echo "$RUNNER_TEMP/t3-pnpm" >> "$GITHUB_PATH"
-      - run: pnpm install --frozen-lockfile --ignore-scripts
-      - run: pnpm audit:dependencies
-      - run: pnpm audit:history
-      - run: pnpm audit:english
-      - run: pnpm check
-      - run: pnpm test:postgres
-      - run: pnpm build:full --outDir artifacts/ci-full
-      - run: pnpm audit:full
-
-  images:
-    needs: local-proof
-    if: *hosted
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        target: [demo, full, api]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: '26.15.1'
-          package-manager-cache: false
-      - name: Build, inventory, scan and exercise the final runtime
-        run: sh scripts/ci/check-runtime.sh "${{ matrix.target }}"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: runtime-security-${{ matrix.target }}
-          path: artifacts/security/${{ matrix.target }}/
-          retention-days: 7
-          if-no-files-found: error
-
-  portable-browser:
-    needs: local-proof
-    if: *hosted
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        # Give each anonymous viewport its own API and login rate limits.
-        suite: [fast, public, chromium-touch-320, chromium-touch-430, chromium-desktop]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: '26.15.1'
-          package-manager-cache: false
-      - run: |
-          node scripts/ci/install-pnpm.mjs "$RUNNER_TEMP/t3-pnpm"
-          echo "$RUNNER_TEMP/t3-pnpm" >> "$GITHUB_PATH"
-      - run: pnpm install --frozen-lockfile --ignore-scripts
-      - run: pnpm --filter @t3-designer/web exec playwright install --with-deps --only-shell chromium
-      - run: pnpm build:full --outDir artifacts/ci-full
-      - name: Run browser flows against the full build and module loading against Vite
-        if: matrix.suite == 'fast'
-        working-directory: apps/web
-        run: |
-          T3_CI_PREBUILT=true ./node_modules/.bin/playwright test --workers=3 --grep-invert '@webgl|workspace-loading[.]spec[.]ts' --output=test-results/i18n/preview
-          T3_CI_PREBUILT=true ./node_modules/.bin/playwright test --workers=1 --output=test-results/i18n/asset-visit asset-visit-webgl.spec.ts
-          ./node_modules/.bin/playwright test --workers=1 --grep-invert @webgl --output=test-results/i18n/modules workspace-loading.spec.ts
-      - name: Check both analytics origins, real accounts and the standalone demo
-        if: matrix.suite == 'public'
-        run: |
-          T3_CI_PREBUILT=true pnpm test:analytics
-          T3_CI_PREBUILT=true pnpm test:accounts
-          pnpm test:demo
-      - name: Exercise the anonymous viewport
-        if: startsWith(matrix.suite, 'chromium-')
-        run: T3_CI_PREBUILT=true pnpm test:anonymous --project=${{ matrix.suite }} --trace=retain-on-failure
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: portable-browser-evidence-${{ matrix.suite }}
-          path: apps/web/test-results/
-          retention-days: 5
-
-  # A failed verifier or incomplete matrix can never satisfy the required check.
-  check:
-    runs-on: ubuntu-latest
-    needs: [local-proof, quality, portable-browser, role-regressions, images]
-    if: always()
-    steps:
-      - run: |
-          case "${{ needs.local-proof.result }}:${{ needs.local-proof.outputs.verified }}" in
-            success:true) expected=skipped ;;
-            skipped:|success:false) expected=success ;;
-            *) exit 1 ;;
-          esac
-          test "${{ needs.quality.result }}" = "$expected"
-          test "${{ needs.portable-browser.result }}" = "$expected"
-          test "${{ needs.role-regressions.result }}" = "$expected"
-          test "${{ needs.images.result }}" = "$expected"
-
-  role-regressions:
-    needs: local-proof
-    if: *hosted
-    # All checks remain gates; independent runners provide role diagnostics sooner.
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - role: admin
-            command: pnpm test:admin
-          - role: owner
-            command: pnpm test:owner
-          - role: owner-webgl
-            command: T3_QA_WEBGL=true pnpm test:owner
-          - role: shared-editor
-            command: pnpm test:shared-editor --project chromium-mobile-narrow --project chromium-mobile-wide --project chromium-desktop
-          # Keep the three viewer shards on independent software renderers.
-          # Playwright partitions the full suite, including future projects.
-          - role: viewer-1
-            command: pnpm test:viewer --shard=1/3
-          - role: viewer-2
-            command: pnpm test:viewer --shard=2/3
-          - role: viewer-3
-            command: pnpm test:viewer --shard=3/3
-          - role: anonymous-webgl
-            command: pnpm test:anonymous:webgl
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: '26.15.1'
-          package-manager-cache: false
-      - run: |
-          node scripts/ci/install-pnpm.mjs "$RUNNER_TEMP/t3-pnpm"
-          echo "$RUNNER_TEMP/t3-pnpm" >> "$GITHUB_PATH"
-      - run: pnpm install --frozen-lockfile --ignore-scripts
-      - run: pnpm --filter @t3-designer/web exec playwright install --with-deps ${{ startsWith(matrix.role, 'viewer-') && '--no-shell' || '--only-shell' }} chromium
-      - run: node ci-webgl.mjs
-        working-directory: apps/web
-      - run: ${{ matrix.command }} --workers=${{ (matrix.role == 'admin' || matrix.role == 'shared-editor') && 2 || 1 }}
-        env:
-          T3_CI_PREBUILT: 'true'
-          NODE_ENV: development
-      - name: Annotate recorded browser failures
-        if: failure()
-        run: node scripts/qa/report-browser-failures.mjs artifacts/qa-global-admin/results.json artifacts/owner-qa/*/results.json artifacts/qa-project-viewer/final/results.json /tmp/t3-shared-editor-report.json apps/web/test-results/anonymous/webgl/results.json
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: role-${{ matrix.role }}-browser-evidence
-          retention-days: 5
-          path: |
-            artifacts/qa-global-admin/browser/
-            artifacts/qa-global-admin/results.json
-            artifacts/owner-qa/*/browser-results/
-            artifacts/owner-qa/*/results.json
-            artifacts/qa-project-viewer/final/results/
-            artifacts/qa-project-viewer/final/results.json
-            /tmp/t3-shared-editor-results/
-            /tmp/t3-shared-editor-report.json
-            apps/web/test-results/anonymous/
+          sh scripts/ci/verify-publication.sh "$SOURCE_SHA"

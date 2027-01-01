@@ -174,8 +174,9 @@ The PostgreSQL check starts an isolated loopback database, runs integration
 tests and restores synthetic PostgreSQL, SQLite and plan data to fresh paths.
 It does not read an installation's database or demonstrate its recoverability.
 The dependency check covers production and the full lockfile. Both web outputs
-must pass their publication audits. The GitHub image jobs save a scan, image
-identity and CycloneDX inventory in `artifacts/security/<target>`. The GitLab
+must pass their publication audits. The [local release runner](workflows/local-validation.md) saves each scan,
+image identity and CycloneDX inventory in
+`artifacts/local-ci/run-*/security/<target>`. The GitLab
 `dependency-inventory` job generates a lockfile inventory without a Docker daemon.
 Download `artifacts/security/workspace.cdx.json` from the exact release job within
 seven days. Compare its resolved components with the release lockfile and

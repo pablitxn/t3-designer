@@ -1,3 +1,3 @@
 # Approved SHA-256 digests of normalized, armored public verification keys.
-# One lowercase digest per line. An empty list requires hosted checks.
-# See docs/workflows/local-validation.md before adding a signer.
+# Review certificate updates before publishing. See docs/workflows/local-validation.md.
+c70cccd3c296e0c8d7c1ac6cd5ea28211a5743149675e5dc051aafe23bfd29bc

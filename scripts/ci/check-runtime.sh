@@ -11,7 +11,9 @@ scanner='aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7
 report=${T3_SECURITY_REPORT_DIR:-artifacts/security}/$target
 mkdir -p "$report"
 report=$(cd "$report" && pwd)
-scratch=$(mktemp -d)
+# Keep the scanner's bind mounts under the shared report directory. Docker
+# Desktop cannot always mount the host's per-user temporary directory.
+scratch=$(mktemp -d "$report/.scan-XXXXXXXX")
 trap 'rm -rf "$scratch"' EXIT
 if [ "$#" = 1 ]; then
   if [ "$target" = api ]; then
@@ -47,7 +49,10 @@ scanner_run() {
     --env HOME=/tmp --env TRIVY_DISABLE_TELEMETRY=true "$@"
 }
 scanner_run -v "$cache:/cache" "$scanner" image --cache-dir /cache --download-db-only --no-progress
-docker image save --output "$scratch/image.tar" "$id"
+docker image save --platform linux/amd64 --output "$scratch/image.tar" "$id"
+# The scanner runs without privileges. The enclosing scratch directory stays
+# private even when the host and Docker VM map file owners differently.
+chmod 0444 "$scratch/image.tar"
 # Docker may name a manifest index, while Trivy reports the selected image's
 # config digest. Read it directly from the same immutable export that we scan.
 tar -xOf "$scratch/image.tar" manifest.json > "$report/manifest.json"

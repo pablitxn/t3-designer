@@ -47,3 +47,30 @@ content. Use the concise fallback below if unavailable; do not install copies.
   limits, pre-existing failures and remaining gaps in an English audit report.
 - Keep language edits scoped and preserve behavior. Do not relax validation gates
   or change branch protection, credentials or security settings for this work.
+
+## Local validation and publication
+
+- Optimize for a short edit-to-feedback loop. Run the smallest relevant tests
+  locally after each change. For room geometry, fitted furniture, kitchen
+  fixtures and walkthroughs, start with `pnpm test:layout`. Run the affected
+  browser scenarios when behavior changes.
+- Before publishing, read [Local release validation](docs/workflows/local-validation.md).
+  Check one clean candidate locally with `pnpm ci:local --sign`. Keep the
+  build, browser, recovery, inventory and image checks together. Reuse a
+  valid result for the exact commit instead of restarting the same suites
+  in CI or on another forge. Never sign a partial run.
+- Keep hosted checks short. Verify the signed result and the publication
+  boundary. Preserve dependency inventory, protected branches, required
+  reviews and release controls. Missing or invalid evidence blocks release.
+  Never skip CI, force-push or lower coverage to meet a latency target.
+- For an authorized publication, verify the live tips first. Send the same
+  tested commit and its receipt to both application remotes. Prefer a single
+  fast-forward when permitted. Avoid separate merge commits on each forge.
+  If a tip moves, reconcile the source and validate the resulting commit.
+- Verify the final SHA and check outcomes on both remotes. Fast-forward
+  the clean local default branch and other authorized clean checkouts.
+  Preserve unrelated and uncommitted work. Report divergences explicitly.
+- Keep deployment separate from source synchronization. Only promote an
+  authorized release after matching its private report to the checked
+  images and verifying the final registry digests. Report local, published,
+  deployed and runtime-verified states separately.

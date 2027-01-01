@@ -11,7 +11,7 @@ export type Task = {
   env?: NodeJS.ProcessEnv
 }
 
-// Match the hosted test selections. Roles that own a real API need separate
+// Keep the full release coverage. Roles that own a real API need separate
 // ports and their own disposable data.
 const playwright = ['./node_modules/.bin/playwright', 'test']
 export const fastCases = ['--grep-invert', '@webgl|workspace-loading[.]spec[.]ts']
@@ -89,7 +89,11 @@ export async function runTask(task: Task, output: string, env: NodeJS.ProcessEnv
       child.once('error', fail)
       child.once('close', (code, signal) => {
         if (code === 0) done()
-        else fail(new Error(task.name + ' failed (' + (signal ?? code) + '). See ' + path))
+        else {
+          const error = new Error(task.name + ' failed (' + (signal ?? code) + '). See ' + path)
+          console.error(error.message)
+          fail(error)
+        }
       })
     })
   } finally { closeSync(fd) }

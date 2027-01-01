@@ -1,6 +1,6 @@
 # CI and test performance audit
 
-For the current commands, local proof requirements and hosted fallback, see
+For the current commands, local proof requirements and remote verification, see
 [Local release validation](local-validation.md). The measurements below describe
 the earlier hosted workflow.
 

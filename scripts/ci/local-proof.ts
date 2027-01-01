@@ -46,8 +46,8 @@ export function assertProof(tag: string, sha: string, verification: string, now:
   return digest
 }
 
-// A push variable can select the path, but must never choose its own signer.
-// Keep key identities out of Git and review the public key digest separately.
+// The public certificate and its pin are checked in. An environment variable
+// or push option cannot substitute a key from the runner's personal keyring.
 export function approvedKey(publicKey: string, pins: string) {
   const key = publicKey.trim().replaceAll('\r\n', '\n')
   if (!key.startsWith('-----BEGIN PGP PUBLIC KEY BLOCK-----') || key.includes('PRIVATE KEY') || key.length > 65536
@@ -57,8 +57,13 @@ export function approvedKey(publicKey: string, pins: string) {
 
 // Choose the signing identity from the reviewed certificate. Do not silently
 // fall back to another personal key after running the whole suite.
-export function signingKey(sha: string, publicKey: string) {
-  const key = approvedKey(publicKey, git('show', sha + ':scripts/ci/local-signers.txt'))
+export function releaseKey(sha: string) {
+  if (!/^[a-f0-9]{40}$/.test(sha)) throw new Error('Invalid source revision')
+  return approvedKey(git('show', sha + ':scripts/ci/local-signer.asc'), git('show', sha + ':scripts/ci/local-signers.txt'))
+}
+
+export function signingKey(sha: string) {
+  const key = releaseKey(sha)
   const keys = execFileSync('gpg', ['--batch', '--no-options', '--with-colons', '--show-keys'],
     { ...gitOptions, input: key + '\n' }).split('\n')
   const fingerprint = keys.find(line => line.startsWith('fpr:'))?.split(':')[9]
@@ -69,9 +74,9 @@ export function signingKey(sha: string, publicKey: string) {
   return fingerprint
 }
 
-export function verifyLocal(sha: string, publicKey: string) {
+export function verifyLocal(sha: string) {
   if (head() !== sha) throw new Error('Checkout does not match the requested revision')
-  const key = approvedKey(publicKey, git('show', sha + ':scripts/ci/local-signers.txt'))
+  const key = releaseKey(sha)
   const ref = 'refs/tags/' + proofTag(sha)
   const tagId = git('rev-parse', '--verify', ref + '^{tag}')
   const tag = git('cat-file', 'tag', tagId)
@@ -91,7 +96,7 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
   const report = first === '--commit' ? undefined : first
   const sha = first === '--commit' ? second : report ? head() : process.env.CI_COMMIT_SHA
   if (!sha || extra.length || (second && first !== '--commit')) throw new Error('Expected a CI revision or local release report')
-  const digest = verifyLocal(sha, process.env.T3_LOCAL_CI_PUBLIC_KEY ?? '')
+  const digest = verifyLocal(sha)
   if (report && sha256(readFileSync(report, 'utf8')) !== digest) throw new Error('The local image report has changed')
   console.log('Verified local checks for', sha, 'report SHA-256', digest)
 }

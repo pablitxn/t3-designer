@@ -43,12 +43,11 @@ async function main() {
   const sha = head()
   assertClean(sha)
   const ref = proofTag(sha)
-  const key = process.env.T3_LOCAL_CI_PUBLIC_KEY ?? ''
   if (flags.includes('--sign') && git('tag', '--list', ref)) {
-    console.log('Already verified', sha, 'report SHA-256', verifyLocal(sha, key))
+    console.log('Already verified', sha, 'report SHA-256', verifyLocal(sha))
     return
   }
-  const signer = flags.includes('--sign') ? signingKey(sha, key) : undefined
+  const signer = flags.includes('--sign') ? signingKey(sha) : undefined
   const env = cleanEnvironment()
   const policy = join(git('rev-parse', '--path-format=absolute', '--git-common-dir'), 'privacy-guard/policy.json')
   if (!env.T3_PRIVACY_POLICY_FILE && existsSync(policy)) env.T3_PRIVACY_POLICY_FILE = policy
@@ -87,7 +86,7 @@ async function main() {
     writeFileSync(join(output, 'release.json'), report, { mode: 0o600 })
     if (signer) {
       execFileSync('git', ['-c', 'gpg.format=openpgp', 'tag', '--local-user', signer, '-m', proofMessage(sha, report), ref, sha], { stdio: 'inherit' })
-      if (verifyLocal(sha, key) !== sha256(report)) throw new Error('The signed report does not match the local result')
+      if (verifyLocal(sha) !== sha256(report)) throw new Error('The signed report does not match the local result')
       console.log('Created local signed tag', ref)
     }
     console.log('Local checks passed. No remote refs, images or deployments were published.')

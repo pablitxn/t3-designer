@@ -28,8 +28,7 @@ Run these commands from the repository root.
 
 Keep Playwright configurations in [apps/web](../apps/web/) so that server
 commands and evidence directories resolve as before. Use the same config,
-environment and project filters as [GitHub CI](../.github/workflows/ci.yml)
-or [GitLab CI](../.gitlab-ci.yml). Append `--list --reporter=list` to a
+environment and project filters as the [local browser runner](../scripts/ci/browser.ts). Append `--list --reporter=list` to a
 Playwright command to inspect its cases. The two `.browser.ts` files use
 different runners. Check the command before moving a file.
 
@@ -45,9 +44,10 @@ state isolated between tests. To check for order dependencies, also run
 from the repository root. Replace `web` with `scene-schema` for that suite.
 The API tests still run in separate processes.
 
-## Reproduce the CI browser runs
+## Reproduce the release browser runs
 
-The normal local commands start their own servers. To reproduce a CI preview,
+Run `pnpm ci:browser` to build both previews and exercise all browser groups.
+The normal local commands start their own servers. To reproduce one preview,
 run the build and its tests from the same checkout. Rebuild after source or
 asset changes. Both preview directories live outside the publishable demo.
 
@@ -73,9 +73,10 @@ With `GITLAB_CI=true`, `CI=true` and `T3_CI_PREBUILT=true`, collaboration
 cases tagged `@non3d` use the existing WebGL fallback. Leave rendering
 checks untagged. All other runs keep the normal rendering path, including
 the explicit fallback scenarios. When upgrading Playwright, update both
-package manifests, the lockfile and the GitLab browser image digest together.
+package manifests, the lockfile and the local Chromium installation together.
 
-See the [CI timing audit](../docs/workflows/ci-performance.md) for measurements,
+See [local release validation](../docs/workflows/local-validation.md) for
+publication and the historical [CI timing audit](../docs/workflows/ci-performance.md) for measurements,
 cache boundaries and coverage limits.
 
 ## Local evaluations

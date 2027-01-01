@@ -1,14 +1,14 @@
-stages: [quality, browser]
+stages: [quality]
 
-variables:
-  GIT_DEPTH: "0"
-  # Keep the default small. CPU-intensive jobs specify their own limits.
-  KUBERNETES_CPU_LIMIT: "1"
-  KUBERNETES_HELPER_CPU_LIMIT: "250m"
-  KUBERNETES_MEMORY_LIMIT: "2Gi"
-  NODE_COMPILE_CACHE: "/tmp/t3-node-compile"
-  FF_USE_FASTZIP: "true"
-  ARTIFACT_COMPRESSION_LEVEL: fastest
+workflow:
+  rules:
+    # The receipt is published atomically with the tested branch.
+    - if: '$CI_COMMIT_TAG =~ /^local-ci\/[a-f0-9]{40}$/'
+      when: never
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS && $CI_PIPELINE_SOURCE == "push"'
+      when: never
+    - if: '$CI_COMMIT_BRANCH || $CI_COMMIT_TAG'
 
 default:
   interruptible: true
@@ -16,92 +16,24 @@ default:
     max: 1
     when: runner_system_failure
 
-workflow:
-  rules:
-    # A signed receipt travels with a branch push. It is never a release tag.
-    - if: '$CI_COMMIT_TAG =~ /^local-ci\/[a-f0-9]{40}$/'
-      when: never
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-    - if: '$CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS && $CI_PIPELINE_SOURCE == "push"'
-      when: never
-    - if: '$CI_COMMIT_BRANCH'
-    - if: '$CI_COMMIT_TAG'
-
+# The installation can extend these templates to select its runners.
 .node:
   image: node:26.15.1-bookworm@sha256:46b1474ea201f33d5e7e48161021d9951de265d886ec0e638ebfb430ac3e84be
-  before_script:
-    - node scripts/ci/install-pnpm.mjs /tmp/t3-pnpm
-    - export PATH="/tmp/t3-pnpm:$PATH"
-    - pnpm install --frozen-lockfile --ignore-scripts
 
-# An opt-in selects verification, never success. A missing, invalid or stale
-# signature fails the pipeline. Keep inventory and fork checks independent.
-verified-local:
-  extends: .node
-  stage: quality
-  rules:
-    - if: &local_checks >-
-        ($CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $T3_LOCAL_CI == "1") ||
-        ($T3_LOCAL_CI_PUBLIC_KEY && $CI_COMMIT_MESSAGE =~ /(^|\n)Local-Validation: required(\n|$)/ &&
-        (($CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH) ||
-        ($CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_SOURCE_PROJECT_ID == $CI_PROJECT_ID &&
-        $CI_MERGE_REQUEST_PROJECT_ID == $CI_PROJECT_ID && $CI_MERGE_REQUEST_EVENT_TYPE == "detached")))
-  before_script: []
-  script:
-    - git show-ref --verify --quiet "refs/tags/local-ci/$CI_COMMIT_SHA" || git fetch --no-tags origin "refs/tags/local-ci/$CI_COMMIT_SHA:refs/tags/local-ci/$CI_COMMIT_SHA"
-    - node scripts/ci/local-proof.ts
-    - node scripts/audit/audit_public_history.mjs "refs/tags/local-ci/$CI_COMMIT_SHA"
-    - node scripts/audit/audit_public_artifacts.mjs
-    - node scripts/audit/audit_english.mjs
-
-quality:
-  extends: .node
-  stage: quality
-  rules: &hosted_checks
-    - if: *local_checks
-      when: never
-    - when: on_success
-  variables:
-    KUBERNETES_CPU_LIMIT: "2"
-  # Only Turbo's small, input-hashed checks travel between pods. The
-  # publication audits and browser scenarios always run on the current tip.
-  cache:
-    key:
-      prefix: checks-$CI_COMMIT_REF_PROTECTED-$CI_COMMIT_REF_SLUG
-      files: [.gitlab-ci.yml, pnpm-lock.yaml]
-    paths: [.turbo/checks/]
-  script:
-    - python3 --version
-    - mkdir -p .turbo/checks .turbo/cache
-    - cp -R .turbo/checks/. .turbo/cache/
-    - pnpm audit:dependencies
-    - pnpm audit:history
-    - pnpm audit:english
-    - pnpm check
-    # Keep the audited demo produced by check intact for publication.
-    - pnpm build:full --outDir artifacts/ci-full
-    - pnpm audit:full
-    # Do not transfer the large demo archive twice. Keep complete cache
-    # records together, including the manifest and metadata for each hash.
-    - |
-      for archive in .turbo/cache/*.tar.zst; do
-        [ -f "$archive" ] || continue
-        [ "$(stat -c %s "$archive")" -lt 1048576 ] || continue
-        cp "$archive" "${archive%.tar.zst}"-*.json .turbo/checks/
-      done
-  artifacts:
-    paths: [apps/web/dist/]
-    expire_in: 7 days
-
-# Keep the scanner separate from the Node setup so an installation can route
-# each image to a compatible runner without changing the checks.
 .inventory:
   image:
     name: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
     entrypoint: [""]
 
-# The portable Kubernetes runner has no Docker socket. Inventory the lockfile
-# here. Runtime scanning runs on the Docker runner and again before promotion.
+verified-local:
+  extends: .node
+  stage: quality
+  variables:
+    GIT_DEPTH: "0"
+  timeout: 5 minutes
+  script:
+    - sh scripts/ci/verify-publication.sh "$CI_COMMIT_SHA"
+
 dependency-inventory:
   extends: .inventory
   stage: quality
@@ -112,127 +44,7 @@ dependency-inventory:
     - trivy fs --offline-scan --include-dev-deps --no-progress --scanners vuln --format cyclonedx --output artifacts/security/workspace.cdx.json pnpm-lock.yaml
     - test -s artifacts/security/workspace.cdx.json
   artifacts:
-    # Keep the original file downloadable for release verification as well as report ingestion.
     paths: [artifacts/security/workspace.cdx.json]
     reports:
       cyclonedx: artifacts/security/workspace.cdx.json
     expire_in: 7 days
-
-.browser:
-  extends: .node
-  rules: *hosted_checks
-  # Match @playwright/test in both manifests. Includes full Chromium for
-  # viewer, the headless shell for the other suites and their OS libraries.
-  image: mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
-  stage: browser
-  needs:
-    - job: quality
-      artifacts: false
-    - job: dependency-inventory
-      artifacts: false
-  # Balance the two runner slots by measured elapsed time. Each job keeps one
-  # Playwright worker and disposable shards within the original memory limit.
-  resource_group: browser-$CI_COMMIT_REF_SLUG-$BROWSER_LANE
-  variables:
-    KUBERNETES_CPU_LIMIT: "2"
-    # Only quality scans Git history. Browser jobs test this revision.
-    GIT_DEPTH: "1"
-    MALLOC_ARENA_MAX: "2"
-    RAYON_NUM_THREADS: "1"
-    # Leave CPU for the browser, API and compositor during software rendering.
-    LIBGL_ALWAYS_SOFTWARE: "true"
-    GALLIUM_DRIVER: "llvmpipe"
-    LP_NUM_THREADS: "1"
-  before_script:
-    - !reference [.node, before_script]
-    - cd apps/web
-    # One worker alone still retains a long-lived browser and dev server.
-    # Run sequential shards in fresh processes and keep each shard's evidence.
-    - |
-      run_shards() {
-        suite=$1
-        total=$2
-        shift 2
-        part=1
-        while [ "$part" -le "$total" ]; do
-          echo "Running $suite shard $part/$total"
-          case "$suite" in
-            fast) output="test-results/i18n/$part" ;;
-            ui|webgl) output="test-results/anonymous/$suite-$part/browser" ;;
-            *) output="../../artifacts/ci-browser/$suite/$part" ;;
-          esac
-          T3_ANONYMOUS_RUN_DIR="$PWD/test-results/anonymous/$suite-$part" \
-          T3_ADMIN_EVIDENCE_DIR="../../artifacts/qa-global-admin/$part" \
-          T3_QA_REPORT="../../artifacts/ci-browser/shared-editor/$part/results.json" \
-          T3_VIEWER_EVIDENCE_DIR="../../artifacts/qa-project-viewer/$part" \
-          ./node_modules/.bin/playwright test --workers=1 --shard="$part/$total" --output="$output" "$@" || return 1
-          part=$((part + 1))
-        done
-      }
-  artifacts:
-    when: always
-    paths:
-      - apps/web/test-results/
-      - artifacts/ci-browser/
-    expire_in: 1 day
-
-browser:
-  extends: .browser
-  variables:
-    BROWSER_LANE: interaction
-  script:
-    - ./node_modules/.bin/vite build --mode full --outDir artifacts/ci-full
-    - T3_CI_PREBUILT=true run_shards fast 8 --grep-invert '@webgl|workspace-loading[.]spec[.]ts'
-    - T3_CI_PREBUILT=true ./node_modules/.bin/playwright test --workers=1 --output=test-results/i18n/asset-visit asset-visit-webgl.spec.ts
-    # These two tests intercept individual .tsx requests from the dev server.
-    - T3_CI_PREBUILT=false ./node_modules/.bin/playwright test --workers=1 --grep-invert @webgl --output=test-results/i18n/modules workspace-loading.spec.ts
-
-browser:public:
-  extends: .browser
-  variables:
-    BROWSER_LANE: presentation
-  script:
-    - ./node_modules/.bin/vite build --mode full --outDir artifacts/ci-full
-    - T3_CI_PREBUILT=true ./node_modules/.bin/playwright test --workers=1 --config playwright.analytics.config.ts
-    - T3_CI_PREBUILT=true node --run test:accounts
-    - ./node_modules/.bin/playwright test --config playwright.demo.config.ts
-    # Passing traces are duplicated in HTML reports and can exceed the artifact quota.
-    - T3_CI_PREBUILT=true run_shards ui 3 --trace=retain-on-failure anonymous.spec.ts anonymous-details.spec.ts --config playwright.anonymous.config.ts
-
-browser:webgl:
-  extends: .browser
-  variables:
-    BROWSER_LANE: presentation
-  script:
-    - node ci-webgl.mjs
-    - T3_ANONYMOUS_WEBGL=1 T3_CI_PREBUILT=true run_shards webgl 3 anonymous-webgl.spec.ts --config playwright.anonymous.config.ts
-
-browser:management:
-  extends: .browser
-  variables:
-    BROWSER_LANE: presentation
-  script:
-    - node ci-webgl.mjs
-    - export T3_CI_PREBUILT=true NODE_ENV=development
-    - run_shards admin 3 --config playwright.admin.config.ts
-    # Each project has its own disposable API and only needs its own users.
-    - |
-      for project in chromium-touch-360 chromium-touch-430 chromium-desktop; do
-        T3_QA_OWNER_PROFILE="${project##*-}" ./node_modules/.bin/playwright test \
-          --config playwright.owner.config.ts --project="$project" --workers=1 \
-          --output="../../artifacts/ci-browser/owner/$project" || exit 1
-      done
-    - T3_QA_WEBGL=true run_shards owner-webgl 3 --config playwright.owner.config.ts
-
-browser:collaboration:
-  extends: .browser
-  variables:
-    BROWSER_LANE: interaction
-  script:
-    - node ci-webgl.mjs
-    - export T3_CI_PREBUILT=true NODE_ENV=development
-    - run_shards shared-editor 3 --config playwright.shared-editor.config.ts --project chromium-mobile-narrow --project chromium-mobile-wide --project chromium-desktop
-    - run_shards viewer 3 --config playwright.viewer.config.ts
-
-# Image publishing and production promotion are operator workflows. This public
-# pipeline has no required runner tags, private includes or deployment secrets.

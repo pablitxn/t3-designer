@@ -339,6 +339,9 @@ verification and the production build. It does not require Blender or MCP.
 | `pnpm local:up` | Start the optional Docker backend stack |
 | `pnpm build:demo` / `pnpm build:full` | Build the static demo / frontend with backend features |
 | `pnpm test` | Run package, script and Python tests |
+| `pnpm test:layout` | Check rooms, fixtures and walkthroughs during editing |
+| `pnpm ci:browser` | Run the complete browser selection on local previews |
+| `pnpm ci:local --plan` | Inspect the [local release workflow](docs/workflows/local-validation.md) |
 | `pnpm scene:verify` | Check tracked snapshots without writing |
 | `pnpm test:e2e:fast` | Browser flows excluding `@webgl`, with one worker |
 | `pnpm test:e2e:webgl` | WebGL rendering and input checks, with one worker |
