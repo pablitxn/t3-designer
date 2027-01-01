@@ -57,9 +57,11 @@ content. Use the concise fallback below if unavailable; do not install copies.
 - Before publishing, read [Local release validation](docs/workflows/local-validation.md).
   Use `pnpm ci:local --sign` on the clean publication commit. It runs only
   affected groups and reuses matching signed evidence from a local ancestor.
-  Inspect `pnpm ci:local --plan` when the scope is unclear. Keep the private
-  reports and caches between edits. Avoid running the full browser suite,
-  database recovery and every image check again for a small change.
+  Inspect `pnpm ci:local --plan` when the scope is unclear. Prefer the
+  trusted checkout that already holds the private reports and caches.
+  Sign once per candidate. An unsigned diagnostic run cannot seed reuse.
+  Avoid running the full browser suite, database recovery and every
+  image check again for a small change.
 - Keep the input map in [impact.ts](scripts/ci/impact.ts) aligned with new
   imports, fixtures, features and test suites. Include every consumer of a
   shared input. Use `--full` for uncertain dependencies. Missing, stale or

@@ -67,6 +67,21 @@ source commit. Repeated edits cannot keep a stale result alive.
 Unsigned reports are diagnostic only. Keep the private `artifacts/local-ci`
 directory available in the checkout used for publication. Never commit it.
 
+### If a small edit selects every group
+
+Check `pnpm ci:local --plan` before starting the run. A plan with no
+verified baseline can mean the checkout lacks the prior private report
+or its matching signed Git tag. A new worktree has its own ignored files
+even when it shares Git tags. Prefer validating in the existing trusted
+checkout on the same host after reconciling its clean branch. Never
+overwrite another task's changes to do this.
+
+If the plan found a baseline, review the changed paths, the toolchain
+and the age of the checks. The group count describes the inputs covered
+by signed results. It excludes the publication audits and does not
+predict elapsed time. One 3D suite can take longer than several file
+checks combined. Let the runner refresh anything it cannot verify.
+
 A new feature can introduce a dependency across an existing group boundary.
 Update the input map and its tests in the same change. When in doubt, use
 `pnpm ci:local --full --sign` before signing a new commit. Existing signed
@@ -104,15 +119,17 @@ Logs, inventories and image IDs stay under
 
 For a trusted change, reconcile both main branches and review the final diff
 before running any code with access to local tools. Run the tests on one
-clean candidate. The following example assumes that both aliases point to
-the intended application repositories and allow a fast-forward to main.
+clean candidate. For an authorized publication, the push command checks
+both remote tips itself before writing. Run the following only after
+confirming both aliases and permission to fast-forward both main branches.
 
 ```sh
-pnpm ci:local --sign
-pnpm ci:sync origin gh
-# Only after authorization to update both main branches
-pnpm ci:sync --push origin gh
+pnpm ci:local --sign && pnpm ci:sync --push origin gh
 ```
+
+Retry the same command after an interrupted push. A current signed
+receipt for the same commit skips validation and the sync command checks
+which remote still needs an update.
 
 The signing step requires GnuPG and access to the authorized operator's
 signing key. The public verification [certificate](../../scripts/ci/local-signer.asc)
