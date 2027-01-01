@@ -10,6 +10,10 @@ import { findBaseline, finishReport, requiredGroups, type Image } from './releas
 import { configDigest } from './check-image.ts'
 
 const pnpm = (name: string): Task => ({ name, command: ['pnpm', name] })
+// Match the hosted checks. The disposable clone can have no node_modules
+// when all installed-package tasks have matching signed evidence.
+const history: Task = { name: 'audit:history', command: ['node', 'scripts/audit/audit_public_history.mjs'] }
+const english: Task = { name: 'audit:english', command: ['node', 'scripts/audit/audit_english.mjs'] }
 const links: Task = { name: 'test:links', command: ['node', '--test', 'tests/integration/scripts/documentation.test.ts'] }
 
 // Only the isolated release checkout runs the UI and software WebGL servers
@@ -46,7 +50,7 @@ export function releaseLanes(output: string, workers: number, collaborationWorke
     .map(target => ({ name: 'image-' + target, command: ['sh', 'scripts/ci/check-runtime.sh', target] }))
   // The longest groups start first. Never share a port or scanner archive.
   const prepare = [
-    [pnpm('audit:history'), pnpm('audit:english'), ...(!required.has('check') ? [links] : [])],
+    [history, english, ...(!required.has('check') ? [links] : [])],
     ...selectedTasks([[pnpm('audit:dependencies'), pnpm('check')], [pnpm('test:postgres')]], required),
   ]
   const preview = focused ? [[fullBuild]] : []

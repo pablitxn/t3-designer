@@ -26,6 +26,8 @@ test('documentation runs the publication checks without installing or rebuilding
   assert.deepEqual([...changes], [])
   const tasks = plan(changes)
   assert.deepEqual(tasks.map(t => t.name), ['audit:history', 'audit:english', 'test:links'])
+  assert.deepEqual(tasks[0].command, ['node', 'scripts/audit/audit_public_history.mjs'])
+  assert.deepEqual(tasks[1].command, ['node', 'scripts/audit/audit_english.mjs'])
   assert.deepEqual(tasks.at(-1)?.command, ['node', '--test', 'tests/integration/scripts/documentation.test.ts'])
 })
 
