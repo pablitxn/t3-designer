@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { assetConfiguration, type Asset } from '@t3-designer/asset-schema'
 import { orientedDimensions, type ProjectSnapshot } from '@t3-designer/scene-schema'
 import type { Group } from 'three'
-import { EditorScene } from '../../editor/EditorScene'
+import { EditorViewport } from '../../editor/EditorViewport'
 import { getActiveArchitecture, selectLayout } from '../../editor/model'
 import { modelOrientation } from '../../lib/asset-versions'
 import { WebGLGuard } from '../WebGLGuard'
@@ -113,7 +113,7 @@ function DesignTrial({ scene, id, attachmentId, asset, model, trial, setTrial }:
       </select>
     </label>
     <div className="visit-canvas">
-      <EditorScene scene={current} mode="3d" projectId={id} editable={false} selectedId={null} snap={0} lighting="studio"
+      <EditorViewport scene={current} mode="3d" projectId={id} editable={false} selectedId={null} snap={0} lighting="studio"
         onMove={ignore} onSelect={ignore} focus={overview ? undefined : focus ?? undefined} visitPreview={preview} />
       {position && <div className="visit-canvas-tools">
         <button type="button" onClick={() => setOriginal(!original)} aria-pressed={original}>

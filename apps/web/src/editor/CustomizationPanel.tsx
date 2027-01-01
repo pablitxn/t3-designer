@@ -5,7 +5,7 @@ import { MAX_DESIGN_LIGHTS, defaultDesignCustomization, type Fixture, type Proje
 import { useLocale } from '../i18n/useLocale'
 import { useUnits } from '../lib/useUnits'
 import { roomLabel } from '../i18n/workspace-labels'
-import { roomFinish } from '../materials/surfaces'
+import { roomFinish } from '../materials/floor-finish'
 import { customizationCopy, type CustomizationCopy } from './customization-copy'
 import { addFixedLight, pointInPolygon, removeFixedLight, setFixtureLight, updateCustomization, updateFixedLight } from './model'
 

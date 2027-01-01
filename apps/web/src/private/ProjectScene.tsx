@@ -28,7 +28,7 @@ import { ApartmentSurfaces } from '../components/ApartmentSurfaces'
 import { Staircase } from '../components/Staircase'
 import { DesignEnvelope, DesignLighting, LightEmitter } from '../components/DesignLighting'
 import { activeFixtureLightIds, fixtureLight } from '../lib/design-lighting'
-import { roomFinish } from '../materials/surfaces'
+import { roomFinish } from '../materials/floor-finish'
 import { projectContextShape } from './project-context-shape'
 import { contextBuildingVolumes, projectContextCutaways, type ContextCutaway } from './project-context-cutaway'
 

@@ -5,6 +5,7 @@ import type { StorageControl } from './useStorageControl'
 
 export function StorageLift({ model, clip, open, onState }: StorageControl & { model: Object3D; clip: AnimationClip }) {
   const active = useRef<AnimationAction | null>(null)
+  const gl = useThree(state => state.gl)
   const invalidate = useThree(state => state.invalidate)
   const reducedMotion = useMemo(() => window.matchMedia('(prefers-reduced-motion: reduce)'), [])
   useEffect(() => {
@@ -20,11 +21,13 @@ export function StorageLift({ model, clip, open, onState }: StorageControl & { m
       mixer.stopAllAction()
       mixer.uncacheRoot(model)
       onState(null)
+      gl.shadowMap.needsUpdate = true
       invalidate()
     }
-  }, [model, clip, invalidate, onState])
+  }, [model, clip, gl, invalidate, onState])
   useEffect(() => { invalidate() }, [invalidate, open])
-  useFrame(({ gl }, delta) => {
+  // Flag moving casters before ShadowOnly checks the current frame.
+  useFrame((_, delta) => {
     const action = active.current
     const target = open ? clip.duration : 0
     if (!action || action.time === target) return
@@ -35,6 +38,6 @@ export function StorageLift({ model, clip, open, onState }: StorageControl & { m
     action.getMixer().update(0)
     gl.shadowMap.needsUpdate = true
     if (action.time !== target) invalidate()
-  })
+  }, -1)
   return null
 }

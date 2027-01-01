@@ -1,5 +1,9 @@
 import { expect, test } from '@playwright/test'
 
+// Match the exact module in the dev server and the hashed production script.
+const modelModule = /\/AssetModelPreview(?:\.tsx|-[\w-]+\.js)(?:\?.*)?$/
+const apartmentModule = /\/ApartmentExplorer(?:\.tsx|-[\w-]+\.js)(?:\?.*)?$/
+
 test('focusing the model tab warms only the viewer and leaves the image in place', async ({ page }) => {
   const requests: string[] = []
   const errors: string[] = []
@@ -9,7 +13,7 @@ test('focusing the model tab warms only the viewer and leaves the image in place
   const preview = page.locator('.public-asset-gallery .workshop-preview')
   const model = page.locator('.public-asset-gallery .workshop-preview-tabs button').last()
   await expect(preview.locator('img')).toBeVisible()
-  const imports = () => requests.filter(url => url.endsWith('/AssetModelPreview.tsx'))
+  const imports = () => requests.filter(url => modelModule.test(url))
   expect(imports()).toHaveLength(0)
   await model.focus()
   await expect.poll(imports).toHaveLength(1)
@@ -28,7 +32,6 @@ test('late workspace imports cannot replace a newer route or mount a hidden scen
   page.on('request', request => requests.push(new URL(request.url()).pathname))
   let release!: () => void
   const blocked = new Promise<void>(resolve => { release = resolve })
-  const apartmentModule = '**/components/ApartmentExplorer.tsx*'
   await page.route(apartmentModule, async route => {
     await blocked
     await route.continue()
@@ -56,7 +59,7 @@ test('late workspace imports cannot replace a newer route or mount a hidden scen
   await page.goForward()
   await expect(page.locator('.public-asset-gallery')).toBeVisible()
   await expect(page.locator('.apartment-viewer')).toHaveCount(0)
-  expect(requests.filter(url => url.endsWith('/ApartmentExplorer.tsx'))).toHaveLength(1)
+  expect(requests.filter(url => apartmentModule.test(url))).toHaveLength(1)
   expect(requests.filter(url => url.startsWith('/api/'))).toEqual(['/api/me'])
   expect(errors).toEqual([])
 })

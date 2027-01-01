@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { preloadWorkspacePage } from './workspace-pages'
+import { allowPrefetch, preloadWorkspacePage } from './workspace-pages'
 import { goTo } from './api'
 import { getPrivateCopy } from './copy'
 import { button } from './ui'
@@ -8,7 +8,7 @@ import { WorkspaceIcon } from './WorkspaceIcon'
 export function RouteLink({ href, children, className = button, current = false, title, 'aria-label': label }: {
   href: string; children: ReactNode; className?: string; current?: boolean; title?: string; 'aria-label'?: string
 }) {
-  const preload = () => preloadWorkspacePage(href)
+  const preload = () => { if (allowPrefetch()) preloadWorkspacePage(href) }
   return <a onPointerEnter={preload} onFocus={preload} href={href} title={title} aria-label={label} className={className} aria-current={current ? 'page' : undefined} onClick={event => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
     event.preventDefault()

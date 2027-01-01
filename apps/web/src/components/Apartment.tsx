@@ -4,7 +4,7 @@ import { Floor } from './Floor'
 import { ApartmentWalls } from './ApartmentWalls'
 import { Fixtures, type FixtureEditing } from './Fixtures'
 import { ServiceDetails } from './ServiceDetails'
-import { roomFinish } from '../materials/surfaces'
+import { roomFinish } from '../materials/floor-finish'
 import { ApartmentSolarEnvelope } from './ApartmentSolarEnvelope'
 import { printWallSpans } from '../data/demo-decor'
 

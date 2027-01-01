@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Shape, type Texture } from 'three'
 import type { Point2D } from '@t3-designer/scene-schema'
-import { floorSurface, loadOak, type FloorFinish } from '../materials/surfaces'
+import { floorSurface, loadOak } from '../materials/surfaces'
+import type { FloorFinish } from '../materials/floor-finish'
 import { surfaceGeometry } from './surface-geometry'
 import { useVisitMode } from './visit/context'
 

@@ -55,8 +55,10 @@ export function DesignCanvas({ workspace, scene, selected, select, readOnly, ins
     units.formatDimensions([length], 'compact')) : [], [ruler, scene, architecture.survey, room, selectedId, units])
   const active = panel === 'item' && !fixture ? null : panel
   const open = active && active !== 'rooms' && active
-  const side = !!open && open !== 'options'
-  const state: SceneToolState = { grid, room, lines, sheet, zoomLabel, cameraApi, inspecting: side, locked: hand, setRenderer }
+  const state = useMemo<SceneToolState>(() => ({
+    grid, room, lines, sheet, zoomLabel, cameraApi, inspecting: !!open && open !== 'options', locked: hand, setRenderer,
+  }), [grid, room, lines, open, hand])
+  const side = state.inspecting
   const props = { roomId: room, scene, readOnly, apply }
   const labels = { ...d, item: fixture?.label ?? d.item, light: d.lightTitle, partitions: s.partitions }
   const reset = () => { select(null); setPanel(null) }

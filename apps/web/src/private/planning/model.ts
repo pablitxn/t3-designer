@@ -16,9 +16,18 @@ export function parseDecimal(value: string, digits: 2 | 3) {
   return Number.isSafeInteger(scaled) ? scaled : NaN
 }
 
+// A sheet can have 1,500 numeric fields, with just two formats per locale.
+const inputFormats = new Map<string, Intl.NumberFormat>()
+
 export function decimalInput(value: number | null, digits: 2 | 3, locale: Locale) {
   if (value === null) return ''
-  return (value / 10 ** digits).toLocaleString(formattingLocales[locale], { useGrouping: false, maximumFractionDigits: digits })
+  const key = locale + digits
+  let format = inputFormats.get(key)
+  if (!format) {
+    format = new Intl.NumberFormat(formattingLocales[locale], { useGrouping: false, maximumFractionDigits: digits })
+    inputFormats.set(key, format)
+  }
+  return format.format(value / 10 ** digits)
 }
 
 export function moneyFormatter(locale: Locale, currency: HomePlan['currency']) {

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
 import { couchieDimensions, couchieModes, laiaDimensions, laiaModes, laiaUrl } from '@t3-designer/asset-schema'
 import { HomePlanSchema, ProjectSnapshotSchema, type HomePlan, type PlanItem } from '@t3-designer/scene-schema'
-import { currentLayout, inspectItem, openLayouts, selectLayout } from './studio-helpers'
+import { currentLayout, inspectItem, openLayouts, projectDetails, selectLayout } from './studio-helpers'
 import type { Project } from '../../../apps/web/src/private/api'
 
 test.use({ locale: 'es-AR' })
@@ -40,7 +40,13 @@ async function open(page: Page, initial: Partial<Project> = {}, inDesign = false
         writes.push(body.revision)
         if (body.revision !== saved.revision) return route.fulfill({ status: 409, json: { error: 'Conflict' } })
         const scene = body.scene ? ProjectSnapshotSchema.parse(body.scene) : saved.scene
-        saved = { ...saved, revision: saved.revision + 1, planning: HomePlanSchema.parse(body.planning), scene }
+        const planning = body.planning === undefined ? saved.planning : HomePlanSchema.parse(body.planning)
+        saved = { ...saved, revision: saved.revision + 1, notes: body.notes, planning, scene }
+      } else if (request.method() === 'GET') {
+        const etag = `W/"${saved.revision}-${saved.role}-${saved.canViewBudget}"`
+        const headers = { etag, 'cache-control': 'no-store' }
+        if (request.headers()['if-none-match'] === etag) return route.fulfill({ status: 304, headers })
+        return route.fulfill({ headers, json: { project: saved } })
       }
       return route.fulfill({ json: { project: saved } })
     }
@@ -511,6 +517,83 @@ test('The save shortcut commits the focused cell once, previews totals and ignor
   await expect(action(page, 'Guardar cambios')).toBeDisabled()
   await expect.poll(() => server.saved().planning!.items[0].unitCents).toBe(12_241)
   expect(server.writes).toEqual([1, 2])
+  expect(server.errors).toEqual([])
+})
+
+test('successive edits to separate rows preserve prior changes through undo, redo and reload', async ({ page }) => {
+  const first = { ...example, status: 'planned' as const }
+  const server = await open(page, { planning: plan(first, { ...first, id: 'cabinet-b', name: 'Alacena blanca' }) })
+  const price = (index: number) => page.getByRole('textbox', { name: 'P. unitario · ' + index, exact: true })
+  const total = page.locator('.balance strong').first()
+  await price(1).fill('125,45')
+  await price(1).press('Enter')
+  await expect(price(2)).toBeFocused()
+  await price(2).fill('23,75')
+  await expect(total).toContainText('149,2')
+  await price(2).press('Shift+Enter')
+  await expect(price(1)).toBeFocused()
+  await action(page, 'Deshacer').click()
+  await expect(price(1)).toHaveValue('125,45')
+  await expect(price(2)).toHaveValue('320')
+  await action(page, 'Rehacer').click()
+  await expect(total).toContainText('149,2')
+  const saving = page.waitForRequest(request => request.url().endsWith(api) && request.method() === 'PUT')
+  const original = server.saved().scene
+  await save(page)
+  expect(Object.keys((await saving).postDataJSON()).sort()).toEqual(['name', 'notes', 'planning', 'revision'])
+  expect(server.saved().scene).toEqual(original)
+  expect(server.saved().planning?.items.map(item => item.unitCents)).toEqual([12545, 2375])
+  await page.reload()
+  await expect(price(1)).toHaveValue('125,45')
+  await expect(price(2)).toHaveValue('23,75')
+  expect(server.writes).toEqual([1])
+  expect(server.errors).toEqual([])
+})
+
+test('editing notes sends neither the unchanged budget nor the scene and keeps both after reload', async ({ page }) => {
+  const server = await open(page, { planning: plan(example) })
+  const before = server.saved()
+  await projectDetails(page)
+  await page.getByLabel(/^Notas del proyecto/).fill('Revisar el mueble.')
+  await page.keyboard.press('Escape')
+  const saving = page.waitForRequest(request => request.url().endsWith(api) && request.method() === 'PUT')
+  await save(page)
+  expect((await saving).postDataJSON()).toEqual({ revision: 1, name: before.name, notes: 'Revisar el mueble.' })
+  await page.reload()
+  await expect(page.getByRole('textbox', { name: 'P. unitario · 1', exact: true })).toHaveValue('320')
+  expect(server.saved().scene).toEqual(before.scene)
+  expect(server.saved().planning).toEqual(before.planning)
+  expect(server.errors).toEqual([])
+})
+
+test('unchanged focus checks skip the body and a revision deferred by a draft is fetched again', async ({ page }) => {
+  const server = await open(page, { role: 'editor', planning: plan(example) })
+  const price = page.getByRole('textbox', { name: 'P. unitario · 1', exact: true })
+  let checks = 0
+  page.on('request', request => {
+    if (request.method() === 'GET' && request.url().endsWith(api)) checks++
+  })
+  const refresh = async () => {
+    const response = page.waitForResponse(response => response.url().endsWith(api))
+    await page.evaluate(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+      window.dispatchEvent(new Event('focus'))
+    })
+    return (await response).status()
+  }
+  await price.fill('479,55')
+  expect(await refresh()).toBe(304)
+  await expect(price).toBeFocused()
+  server.remoteChange({ planning: plan({ ...example, unitCents: 44_444 }) })
+  expect(await refresh()).toBe(200)
+  await expect(price).toHaveValue('479,55')
+  await price.press('Escape')
+  await expect(price).toHaveValue('320')
+  expect(await refresh()).toBe(200)
+  await expect(price).toHaveValue('444,44')
+  expect(await refresh()).toBe(304)
+  expect(checks).toBe(4)
+  expect(server.writes).toEqual([])
   expect(server.errors).toEqual([])
 })
 

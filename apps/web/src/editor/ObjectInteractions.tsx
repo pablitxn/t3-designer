@@ -64,6 +64,7 @@ export function ObjectInteractions(props: ObjectInteractionProps) {
       const persisted = latest.current.scene.fixtures.find(fixture => fixture.id === current.id)
       if (persisted) current.object.position.fromArray(persisted.position)
       else current.object.position.copy(current.original)
+      if (current.moved) gl.shadowMap.needsUpdate = true
       canvas.style.cursor = current.previousCursor
       const controls = latest.current.controls.current
       if (controls) controls.enabled = current.controlsEnabled
@@ -121,7 +122,9 @@ export function ObjectInteractions(props: ObjectInteractionProps) {
       const z = round(drag.original.z + intersection.z - drag.anchor.z)
       if (!Number.isFinite(x) || !Number.isFinite(z)) return
       drag.moved = true
+      if (drag.object.position.x === x && drag.object.position.z === z) return
       drag.object.position.set(x, drag.original.y, z)
+      gl.shadowMap.needsUpdate = true
       invalidate()
     }
 

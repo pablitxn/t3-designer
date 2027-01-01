@@ -4,6 +4,32 @@ import { foundationAgentFixture, projectPath } from './foundation-agent-fixture'
 
 test.use({ locale: 'es-AR' })
 
+test('opening a ready design loads its selected renderer alongside the editor controls', async ({ page }) => {
+  const server = await foundationAgentFixture(page)
+  server.makeReady()
+  const requests: string[] = []
+  page.on('request', request => requests.push(new URL(request.url()).pathname))
+  let release!: () => void
+  const blocked = new Promise<void>(resolve => { release = resolve })
+  const editor = /\/ApartmentEditor(?:\.tsx|-[\w-]+\.js)(?:\?.*)?$/
+  const fallback = /\/ApartmentFallback(?:\.tsx|-[\w-]+\.js)(?:\?.*)?$/
+  await page.route(editor, async route => {
+    await blocked
+    await route.continue()
+  })
+  const paths = (pattern: RegExp) => requests.filter(path => pattern.test(path))
+  try {
+    await page.goto(projectPath + '#editor', { waitUntil: 'domcontentloaded' })
+    await expect.poll(() => paths(editor)).toHaveLength(1)
+    await expect.poll(() => paths(fallback)).toHaveLength(1)
+    await expect(page.locator('.editor-scene')).toHaveCount(0)
+  } finally { release() }
+  await expect(page.locator('.editor-scene svg')).toBeVisible()
+  expect(paths(fallback)).toHaveLength(1)
+  expect(paths(/\/EditorScene[.-]|\.glb$/)).toEqual([])
+  expect(server.writes).toEqual([])
+})
+
 test('the project list loads editor code on intent and requests private data only on navigation', async ({ page }) => {
   const server = await foundationAgentFixture(page)
   server.makeReady(true)
@@ -29,6 +55,65 @@ test('the project list loads editor code on intent and requests private data onl
   await page.locator('summary').filter({ hasText: 'Planos y fuentes originales' }).click()
   await expect(page.getByRole('link', { name: /planta-baja.png/ })).toBeVisible()
   expect(paths.some(path => path.endsWith('/foundation-agent'))).toBe(false)
+})
+
+test('planning and information skip the renderer and keyboard intent loads only the requested section', async ({ page }) => {
+  const server = await foundationAgentFixture(page)
+  server.makeReady()
+  const paths: string[] = []
+  page.on('request', request => paths.push(new URL(request.url()).pathname))
+  await page.goto(projectPath + '#planning')
+  await expect(page.locator('.paper.planner')).toBeVisible()
+  const renderer = () => paths.filter(path => /\/(EditorScene|ApartmentFallback|Walkthrough|RenovationTour)[.-]|\.glb$/i.test(path))
+  const dossier = () => paths.filter(path => /\/Dossier(?:\.tsx|-[\w-]+\.js)$/.test(path))
+  expect(renderer()).toEqual([])
+  expect(dossier()).toEqual([])
+  const projectReads = () => paths.filter(path => path.startsWith('/api/projects/'))
+  const reads = projectReads()
+  const info = action(page, 'Info')
+  await info.focus()
+  await expect.poll(dossier).toHaveLength(1)
+  await expect(page).toHaveURL(projectPath + '#planning')
+  await expect(page.locator('.paper.planner')).toBeVisible()
+  expect(projectReads()).toEqual(reads)
+  await info.press('Enter')
+  await expect(page).toHaveURL(projectPath + '#info')
+  await expect(page.locator('.studio-main .paper')).toBeVisible()
+  expect(dossier()).toHaveLength(1)
+  expect(renderer()).toEqual([])
+  await action(page, 'Diseño').click()
+  await expect(page.locator('.editor-scene svg')).toBeVisible()
+  expect(paths.some(path => /\/EditorScene[.-]/.test(path))).toBe(false)
+  expect(server.writes).toEqual([])
+})
+
+test('data saver defers optional section code until navigation and reduced motion keeps panels still', async ({ page }) => {
+  const server = await foundationAgentFixture(page)
+  server.makeReady()
+  await page.addInitScript(() => Object.defineProperty(navigator, 'connection', { value: { saveData: true } }))
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const paths: string[] = []
+  page.on('request', request => paths.push(new URL(request.url()).pathname))
+  await page.goto('/app')
+  await page.getByRole('link', { name: 'Casa de Juan', exact: true }).focus()
+  await page.keyboard.press('Tab')
+  expect(paths.some(path => /\/ProjectEditor[.-]/.test(path))).toBe(false)
+  await page.goto(projectPath + '#planning')
+  await expect(page.locator('.paper.planner')).toBeVisible()
+  await action(page, 'Recorrer').focus()
+  await action(page, 'Remodelar').focus()
+  await action(page, 'Info').focus()
+  await action(page, 'Más herramientas').click()
+  const menu = page.getByRole('dialog')
+  await expect(menu).toBeVisible()
+  expect(await menu.evaluate(element => getComputedStyle(element).animationName)).toBe('none')
+  await page.keyboard.press('Escape')
+  await expect(menu).toHaveCount(0)
+  expect(paths.some(path => /\/(Dossier|Walkthrough|RenovationTour|ApartmentEditor)[.-]/.test(path))).toBe(false)
+  await action(page, 'Info').click()
+  await expect(page).toHaveURL(projectPath + '#info')
+  await expect(page.locator('.studio-main .paper')).toBeVisible()
+  expect(paths.some(path => /\/Dossier[.-]/.test(path))).toBe(true)
 })
 
 test('a direct agent link loads the selected workshop and keeps the draft across toggles', async ({ page }) => {

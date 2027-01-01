@@ -1,19 +1,19 @@
 import { RenovationContext, visitProfile, VisitMode } from '../components/visit/context'
 import { FixtureModel } from '../components/FixtureModel'
 import type { StorageControl } from '../components/useStorageControl'
+import { useShadowUpdates } from '../components/useShadowUpdates'
 import { worktopInset, type WorktopInset } from '../lib/worktop'
 import { fittedT3, fixturePose } from '../lib/fixture-sizing'
 import { pendantDrop } from '../lib/pendant-light'
 import { isRiceLamp } from '../lib/rice-paper-lamp'
-import { ArchitecturalDetails } from '../components/ArchitecturalDetails'
+import { ApartmentWalls } from '../components/ApartmentWalls'
 import { ServiceDetails } from '../components/ServiceDetails'
-import { Component, Suspense, useEffect, useMemo, useRef, type ComponentRef, type ReactNode, type RefObject } from 'react'
+import { Component, Suspense, useEffect, useLayoutEffect, useMemo, useRef, type ComponentRef, type ReactNode, type RefObject } from 'react'
 import { Canvas, useThree } from '@react-three/fiber'
 import { Html, OrbitControls } from '@react-three/drei'
 import { apartmentBounds } from '@t3-designer/geometry'
 import { fixtureDimensions, type Fixture, type ProjectSnapshot, type StairGeometry } from '@t3-designer/scene-schema'
 import { Group, PCFShadowMap, PerspectiveCamera } from 'three'
-import { schematicTools } from './ruler-projection'
 import { SceneTools, type SceneToolState } from './SceneTools'
 import { useTranslation } from 'react-i18next'
 import { useResolvedTheme } from '../lib/theme'
@@ -22,13 +22,11 @@ import { Floor } from '../components/Floor'
 import { ApartmentSurfaces } from '../components/ApartmentSurfaces'
 import { Staircase } from '../components/Staircase'
 import { Wall } from '../components/Wall'
-import { FloorPlanFallback } from '../components/ApartmentFallback'
-import { WebGLGuard } from '../components/WebGLGuard'
 import { projectModelUrl } from '../private/project-scene'
 import { sceneCopy } from '../private/scene-copy'
 import { DesignEnvelope, DesignLighting, LightEmitter } from '../components/DesignLighting'
 import { activeFixtureLightIds, fixtureLight } from '../lib/design-lighting'
-import { roomFinish } from '../materials/surfaces'
+import { roomFinish } from '../materials/floor-finish'
 import { ObjectInteractions } from './ObjectInteractions'
 import { DrawerBedStudio, InspectionWall } from './DrawerBedInspection'
 
@@ -66,6 +64,12 @@ class ModelBoundary extends Component<{ children: ReactNode; fallback: ReactNode
 }
 
 function Placeholder({ asset, label }: { asset: SceneAsset; label?: string }) {
+  const gl = useThree(state => state.gl)
+  // Suspense and model errors can swap casters without rendering EditorWorld.
+  useLayoutEffect(() => {
+    gl.shadowMap.needsUpdate = true
+    return () => { gl.shadowMap.needsUpdate = true }
+  }, [gl])
   return <group>
     <mesh position={[0, asset.dimensions[1] / 2, 0]} castShadow receiveShadow>
       <boxGeometry args={asset.dimensions} />
@@ -200,6 +204,9 @@ function SceneCamera({ scene, mode, controls, cutaway, focus }: Pick<EditorScene
 
 
 function EditorWorld(props: EditorSceneProps) {
+  // Inspections may hide walls according to the eye position. Visit previews
+  // can also contain independently animated models.
+  useShadowUpdates(!!props.focus?.detail || !!props.visitPreview)
   const backdrop = apartmentBackdrop[useResolvedTheme()]
   const { scene, selectedId, projectId } = props
   const controls = useRef<Controls>(null)
@@ -208,6 +215,10 @@ function EditorWorld(props: EditorSceneProps) {
   const assets = useMemo(() => new Map(scene.assets.map(asset => [asset.id, asset])), [scene.assets])
   const activeLights = useMemo(() => activeFixtureLightIds(scene), [scene])
   const cutaway = props.cutaway ?? true
+  const visit = useMemo(() => visitProfile(scene.apartment, cutaway), [scene.apartment, cutaway])
+  const renovations = useMemo(() => ({ ...scene.customization?.renovations, artificialEnabled: scene.customization?.lighting.artificialEnabled !== false }),
+    [scene.customization?.renovations, scene.customization?.lighting.artificialEnabled])
+  const fitted = fittedT3(scene.apartment)
   const bed = cutaway && props.focus?.detail === 'drawers' ? props.focus : undefined
   // Resolve the small tray with the local shadow map while keeping the
   // nearby pipes and walls visible in the nightstand inspection.
@@ -216,8 +227,8 @@ function EditorWorld(props: EditorSceneProps) {
   const floor = scene.geometry.floor
   const regional = !!(scene.apartment.floorRegions?.length || scene.apartment.floorOpenings?.length)
   const gridSize = Math.max(20, Math.ceil(Math.max(bounds.width, bounds.depth) * 2))
-  return <VisitMode.Provider value={visitProfile(scene.apartment, cutaway)}>
-    <RenovationContext.Provider value={{ ...scene.customization?.renovations, artificialEnabled: scene.customization?.lighting.artificialEnabled !== false }}>
+  return <VisitMode.Provider value={visit}>
+    <RenovationContext.Provider value={renovations}>
     {props.tools
       ? <SceneTools mode={props.mode} tools={props.tools} controls={controls} objects={objects} selected={selectedId}
           apartment={scene.apartment} focused={!!props.focus} elevation={floor.elevation}
@@ -237,24 +248,25 @@ function EditorWorld(props: EditorSceneProps) {
     })}</>}
     {props.stairs?.map((stair, index) => <Staircase key={index} {...stair} />)}
     {scene.apartment.balcony && <Floor polygon={scene.apartment.balcony.polygon} color="#c9c7ae" elevation={floor.elevation} thickness={floor.thickness} />}
-    {scene.apartment.walls.map(wall => {
-      const partition = <Wall key={wall.id} wall={wall} doors={scene.apartment.doors.filter(door => door.wallId === wall.id)}
-        windows={scene.apartment.windows.filter(window => window.wallId === wall.id)} cutaway={cutaway && !bed} customization={scene.customization} />
-      return bed ? <InspectionWall key={wall.id} wall={wall} focus={bed}>{partition}</InspectionWall> : partition
-    })}
-    {!bed && fittedT3(scene.apartment) && <><ArchitecturalDetails apartment={scene.apartment} cutaway={cutaway} />
-      <ServiceDetails apartment={scene.apartment} fixtures={scene.fixtures} cutaway={cutaway} /></>}
+    {/* Keep camera-dependent inspection walls individually visible. Only fixed
+        architecture shares draw calls, never movable or pickable fixtures. */}
+    {bed ? scene.apartment.walls.map(wall => <InspectionWall key={wall.id} wall={wall} focus={bed}>
+      <Wall wall={wall} doors={scene.apartment.doors.filter(door => door.wallId === wall.id)}
+        windows={scene.apartment.windows.filter(window => window.wallId === wall.id)} cutaway={false} customization={scene.customization} />
+    </InspectionWall>) : <ApartmentWalls apartment={scene.apartment} cutaway={cutaway} customization={scene.customization}
+      railings={fitted ? cutaway ? 'cutaway' : 'full' : undefined} />}
+    {!bed && fitted && <ServiceDetails apartment={scene.apartment} fixtures={scene.fixtures} cutaway={cutaway} />}
     {props.visitPreview?.content}
     {scene.fixtures.map(fixture => {
       if (fixture.id === props.visitPreview?.replaceId) return null
       // When the foreground wall is cut, furniture in the next room would
       // otherwise appear to occupy the same space as the open drawers.
       if (room && fixture.roomId !== room) return null
-      if (cutaway && !room && fittedT3(scene.apartment) && selectedId !== fixture.id && props.focus?.id !== fixture.id && (fixture.position[1] >= 1 || fixture.id === 'b-mirror')) return null
+      if (cutaway && !room && fitted && selectedId !== fixture.id && props.focus?.id !== fixture.id && (fixture.position[1] >= 1 || fixture.id === 'b-mirror')) return null
       const asset = assets.get(fixture.assetId)
       const selected = selectedId === fixture.id
       if (!asset) return null
-      const object = <PlacedObject inset={worktopInset(scene, fixture)} fitted={!cutaway && fittedT3(scene.apartment)}
+      const object = <PlacedObject inset={worktopInset(scene, fixture)} fitted={!cutaway && fitted}
         key={fixture.id} fixture={fixture} asset={asset} selected={selected && !props.focus?.detail}
         liveReflection={props.focus?.detail === 'mirror' && props.focus.id === fixture.id}
         projectId={projectId} objects={objects} lightActive={activeLights.has(fixture.id)}
@@ -270,17 +282,9 @@ function EditorWorld(props: EditorSceneProps) {
 
 export function EditorScene(props: EditorSceneProps) {
   const { t } = useTranslation('workspace')
-  const selection = props.focus?.id ?? props.selectedId
   const fallback = <div className="canvas-fallback">{t('apartment.canvasFallback')}</div>
-  return <div className="editor-scene" style={{ height: '100%', minHeight: props.tools || props.cover || props.visitPreview ? 0 : 420, position: 'relative' }}>
-    <WebGLGuard fallback={<FloorPlanFallback scene={props.scene} mode={props.mode}
-      cutaway={props.cutaway} selectedId={selection} onSelect={props.cover || props.tools?.locked ? undefined : props.onSelect}
-      focusRoomId={props.tools?.room ?? undefined} showGrid={props.cover ? false : props.tools?.grid}
-      onView={props.tools && schematicTools(props.tools, props.scene.fixtures.find(obj => obj.id === selection))} />}>
-      <Canvas gl={{ alpha: true, antialias: true }} shadows={{ type: PCFShadowMap }} frameloop="demand" dpr={[1, 1.5]} camera={{ fov: 42, near: .05, far: 500 }}
-        style={{ touchAction: 'none' }} fallback={fallback} aria-label={t('apartment.canvasAria')}>
-        <EditorWorld {...props} />
-      </Canvas>
-    </WebGLGuard>
-  </div>
+  return <Canvas gl={{ alpha: true, antialias: true }} shadows={{ type: PCFShadowMap }} frameloop="demand" dpr={[1, 1.5]} camera={{ fov: 42, near: .05, far: 500 }}
+    style={{ touchAction: 'none' }} fallback={fallback} aria-label={t('apartment.canvasAria')}>
+    <EditorWorld {...props} />
+  </Canvas>
 }

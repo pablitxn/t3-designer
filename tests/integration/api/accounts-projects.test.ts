@@ -291,6 +291,156 @@ for (const dialect of process.env.TEST_DATABASE_URL ? ['sqlite', 'postgres'] : [
       id: 'oven', name: 'Oven', category: 'appliances', room: 'Kitchen', status: 'wish', quantityMillis: 1000, unit: 'each',
       unitCents: 35000, spentCents: null, supplier: 'Local store', link: 'https://example.test/oven', notes: 'Compare', model: null,
     }] }
+    const planner = await addUser('planner@example.test', 'Planning owner')
+    await t.test('a partial save preserves scene data and model links, rejects stale revisions and propagates renames', async () => {
+      const original = await existingProject(planner.user, 'Planning updates')
+      const path = '/api/projects/' + original.id
+      const model = { assetId: original.scene.assets[0].id, levelId: null }
+      const linked = { ...planning, items: [{ ...planning.items[0], model }] }
+      const put = (body: object) => request(path, { method: 'PUT', cookie: planner.cookie, body })
+      const saved = await put({ revision: original.revision, planning: linked })
+      assert.equal(saved.status, 200)
+      assert.deepEqual(saved.body.project.scene, original.scene)
+      assert.deepEqual(saved.body.project.planning, linked)
+      assert.equal((await put({ revision: original.revision, planning })).status, 409)
+      const invalid = { ...planning.items[0], model: { ...model, assetId: 'not-in-project' } }
+      const revision = saved.body.project.revision
+      assert.equal((await put({ revision, planning: { ...planning, items: [invalid] } })).status, 400)
+      const renamed = await put({ revision, name: 'Updated name' })
+      assert.equal(renamed.status, 200)
+      assert.deepEqual(renamed.body.project.scene, { ...original.scene, project: { id: original.id, name: 'Updated name' } })
+      assert.deepEqual(renamed.body.project.planning, linked)
+    })
+    await t.test('opt-in save responses reuse only an unchanged design and return live budget permissions', async context => {
+      const original = await existingProject(planner.user, 'Compact updates')
+      const path = '/api/projects/' + original.id
+      const prefer = 'omit-unchanged-design'
+      const put = async (cookie: string, body: object) => {
+        const response = await fetch(base + path, { method: 'PUT', body: JSON.stringify(body),
+          headers: { Origin: origin, Cookie: cookie, Prefer: prefer, 'Content-Type': 'application/json' } })
+        assert.equal(response.headers.get('cache-control'), 'no-store')
+        return { status: response.status, applied: response.headers.get('preference-applied'),
+          data: await response.json() as { project?: ProjectDocument; summary?: Partial<ProjectDocument>; etag?: string } }
+      }
+      const saved = await put(planner.cookie, { revision: 1, planning })
+      assert.equal(saved.status, 200)
+      assert.equal(saved.applied, prefer)
+      assert.deepEqual(saved.data.summary?.planning, planning)
+      assert.equal(saved.data.summary?.revision, 2)
+      assert.equal(saved.data.project, undefined)
+      assert.ok(saved.data.etag && saved.data.summary)
+      for (const key of ['scene', 'foundations', 'foundationModels']) assert.ok(!(key in saved.data.summary))
+      const recheck = await fetch(base + path, { headers: { Origin: origin, Cookie: planner.cookie, 'If-None-Match': saved.data.etag } })
+      assert.equal(recheck.status, 304)
+      assert.equal((await put(planner.cookie, { revision: 1, notes: 'Stale' })).status, 409)
+      const grant = { email: bob.user.email, role: 'editor', canViewBudget: false, canDuplicate: false }
+      assert.equal((await request(path + '/members', { cookie: planner.cookie, method: 'POST', body: grant })).status, 200)
+      assert.equal((await put(bob.cookie, { revision: 2, planning })).status, 403)
+      const notes = await put(bob.cookie, { revision: 2, notes: 'Review upstairs' })
+      assert.equal(notes.status, 200)
+      assert.equal(notes.data.summary?.role, 'editor')
+      assert.equal(notes.data.summary?.canViewBudget, false)
+      assert.ok(notes.data.summary && !('planning' in notes.data.summary))
+      const renamed = await put(planner.cookie, { revision: 3, name: 'New name' })
+      assert.equal(renamed.applied, null)
+      assert.equal(renamed.data.project?.scene?.project.name, 'New name')
+      assert.deepEqual(renamed.data.project?.planning, planning)
+      const design = await put(planner.cookie, { revision: 4, scene: renamed.data.project?.scene })
+      assert.equal(design.applied, null)
+      assert.deepEqual(design.data.project?.scene, renamed.data.project?.scene)
+      const model = { assetId: original.scene.assets[0].id, levelId: null }
+      const item = { ...planning.items[0], model }
+      const linked = await put(planner.cookie, { revision: 5, planning: { ...planning, items: [item] } })
+      assert.equal(linked.applied, prefer)
+      assert.deepEqual(linked.data.summary?.planning?.items[0].model, model)
+      const update = { ...planning, items: [{ ...item, unitCents: 32000 }] }
+      const priced = await put(planner.cookie, { revision: 6, planning: update })
+      assert.equal(priced.applied, prefer)
+      assert.deepEqual(priced.data.summary?.planning, update)
+      assert.equal(priced.data.summary?.stage, 'ready')
+      for (const invalid of [{ ...model, assetId: 'missing' }, { ...model, levelId: 'other-floor' }]) {
+        const result = await put(planner.cookie, { revision: 7, planning: { ...planning, items: [{ ...item, model: invalid }] } })
+        assert.equal(result.status, 400)
+      }
+      assert.equal((await put(planner.cookie, { revision: 7, activeLevelId: 'other-floor' })).status, 400)
+      const stored = await projects.get(planner.user, original.id)
+      assert.equal(stored.revision, 7)
+      assert.deepEqual(stored.planning, update)
+      assert.deepEqual(stored.scene, design.data.project?.scene)
+      await context.test('a compact note and a rename competing for one revision cannot overwrite each other', async () => {
+        const [note, rename] = await Promise.all([
+          put(planner.cookie, { revision: 7, notes: 'Concurrent note' }),
+          put(planner.cookie, { revision: 7, name: 'Concurrent rename' }),
+        ])
+        assert.deepEqual([note.status, rename.status].sort(), [200, 409])
+        const final = await projects.get(planner.user, original.id)
+        assert.equal(final.revision, 8)
+        assert.deepEqual(final.planning, update)
+        if (note.status === 200) {
+          assert.equal(note.applied, prefer)
+          assert.equal(note.data.summary?.revision, final.revision)
+          assert.equal(final.notes, 'Concurrent note')
+          assert.equal(final.name, stored.name)
+          assert.deepEqual(final.scene, stored.scene)
+        } else {
+          assert.equal(rename.applied, null)
+          assert.equal(final.notes, stored.notes)
+          assert.equal(final.scene?.project.name, 'Concurrent rename')
+          assert.deepEqual(rename.data.project, final)
+        }
+      })
+    })
+    await t.test('conditional reads recheck the account, role, both grants and project revision without caching private data', async () => {
+      const original = await projects.create(planner.user, { name: 'Conditional reads' })
+      const path = '/api/projects/' + original.id
+      await projects.save(planner.user, original.id, { revision: 1, planning })
+      const grant = async (role: 'editor' | 'viewer', canViewBudget: boolean, canDuplicate: boolean) => {
+        const body = { email: bob.user.email, role, canViewBudget, canDuplicate }
+        assert.equal((await request(path + '/members', { cookie: planner.cookie, method: 'POST', body })).status, 200)
+      }
+      const read = async (cookie: string, previous?: string) => {
+        const response = await fetch(base + path, { headers: { Origin: origin, Cookie: cookie, ...(previous ? { 'If-None-Match': previous } : {}) } })
+        const tag = response.headers.get('etag')
+        const body = await response.text()
+        assert.equal(response.headers.get('cache-control'), 'no-store')
+        if (response.status === 304) assert.equal(body, '')
+        if (response.status === 200) assert.ok(tag && !tag.includes(original.id) && !tag.includes(bob.user.id))
+        return { status: response.status, tag: tag ?? '', project: body ? (JSON.parse(body) as TestResponse).project : undefined }
+      }
+      await grant('editor', true, true)
+      const first = await read(bob.cookie)
+      assert.deepEqual(first.project?.planning, planning)
+      assert.deepEqual(await read(bob.cookie, first.tag), { status: 304, tag: first.tag, project: undefined })
+      assert.equal((await read(bob.cookie, '"old", ' + first.tag.slice(2))).status, 304)
+      assert.equal((await read(bob.cookie, '*')).status, 304)
+      assert.equal((await read(adminCookie, '*')).status, 404)
+      assert.equal((await read(planner.cookie, first.tag)).status, 200)
+      assert.equal((await read(adminCookie, first.tag)).status, 404)
+      assert.equal((await read('', first.tag)).status, 401)
+      await grant('editor', false, true)
+      const reduced = await read(bob.cookie, first.tag)
+      assert.equal(reduced.project?.revision, 2)
+      assert.equal(reduced.project?.canViewBudget, false)
+      assert.ok(reduced.project && !('planning' in reduced.project))
+      await grant('editor', false, false)
+      const restricted = await read(bob.cookie, reduced.tag)
+      assert.equal(restricted.project?.canDuplicate, false)
+      await grant('viewer', false, false)
+      const viewer = await read(bob.cookie, restricted.tag)
+      assert.equal(viewer.project?.role, 'viewer')
+      assert.equal(viewer.project?.revision, 2)
+      await projects.save(planner.user, original.id, { revision: 2, notes: 'Updated' })
+      const changed = await read(bob.cookie, viewer.tag)
+      assert.equal(changed.project?.notes, 'Updated')
+      assert.equal((await read(bob.cookie, changed.tag)).status, 304)
+      assert.equal((await request(path + '/members/' + bob.user.id, { method: 'DELETE', cookie: planner.cookie, body: {} })).status, 200)
+      assert.equal((await read(bob.cookie, changed.tag)).status, 404)
+      const owner = await read(planner.cookie)
+      assert.equal((await request(path + '/archive', { method: 'POST', cookie: planner.cookie, body: { revision: 3 } })).status, 200)
+      assert.equal((await read(planner.cookie, owner.tag)).status, 404)
+      assert.equal((await request(path + '/restore', { method: 'POST', cookie: planner.cookie, body: { revision: 4 } })).status, 200)
+      assert.equal((await read(planner.cookie, owner.tag)).project?.revision, 5)
+    })
     await t.test('design access, independent copies and financial information are distinct rights', async () => {
       const original = await projects.create(alice.user, { name: 'Permissions' })
       const path = '/api/projects/' + original.id

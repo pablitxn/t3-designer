@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 
 type Mechanism = 'lift' | 'drawers' | 'drawer'
 const labels = {
@@ -20,5 +20,6 @@ export function useStorageControl() {
     setBedLayer('dressed')
   }, [])
   const label = labels[kind ?? 'lift'][open ? 1 : 0]
-  return { kind, label, bedLayer, setBedLayer, toggle: () => setOpen(value => !value), control: { open, onState } }
+  const control = useMemo(() => ({ open, onState }), [open, onState])
+  return { kind, label, bedLayer, setBedLayer, toggle: () => setOpen(value => !value), control }
 }

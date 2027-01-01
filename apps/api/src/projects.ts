@@ -21,9 +21,23 @@ export interface ProjectSummary {
 }
 export interface ProjectDocument extends ProjectSummary { scene: ProjectSnapshot | null; foundations: ProjectFoundations | null; foundationModels?: FoundationModels | null; planning?: HomePlan }
 export type ProjectAssetReference = { id: string; url: string; repoPath: string }
+type ProjectUpdate = {
+  revision: number; name?: string; notes?: string; scene?: unknown; foundations?: unknown
+  levels?: unknown; activeLevelId?: string; planning?: unknown
+}
+
+// Content changes advance the revision. Membership and individual grants can
+// change independently, so a revision alone cannot validate a private view.
+type ProjectVersion = Pick<ProjectSummary, 'id' | 'revision' | 'updatedAt' | 'role' | 'canDuplicate' | 'canViewBudget'>
+function projectTag(user: User, view: ProjectVersion) {
+  const identity = [user.id, view.id, view.revision, view.updatedAt, view.role, view.canDuplicate, view.canViewBudget]
+  return 'W/"project-v1-' + createHash('sha256').update(JSON.stringify(identity)).digest('base64url') + '"'
+}
+
 const nameSchema = z.string().trim().min(1).max(120)
 const notesSchema = z.string().max(20_000)
 const revisionSchema = z.number().int().positive()
+const assetReferenceSchema = z.object({ id: z.string().min(1).max(128), url: z.string(), repoPath: z.string() })
 const idPattern = /^[a-f0-9-]{36}$/
 
 function decodePlanning(value: string | null) {
@@ -36,19 +50,25 @@ function checkpointDocument(project: ProjectDocument) {
   return JSON.stringify({ ...project, planning: undefined })
 }
 
+// A rebuilt floor can retire a model. Keep the existing cost editable.
+// Only a new or changed link needs to be checked against the floor catalog.
+function newModelLinks(plan: HomePlan, previous: HomePlan | undefined) {
+  const saved = new Map(previous?.items.map(item => [item.id, item.model]))
+  return plan.items.flatMap(({ id, model }) => {
+    if (!model) return []
+    const original = saved.get(id)
+    return original?.assetId === model.assetId && original.levelId === model.levelId ? [] : [model]
+  })
+}
+
 function validatePlanning(value: unknown, previous: HomePlan | undefined, scene: ProjectSnapshot | null, models: FoundationModels | null) {
   const plan = parseInput(HomePlanSchema, value)
   const catalogs = new Map<string | null, Set<string>>()
   if (models?.levels.length) {
     for (const level of models.levels) catalogs.set(level.id, new Set(level.scene.assets.map(asset => asset.id)))
   } else if (scene) catalogs.set(null, new Set(scene.assets.map(asset => asset.id)))
-  const saved = new Map(previous?.items.map(item => [item.id, item.model]))
-  for (const { id, model } of plan.items) {
-    if (!model || catalogs.get(model.levelId)?.has(model.assetId)) continue
-    // A rebuilt floor can retire a model. Keep the existing cost editable
-    // without authorizing a new link to a missing asset.
-    const original = saved.get(id)
-    if (original?.assetId !== model.assetId || original.levelId !== model.levelId) {
+  for (const model of newModelLinks(plan, previous)) {
+    if (!catalogs.get(model.levelId)?.has(model.assetId)) {
       throw new AccountError(400, 'El modelo no pertenece al catálogo de la planta.')
     }
   }
@@ -70,13 +90,6 @@ export async function createProjects(options: {
   const scenePath = options.bundledScenePath ?? fileURLToPath(new URL('../../../assets/scenes/t3-project.json', import.meta.url))
   const referenceScene = async () => ProjectSnapshotSchema.parse(JSON.parse(await readFile(scenePath, 'utf8')))
   let publicAssets: Map<string, ProjectSnapshot['assets'][number]> | undefined
-  async function bundledAssets() {
-    if (!publicAssets) {
-      const scene = await referenceScene()
-      publicAssets = new Map(scene.assets.map(asset => [asset.id, asset]))
-    }
-    return publicAssets
-  }
   // A URL pattern alone cannot prove that the revision was actually shipped.
   let furniture: Set<string> | undefined
   async function catalogAsset(asset: ProjectAssetReference) {
@@ -91,8 +104,11 @@ export async function createProjects(options: {
     return furniture.has(asset.id)
   }
   const decodeFoundations = (value: string | null): ProjectFoundations | null => value === null ? null : ProjectFoundationsSchema.parse(JSON.parse(value))
-  const summary = (row: Pick<AppTables['t3_project'], 'id' | 'ownerId' | 'name' | 'notes' | 'revision' | 'createdAt' | 'updatedAt'>, role: ProjectRole, foundations: ProjectFoundations | null, sceneAvailable: boolean, grants?: { canDuplicate: boolean | number | null; canViewBudget: boolean | number | null }): ProjectSummary => ({
+  const permissions = (role: ProjectRole, grants?: { canDuplicate: boolean | number | null; canViewBudget: boolean | number | null }) => ({
     canDuplicate: role === 'owner' || Boolean(grants?.canDuplicate), canViewBudget: role === 'owner' || Boolean(grants?.canViewBudget),
+  })
+  const summary = (row: Pick<AppTables['t3_project'], 'id' | 'ownerId' | 'name' | 'notes' | 'revision' | 'createdAt' | 'updatedAt'>, role: ProjectRole, foundations: ProjectFoundations | null, sceneAvailable: boolean, grants?: { canDuplicate: boolean | number | null; canViewBudget: boolean | number | null }): ProjectSummary => ({
+    ...permissions(role, grants),
     id: row.id, ownerId: row.ownerId, name: row.name, notes: row.notes, revision: row.revision, createdAt: row.createdAt, updatedAt: row.updatedAt, role,
     stage: projectFoundationReadiness(foundations, sceneAvailable).ready ? 'ready' : 'setup',
   })
@@ -128,8 +144,12 @@ export async function createProjects(options: {
   async function validateScene(user: User, projectId: string, value: unknown): Promise<ProjectSnapshot> {
     if (!value || typeof value !== 'object' || !('assets' in value) || !Array.isArray(value.assets)) throw new AccountError(400, 'Escena inválida.')
     for (const raw of value.assets) {
-      const asset = parseInput(z.object({ id: z.string().min(1).max(128), url: z.string(), repoPath: z.string() }), raw)
-      const bundled = (await bundledAssets()).get(asset.id)
+      const asset = parseInput(assetReferenceSchema, raw)
+      if (!publicAssets) {
+        const scene = await referenceScene()
+        publicAssets = new Map(scene.assets.map(asset => [asset.id, asset]))
+      }
+      const bundled = publicAssets.get(asset.id)
       if (bundled && bundled.url === asset.url && bundled.repoPath === asset.repoPath) continue
       if (await catalogAsset(asset)) continue
       if (!idPattern.test(asset.id) || asset.url !== `/api/projects/${projectId}/assets/${asset.id}/files/model.glb` || !options.validateAssetReference
@@ -171,10 +191,37 @@ export async function createProjects(options: {
     return { ...details, scene, foundations, foundationModels: decodeModels(row.foundationModels),
       ...(details.canViewBudget ? { planning: decodePlanning(row.planning) } : {}) }
   }
+  async function readProject(user: User, id: string, validator: string | undefined, response: ServerResponse) {
+    if (validator) {
+      // Check live access even on a hit. Unchanged views need no scene, model or budget columns.
+      const row = await readable(user).select(['p.id', 'p.revision', 'p.updatedAt']).where('p.id', '=', id).executeTakeFirst()
+      if (!row) throw new AccountError(404, 'Proyecto no encontrado.')
+      const role = roleOf(user, row)
+      const tag = projectTag(user, { ...row, role, ...permissions(role, row) })
+      if (validator === '*' || validator.split(',').some(value => value.trim().replace(/^W\//, '') === tag.slice(2))) {
+        response.writeHead(304, { ETag: tag, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' })
+        response.end()
+        return
+      }
+    }
+    // On a miss, derive both the body and its validator from a fresh authorized read.
+    const project = await get(user, id)
+    response.setHeader('ETag', projectTag(user, project))
+    accountJson(response, 200, { project })
+  }
+  function summaries(user: User, connection = db) {
+    return readable(user, connection).select(['p.id', 'p.name', 'p.notes', 'p.revision', 'p.createdAt', 'p.updatedAt', 'p.foundations'])
+      .select(eb => eb('p.scene', '!=', 'null').as('hasScene'))
+  }
   async function list(user: User): Promise<ProjectSummary[]> {
-    const rows = await readable(user).select(['p.id', 'p.name', 'p.notes', 'p.revision', 'p.createdAt', 'p.updatedAt', 'p.foundations'])
-      .select(eb => eb('p.scene', '!=', 'null').as('hasScene')).orderBy('p.updatedAt', 'desc').execute()
+    const rows = await summaries(user).orderBy('p.updatedAt', 'desc').execute()
     return rows.map(row => summary(row, roleOf(user, row), decodeFoundations(row.foundations), Boolean(row.hasScene), row))
+  }
+  async function savedSummary(user: User, id: string, tx: Transaction<AppTables>) {
+    const row = await summaries(user, tx).select('p.planning').where('p.id', '=', id).executeTakeFirst()
+    if (!row) throw new AccountError(404, 'Proyecto no encontrado.')
+    const details = summary(row, roleOf(user, row), decodeFoundations(row.foundations), Boolean(row.hasScene), row)
+    return { ...details, ...(details.canViewBudget ? { planning: decodePlanning(row.planning) } : {}) }
   }
   async function listArchived(user: User) {
     return db.selectFrom('t3_project').select(['id', 'name', 'revision', 'archivedAt'])
@@ -328,12 +375,28 @@ export async function createProjects(options: {
     })
     return get(user, id)
   }
-  async function save(user: User, projectId: string, input: { revision: number; name?: string; notes?: string; scene?: unknown; foundations?: unknown; levels?: unknown; activeLevelId?: string; planning?: unknown }): Promise<ProjectDocument> {
+  // Unchanged names and model links need no design columns. Returning null
+  // delegates renames, new links and floor edits to full design validation.
+  async function metadataUpdate(user: User, projectId: string, input: ProjectUpdate) {
+    if (input.scene !== undefined || input.foundations !== undefined || input.levels !== undefined || input.activeLevelId !== undefined) return null
+    const current = await readable(user).select(['p.name', 'p.notes', 'p.revision'])
+      .$if(input.planning !== undefined, query => query.select('p.planning'))
+      .where('p.id', '=', projectId).executeTakeFirst()
+    if (!current) throw new AccountError(404, 'Proyecto no encontrado.')
+    if (current.revision !== input.revision) throw new AccountError(409, 'El proyecto cambió. Recargalo antes de guardar.')
+    if (input.name !== undefined && input.name !== current.name) return null
+    const planning = input.planning === undefined ? undefined : parseInput(HomePlanSchema, input.planning)
+    if (planning && newModelLinks(planning, decodePlanning(current.planning ?? null)).length) return null
+    return { name: current.name, notes: input.notes ?? current.notes, planning, design: null }
+  }
+  async function prepareUpdate(user: User, projectId: string, input: ProjectUpdate) {
     await requireAccess(user, projectId, 'write')
     if (input.planning !== undefined) {
       const current = await readable(user).where('p.id', '=', projectId).executeTakeFirst()
       if (!current || (current.ownerId !== user.id && !current.canViewBudget)) throw new AccountError(403, 'No tenés acceso al presupuesto.')
     }
+    const metadata = await metadataUpdate(user, projectId, input)
+    if (metadata) return metadata
     const previous = await activeProject(projectId)
     if (previous.revision !== input.revision) throw new AccountError(409, 'El proyecto cambió. Recargalo antes de guardar.')
     const previousFoundations = decodeFoundations(previous.foundations)
@@ -370,24 +433,40 @@ export async function createProjects(options: {
       foundationModels.levels = foundationModels.levels.map(level => level.id === foundationModels!.activeLevelId ? { ...level, scene: scene! } : level)
     }
     const name = input.name ?? previous.name
-    if (scene) scene.project = { id: projectId, name }
-    if (foundationModels) for (const level of foundationModels.levels) {
+    // A planning or notes update can leave the large design columns untouched.
+    // Renames still propagate to every level and the active scene.
+    const writeDesign = name !== previous.name || input.scene !== undefined || input.levels !== undefined || input.foundations !== undefined
+    if (writeDesign && scene) scene.project = { id: projectId, name }
+    if (writeDesign && foundationModels) for (const level of foundationModels.levels) {
       level.scene.project = { id: projectId, name }
       if (scene?.buildingEnergy) level.scene.buildingEnergy = structuredClone(scene.buildingEnergy)
       else delete level.scene.buildingEnergy
     }
     const planning = input.planning === undefined ? undefined : validatePlanning(input.planning, decodePlanning(previous.planning), scene, foundationModels)
+    const design = writeDesign ? {
+      scene: JSON.stringify(scene),
+      foundations: foundations ? JSON.stringify(foundations) : null,
+      foundationModels: foundationModels ? JSON.stringify(foundationModels) : null,
+    } : null
+    return { name, notes: input.notes ?? previous.notes, planning, design }
+  }
+  async function save(user: User, projectId: string, input: ProjectUpdate): Promise<ProjectDocument> {
+    return saveChanges(user, projectId, input, tx => get(user, projectId, tx))
+  }
+  async function saveChanges<T>(user: User, projectId: string, input: ProjectUpdate, read: (tx: Transaction<AppTables>, wroteDesign: boolean) => Promise<T>) {
+    const { name, notes, planning, design } = await prepareUpdate(user, projectId, input)
     // Serialize the final permission check, write and response with membership
     // changes. A later save must never become the response to this revision.
     return db.transaction().execute(async tx => {
       await lockActiveProject(tx, projectId)
-      const row = await tx.updateTable('t3_project').set({ name, notes: input.notes ?? previous.notes, scene: JSON.stringify(scene), foundations: foundations ? JSON.stringify(foundations) : null, foundationModels: foundationModels ? JSON.stringify(foundationModels) : null, ...(planning ? { planning: JSON.stringify(planning) } : {}), revision: input.revision + 1, updatedAt: new Date().toISOString() })
+      const row = await tx.updateTable('t3_project').set({ name, notes, ...design,
+        ...(planning ? { planning: JSON.stringify(planning) } : {}), revision: input.revision + 1, updatedAt: new Date().toISOString() })
         .where('id', '=', projectId).where('revision', '=', input.revision).where('archivedAt', 'is', null)
         .where(eb => eb.or([eb('ownerId', '=', user.id), eb.exists(eb.selectFrom('t3_project_member').select('projectId').whereRef('projectId', '=', 't3_project.id').where('userId', '=', user.id).where('role', '=', 'editor')
           .$if(input.planning !== undefined, query => query.where('canViewBudget', '=', database.bool(true))))]))
         .returning('id').executeTakeFirst()
       if (!row) throw new AccountError(409, 'El proyecto cambió. Recargalo antes de guardar.')
-      return get(user, projectId, tx)
+      return read(tx, design !== null)
     })
   }
   async function saveScene(user: User, projectId: string, scene: unknown, expectedRevision: number): Promise<ProjectDocument> {
@@ -523,7 +602,7 @@ export async function createProjects(options: {
           action === 'restore' ? 'project.restore' : method === 'DELETE' ? 'project.delete' : null
         if (operation) event = { action: operation, actorId: user.id, projectId: id }
       }
-      if (!action && method === 'GET') { accountJson(response, 200, { project: await get(user, id) }); return true }
+      if (!action && method === 'GET') { await readProject(user, id, request.headers['if-none-match'], response); return true }
       if ((action === 'archive' || action === 'restore') && !memberId && method === 'POST') {
         const input = parseInput(z.object({ revision: revisionSchema }).strict(), await accountBody(request))
         await changeArchive(user, id, input.revision, action === 'archive')
@@ -536,10 +615,18 @@ export async function createProjects(options: {
       }
       if (!action && method === 'PUT') {
         const input = parseInput(z.object({ revision: revisionSchema, name: nameSchema.optional(), notes: notesSchema.optional(), scene: z.unknown().optional(), foundations: z.unknown().optional(), levels: z.unknown().optional(), activeLevelId: z.string().optional(), planning: z.unknown().optional() }).strict(), await accountBody(request, 4 * 1024 * 1024))
-        accountJson(response, 200, { project: await save(user, id, input) }); return true
+        const result = await saveChanges(user, id, input, async (tx, wroteDesign) => {
+          if (wroteDesign || request.headers.prefer !== 'omit-unchanged-design') return { project: await get(user, id, tx) }
+          const summary = await savedSummary(user, id, tx)
+          return { summary, etag: projectTag(user, summary) }
+        })
+        if (result.summary) response.setHeader('Preference-Applied', 'omit-unchanged-design')
+        accountJson(response, 200, result)
+        return true
       }
       if (action === 'clone' && !memberId && method === 'POST') {
-        const source = await get(user, id)
+        const source = await readable(user).select('p.name').where('p.id', '=', id).executeTakeFirst()
+        if (!source) throw new AccountError(404, 'Proyecto no encontrado.')
         const input = parseInput(z.object({ name: nameSchema.optional() }).strict(), await accountBody(request))
         accountJson(response, 201, { project: await create(user, { name: input.name ?? `${source.name.slice(0, 110)} (copia)` }, id) }); return true
       }
