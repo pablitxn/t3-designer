@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-const lifetime = 24 * 60 * 60
+export const lifetime = 24 * 60 * 60
 const gitOptions = { encoding: 'utf8' as const, maxBuffer: 64 * 1024, timeout: 15_000 }
 export const git = (...args: string[]) => execFileSync('git', ['--no-replace-objects', ...args], gitOptions).trim()
 export const head = () => git('rev-parse', '--verify', 'HEAD^{commit}')
@@ -74,9 +74,11 @@ export function signingKey(sha: string) {
   return fingerprint
 }
 
-export function verifyLocal(sha: string) {
-  if (head() !== sha) throw new Error('Checkout does not match the requested revision')
-  const key = releaseKey(sha)
+// An ancestor is evidence only when the current checker trusts its signer.
+// Never load the verifier or trust material from the cached report.
+export function verifyReceipt(sha: string) {
+  if (!/^[a-f0-9]{40}$/.test(sha)) throw new Error('Invalid source revision')
+  const key = releaseKey(head())
   const ref = 'refs/tags/' + proofTag(sha)
   const tagId = git('rev-parse', '--verify', ref + '^{tag}')
   const tag = git('cat-file', 'tag', tagId)
@@ -89,6 +91,11 @@ export function verifyLocal(sha: string) {
     if (result.status !== 0) throw new Error('Unverified local validation tag')
     return assertProof(tag, sha, result.stderr, Math.floor(Date.now() / 1000))
   } finally { rmSync(home, { recursive: true, force: true }) }
+}
+
+export function verifyLocal(sha: string) {
+  if (head() !== sha) throw new Error('Checkout does not match the requested revision')
+  return verifyReceipt(sha)
 }
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {

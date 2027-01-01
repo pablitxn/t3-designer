@@ -211,3 +211,17 @@ test('bounded decoder scans a large compressed Blender fixture and detects a lat
   assert.equal(result.checkedBlobs, 1)
   assert.deepEqual(result.failures, [{ path: 'large.blend', type: 'blob', findings: ['operator binary privacy policy match'] }])
 }))
+
+test('one push keeps tag metadata and new paths independent even when blobs match', () => fixture(cwd => {
+  save(cwd, 'example.test.ts', privateAddress)
+  const clean = commit(cwd)
+  git(cwd, 'tag', '-a', 'annotated', '-m', privatePath)
+  const tag = git(cwd, 'rev-parse', 'refs/tags/annotated')
+  git(cwd, 'mv', 'example.test.ts', 'example.ts')
+  const renamed = commit(cwd)
+  const updates = [clean, tag, renamed].map((id, i) => 'local ' + id + ' refs/heads/test-' + i + ' ' + zero).join('\n')
+  const results = auditPrePush(updates, { cwd })
+  assert.equal(results[0].failures.length, 0)
+  assert.ok(results[1].failures.some(f => f.type === 'tag'))
+  assert.ok(results[2].failures.some(f => f.path === 'example.ts'))
+}))

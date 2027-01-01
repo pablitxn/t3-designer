@@ -35,9 +35,9 @@ const batchCount = 128
 const batchBytes = 8 * 1024 * 1024
 const decoderFailure = 'artifact decoding failed or exceeded its bound'
 
-// Amortize Node and Git startup without sharing results across revisions.
-// Each batch has the original single-object timeout, heap and output limits.
-function createScanner(cwd, limits, policy, fail) {
+// Reuse only successful decodes within a single push. Every new path and
+// extension still gets its own checks, including test fixture exceptions.
+function createScanner(cwd, limits, policy, fail, clean) {
   const items = [], paths = []
   let bytes = 0
   function flush() {
@@ -57,15 +57,18 @@ function createScanner(cwd, limits, policy, fail) {
       }
     } catch { throw new AuditError(decoderFailure) }
     for (const [index, { findings }] of rows.entries()) {
+      if (!findings.length) clean.add(JSON.stringify(items[index]))
       for (const path of paths[index]) fail(path, items[index].type, findings)
     }
     items.length = paths.length = bytes = 0
   }
   function add(oid, type, extension, size, names) {
+    const item = { oid, type, extension: extension || '.txt', size }
+    if (clean.has(JSON.stringify(item))) return
     // A small compressed Blender file can expand to a large working set.
     const isolated = extension === '.blend'
     if (isolated || items.length >= batchCount || bytes + size > batchBytes) flush()
-    items.push({ oid, type, extension: extension || '.txt', size })
+    items.push(item)
     paths.push(names)
     bytes += size
     if (isolated) flush()
@@ -106,7 +109,11 @@ function decodeBatch({ items, policy: snapshot }) {
 }
 
 /** cwd is the repository being published, never the directory containing this tool. */
-export function auditPublicHistory({ cwd = process.cwd(), revision = 'HEAD', limits: overrides = {}, policyFile = process.env.T3_PRIVACY_POLICY_FILE } = {}) {
+export function auditPublicHistory(options = {}) {
+  return inspectHistory(options, new Map())
+}
+
+function inspectHistory({ cwd = process.cwd(), revision = 'HEAD', limits: overrides = {}, policyFile = process.env.T3_PRIVACY_POLICY_FILE }, verified) {
   const limits = { ...defaults, ...overrides }
   const result = { checkedBlobs: 0, checkedCommits: 0, checkedTags: 0, failures: [] }
   const uniqueFailures = new Set()
@@ -148,7 +155,10 @@ export function auditPublicHistory({ cwd = process.cwd(), revision = 'HEAD', lim
     }
     const commits = [...objects].filter(([, value]) => value.type === 'commit')
     if (commits.length > limits.maxCommits) throw new AuditError('commit limit exceeded')
-    const scanner = createScanner(cwd, limits, policy, fail)
+    const policyKey = JSON.stringify(policy)
+    const clean = verified.get(policyKey) ?? new Set()
+    verified.set(policyKey, clean)
+    const scanner = createScanner(cwd, limits, policy, fail, clean)
     const trees = new Set()
     for (const [oid, { size }] of commits) {
       const raw = git(cwd, ['cat-file', 'commit', oid], limits, undefined, size + 1)
@@ -221,7 +231,8 @@ export function auditPrePush(input, options = {}) {
     }
     if (!zeroId.test(fields[1])) tips.add(fields[1])
   }
-  return [...tips].map(revision => auditPublicHistory({ ...options, revision }))
+  const verified = new Map()
+  return [...tips].map(revision => inspectHistory({ ...options, revision }, verified))
 }
 function boundedStdin() {
   const pieces = []; let total = 0
