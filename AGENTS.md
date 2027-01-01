@@ -60,6 +60,8 @@ content. Use the concise fallback below if unavailable; do not install copies.
   Inspect `pnpm ci:local --plan` when the scope is unclear. Prefer the
   trusted checkout that already holds the private reports and caches.
   Sign once per candidate. An unsigned diagnostic run cannot seed reuse.
+  Keep the same pinned package manager and invocation across edits. Let
+  the runner handle installation in its disposable checkout only if needed.
   Avoid running the full browser suite, database recovery and every
   image check again for a small change.
 - Keep the input map in [impact.ts](scripts/ci/impact.ts) aligned with new

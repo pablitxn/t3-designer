@@ -21,7 +21,12 @@ writing. Add `--push` before the aliases only for an authorized publication.
 
 Use the pinned pnpm version from `package.json`, Node 26, Python 3, Git and
 GnuPG. The receipt integration test uses a disposable, isolated keyring.
-Install dependencies with `pnpm install --frozen-lockfile --ignore-scripts`.
+Prepare the publishing workspace once with
+`pnpm install --frozen-lockfile --ignore-scripts`. The outer pnpm command
+checks that workspace. In its disposable clone, the runner invokes the
+history and English audits directly with Node. A documentation-only
+change with fresh evidence also runs the link test with Node and skips
+dependency installation in the clone.
 Install both Chromium variants with
 `pnpm --filter @t3-designer/web exec playwright install chromium`.
 Affected database and image checks need Docker with Linux amd64 support.
@@ -77,7 +82,11 @@ checkout on the same host after reconciling its clean branch. Never
 overwrite another task's changes to do this.
 
 If the plan found a baseline, review the changed paths, the toolchain
-and the age of the checks. The group count describes the inputs covered
+and the age of the checks. Keep using the same pnpm entry point across
+edits. Direct Node invocations can supply a different package manager
+identity and invalidate otherwise identical inputs.
+
+The group count describes the inputs covered
 by signed results. It excludes the publication audits and does not
 predict elapsed time. One 3D suite can take longer than several file
 checks combined. Let the runner refresh anything it cannot verify.
