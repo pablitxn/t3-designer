@@ -42,6 +42,7 @@ edits and warns when the tree is dirty. A real release rejects a dirty tree.
 | Shared measurements, visit geometry or editor behavior | Related role, WebGL and workspace checks, plus affected images |
 | Shared survey schema | Includes PostgreSQL recovery and the API image, in addition to the web consumers |
 | One recognized browser spec | That spec or its role suite, its preview and workspace checks |
+| Public asset catalog | Both web images, API image, storage checks and affected application tests |
 | API implementation | Database, API image and browser consumers. Existing web images can be reused. |
 | Lockfile, shared build settings, validation code or an unknown path | All groups |
 
@@ -78,8 +79,11 @@ restore independently. On machines with at least nine logical CPUs, a
 focused run of the editor, home session or walkthrough files can use four
 workers as soon as the full preview is ready. It overlaps the workspace
 and image checks when the run needs neither WebGL nor PostgreSQL.
-The next groups share read-only previews and keep
-separate API data and output directories. Image scans run one at a time
+On machines with at least ten logical CPUs and 16 GiB of RAM, the
+release checkout can also run the software WebGL and UI suites for a
+role side by side. They share read-only previews and keep separate
+loopback ports, API data and output directories. Each software renderer
+still uses a single worker. Image scans run one at a time
 to bound disk use. The module-loading checks still use a development server.
 On macOS, the runner probes WebGL2 in both Chromium variants before
 using Metal for the editor and viewer. On machines with at least ten

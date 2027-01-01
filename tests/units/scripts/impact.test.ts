@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, writeFileSync, renameSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync, renameSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
@@ -86,6 +86,49 @@ test('API and runtime-only changes do not rebuild unrelated images', () => {
   assert.ok(!api.has('image-demo') && !api.has('image-full') && !api.has('demo'))
   assert.deepEqual([...names(['Dockerfile.api'])].sort(), ['check', 'image-api'])
   assert.deepEqual([...names(['docker/nginx.conf'])].sort(), ['check', 'image-demo', 'image-full'])
+})
+
+test('local Docker COPY sources invalidate every image that packages them', () => {
+  for (const [file, targets] of [['Dockerfile', ['image-demo', 'image-full']], ['Dockerfile.api', ['image-api']]] as const) {
+    const source = readFileSync(new URL('../../../' + file, import.meta.url), 'utf8')
+    const instructions = source.split('\n').filter(line => /^COPY (?!--from=)/.test(line))
+    assert.ok(instructions.length)
+    for (const line of instructions) {
+      for (const path of line.trim().split(/\s+/).slice(1, -1)) {
+        // Directory copies also cover their children in the build context.
+        const input = path.endsWith('/') ? path + 'example.ts' : path
+        for (const target of targets) assert.ok(names([input]).has(target), file + ' ' + path + ' must invalidate ' + target)
+      }
+    }
+  }
+})
+
+test('cross-workspace test data invalidates the corresponding Turbo test tasks', () => {
+  const turbo = JSON.parse(readFileSync(new URL('../../../turbo.json', import.meta.url), 'utf8'))
+  const assets = 'apps/web/public/demo-assets/catalog.json'
+  for (const name of ['test:postgres', 'image-api', 'image-demo', 'image-full', 'check']) assert.ok(names([assets]).has(name))
+  const inputs = (workspace: string) => turbo.tasks['@t3-designer/' + workspace + '#test'].inputs as string[]
+  assert.ok(inputs('api').includes('$TURBO_ROOT$/' + assets))
+  for (const workspace of ['api', 'web']) assert.ok(inputs(workspace).includes('$TURBO_ROOT$/scripts/blender/fixtures/**'))
+})
+
+test('large release runs separate UI and WebGL servers without changing coverage or workers', () => {
+  const serial = releaseLanes('/example', 2, 3, new Set(groups), 3).validate
+  const split = releaseLanes('/example', 2, 3, new Set(groups), 4).validate
+  assert.deepEqual(split.flat().map(t => t.name).sort(), serial.flat().map(t => t.name).sort())
+  for (const task of split.flat()) {
+    const original = serial.flat().find(other => other.name === task.name)!
+    assert.deepEqual(task.command, original.command)
+    if (!['anonymous-webgl', 'owner-webgl'].includes(task.name)) assert.deepEqual(task.env, original.env)
+  }
+  const renderer = (name: string) => split.find(lane => lane.length === 1 && lane[0].name === name)![0].env
+  assert.equal(renderer('owner-webgl')?.T3_QA_DIRECTORY, 'artifacts/owner-qa/software-webgl')
+  assert.equal(renderer('owner-webgl')?.T3_QA_WEBGL, 'true')
+  assert.equal(renderer('anonymous-webgl')?.T3_ANONYMOUS_WEBGL, '1')
+  const ports = [renderer('owner-webgl')?.T3_QA_WEB_PORT, renderer('owner-webgl')?.T3_QA_API_PORT,
+    renderer('anonymous-webgl')?.T3_ANONYMOUS_WEB_PORT, renderer('anonymous-webgl')?.T3_ANONYMOUS_API_PORT]
+  assert.equal(new Set(ports).size, 4)
+  assert.ok(ports.every(port => port && !['4189', '4190', '8790', '8798'].includes(port)))
 })
 
 test('unknown paths, runner edits, shared dependencies and special file modes are conservative', () => {

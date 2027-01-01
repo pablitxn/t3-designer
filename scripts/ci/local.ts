@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { availableParallelism, tmpdir, totalmem } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { browserCapacity, browserLanes, cleanEnvironment, collaborationCapacity, evidenceDirectory, fullBuild, runLanes, runTask, webglBuild, type Task } from './browser.ts'
@@ -11,6 +11,18 @@ import { configDigest } from './check-image.ts'
 
 const pnpm = (name: string): Task => ({ name, command: ['pnpm', name] })
 const links: Task = { name: 'test:links', command: ['node', '--test', 'tests/integration/scripts/documentation.test.ts'] }
+
+// Only the isolated release checkout runs the UI and software WebGL servers
+// for the same role concurrently. Each keeps its own data, proxy and API.
+function splitRenderers(tasks: Task[]): Task[][] {
+  const renderer = tasks.find(task => task.name === 'owner-webgl' || task.name === 'anonymous-webgl')
+  if (!renderer || tasks.length === 1) return [tasks]
+  const ports: NodeJS.ProcessEnv = renderer.name === 'owner-webgl'
+    ? { T3_QA_WEB_PORT: '4211', T3_QA_API_PORT: '8811', T3_QA_DIRECTORY: 'artifacts/owner-qa/software-webgl' }
+    : { T3_ANONYMOUS_WEB_PORT: '4212', T3_ANONYMOUS_API_PORT: '8812' }
+  return [[{ ...renderer, env: { ...renderer.env, ...ports } }], tasks.filter(task => task !== renderer)]
+}
+
 export function releaseLanes(output: string, workers: number, collaborationWorkers = workers,
   required = new Set(groups), parallel = 1): { preview: Task[][]; prepare: Task[][]; validate: Task[][] } {
   const { full, webgl } = previewNeeds(required)
@@ -38,10 +50,12 @@ export function releaseLanes(output: string, workers: number, collaborationWorke
     if (images.length) prepare.push(images)
   }
   if (builds.length) prepare.push(builds)
-  const validate = (focused ? browsers : [...browsers, images]).filter(lane => lane.length)
+  const roles = parallel >= 4 ? browsers.flatMap(splitRenderers) : browsers
+  const validate = (focused ? roles : [...roles, images]).filter(lane => lane.length)
   const cost = (lane: Task[]) => lane.reduce((sum, task) => {
-    if (task.name === 'anonymous-webgl') return sum + 4
-    if (task.name === 'owner-webgl') return sum + 3
+    if (task.name === 'anonymous-webgl') return sum + 7
+    if (task.name.startsWith('owner-chromium-')) return sum + 2
+    if (task.name === 'owner-webgl') return sum + 4
     if (['editor', 'viewer', 'fast'].includes(task.name)) return sum + 2
     return sum + 1
   }, 0)
@@ -91,7 +105,8 @@ async function main() {
   const env = cleanEnvironment()
   const policy = join(git('rev-parse', '--path-format=absolute', '--git-common-dir'), 'privacy-guard/policy.json')
   if (!env.T3_PRIVACY_POLICY_FILE && existsSync(policy)) env.T3_PRIVACY_POLICY_FILE = policy
-  const { parallel, workers } = browserCapacity()
+  const { parallel: capacity, workers } = browserCapacity()
+  const parallel = availableParallelism() >= 10 && totalmem() >= 16 * 1024 ** 3 ? 4 : Math.min(3, capacity)
   const keys = inputKeys(sha, env)
   const baseline = full ? undefined : findBaseline(sha, resolve('artifacts/local-ci'))
   const required = requiredGroups(keys, baseline)
@@ -122,18 +137,19 @@ async function main() {
     }
     if (required.size) await run({ name: 'install', command: ['pnpm', 'install', '--frozen-lockfile', '--ignore-scripts', '--prefer-offline'] })
     const count = required.has('editor') || required.has('viewer') ? await collaborationCapacity(env, root) : workers
-    const { preview, prepare } = releaseLanes(output, workers, count, required, parallel)
+    const { preview, prepare, validate } = releaseLanes(output, workers, count, required, parallel)
     await runLanes(preview, 1, run)
     await runLanes(prepare, Math.min(4, parallel + 1), run)
     const demo = passed.has('check') ? demoDigest(join(root, 'apps/web/dist')) : baseline?.demoDigest
     if (!demo) throw new Error('No verified demo output')
     if (baseline && baseline.demoDigest !== demo) {
       console.log('Demo output changed. Checking the demo browser and image.')
-      required.add('image-demo')
-      required.add('demo')
+      const extra = new Set(['demo', 'image-demo'].filter(name => !required.has(name)))
+      for (const name of extra) required.add(name)
+      // Complete additional work separately so a late image scan cannot
+      // overlap the original scanner, and the prepared plan stays immutable.
+      await runLanes(releaseLanes(output, workers, count, extra).validate, parallel, run)
     }
-    const remaining = new Set([...required].filter(name => !passed.has(name) && !(name.startsWith('fast/') && passed.has('fast'))))
-    const { validate } = releaseLanes(output, workers, count, remaining)
     await runLanes(validate, parallel, run)
     for (const name of ['audit:history', 'audit:english', ...required]) {
       if (!passed.has(name.startsWith('fast/') ? 'fast' : name)) throw new Error('Missing result for ' + name)

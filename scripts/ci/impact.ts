@@ -66,6 +66,8 @@ export function consumers(path: string): readonly string[] {
   if (/^apps\/web\/src\/(?:private\/(?:planning|studio)\/|private\/Project(?:Editor|Scene)\.tsx$|editor\/)/.test(path)) return studio
   if (/^apps\/web\/src\/(?:components\/(?:visit\/|(?:FixtureModel|ServiceDetails)\.tsx$)|lib\/(?:worktop|fixture-sizing)\.ts$|walkthrough\/)/.test(path)) return visit
   if (path === 'packages/scene-schema/src/survey.ts') return [...visit, 'image-api', 'test:postgres', 'accounts']
+  // The API image packages the public catalog to verify asset references.
+  if (path === 'apps/web/public/demo-assets/catalog.json') return [...web, ...browserGroups, 'image-api', 'test:postgres']
   if (path.startsWith('apps/web/src/energy/')) return [...web, ...browserGroups, 'test:postgres']
   if (path.startsWith('apps/web/src/private/')) return [...web, ...browserGroups.filter(name => name !== 'demo')]
   if (/^apps\/web\/(?:src\/|public\/|index\.html$)/.test(path)) {

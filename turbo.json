@@ -156,6 +156,8 @@
         "$TURBO_ROOT$/tests/{units,integration,e2e}/api/**",
         "$TURBO_ROOT$/assets/scenes/t3-project.json",
         "$TURBO_ROOT$/apps/web/public/models/current/fridge-freezer.glb",
+        "$TURBO_ROOT$/apps/web/public/demo-assets/catalog.json",
+        "$TURBO_ROOT$/scripts/blender/fixtures/**",
         "$TURBO_ROOT$/apps/web/package.json",
         "$TURBO_ROOT$/apps/web/src/energy/**"
       ]
@@ -177,6 +179,7 @@
         "!ci-browser-server.ts",
         "!ci-webgl.mjs",
         "$TURBO_ROOT$/tests/{units,integration}/web/**",
+        "$TURBO_ROOT$/scripts/blender/fixtures/**",
         "$TURBO_ROOT$/assets/scenes/t3-project.json",
         "$TURBO_ROOT$/scripts/scene/project-snapshot.ts",
         "$TURBO_ROOT$/scripts/audit/audit_public_artifacts.mjs"

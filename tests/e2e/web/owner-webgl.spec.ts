@@ -135,7 +135,7 @@ for (const source of ['catalog', 'library']) test(`OWNER-WEBGL planning previews
   await modal.getByRole('combobox', { name: 'Reemplazar' }).selectOption('replace:k-sink')
   const canvas = modal.locator('canvas')
   await expect(canvas).toBeVisible({ timeout: 30_000 })
-  const inspect = () => canvas.evaluate(async element => {
+  const inspect = (target = canvas) => target.evaluate(async element => {
     const module = performance.getEntriesByType('resource').find(entry => entry.name.includes('/@react-three_fiber.js'))
     if (!module) throw new Error('React Three Fiber module missing')
     const fiber = await import(/* @vite-ignore */ module.name)
@@ -175,8 +175,19 @@ for (const source of ['catalog', 'library']) test(`OWNER-WEBGL planning previews
   await expect.poll(async () => (await inspect())?.camera).toEqual(proposed.camera)
   await expect.poll(async () => (await inspect())?.vertices).toBe(proposed.vertices)
   await modal.getByRole('button', { name: 'Conservar copia' }).click()
-  await page.getByRole('button', { name: 'Guardar cambios' }).click()
-  await expect(page.getByText('Cambios guardados.', { exact: true })).toBeVisible()
+  // The dialog unmounts and the editor creates its own WebGL root. Verify
+  // the copied fixture there before exercising the existing save deadline.
+  const design = page.getByRole('region', { name: 'Diseñá tu departamento', exact: true }).locator('canvas').first()
+  await expect(design).toBeVisible({ timeout: 30_000 })
+  await expect.poll(async () => (await inspect(design))?.vertices ?? 0, { timeout: 30_000 }).toBeGreaterThan(100)
+  expect((await inspect(design))?.contextLost).toBe(false)
+  const [response] = await Promise.all([
+    page.waitForResponse(response => response.request().method() === 'PUT'
+      && new URL(response.url()).pathname === '/api/projects/' + project.id, { timeout: 10_000 }),
+    page.getByRole('button', { name: 'Guardar cambios' }).click(),
+    expect(page.getByText('Cambios guardados.', { exact: true })).toBeVisible(),
+  ])
+  expect(response.status()).toBe(200)
   await page.reload()
   await openLayouts(page)
   await expect(page.locator('.layoutPick')).toHaveCount(2)
