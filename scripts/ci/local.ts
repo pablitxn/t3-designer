@@ -3,14 +3,14 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { browserCapacity, browserLanes, cleanEnvironment, evidenceDirectory, fullBuild, runLanes, runTask, webglBuild, type Task } from './browser.ts'
+import { browserCapacity, browserLanes, cleanEnvironment, collaborationCapacity, evidenceDirectory, fullBuild, runLanes, runTask, webglBuild, type Task } from './browser.ts'
 import { assertClean, git, head, proofMessage, proofTag, sha256, signingKey, verifyLocal } from './local-proof.ts'
 import { configDigest } from './check-image.ts'
 
 const imageTargets = ['demo', 'full', 'api']
 const pnpm = (name: string): Task => ({ name, command: ['pnpm', name] })
-export function releaseLanes(output: string, workers: number): { prepare: Task[][]; validate: Task[][] } {
-  const browsers = browserLanes(output, workers)
+export function releaseLanes(output: string, workers: number, collaborationWorkers = workers): { prepare: Task[][]; validate: Task[][] } {
+  const browsers = browserLanes(output, workers, collaborationWorkers)
   return {
     prepare: [
       [pnpm('audit:dependencies'), pnpm('audit:history'), pnpm('audit:english'), pnpm('check')],
@@ -70,7 +70,7 @@ async function main() {
     })
     const run = (task: Task) => runTask({ ...task, cwd: join(root, task.cwd ?? '.') }, output, env)
     await run({ name: 'install', command: ['pnpm', 'install', '--frozen-lockfile', '--ignore-scripts', '--prefer-offline'] })
-    const { prepare, validate } = releaseLanes(output, workers)
+    const { prepare, validate } = releaseLanes(output, workers, await collaborationCapacity(env, root))
     await runLanes(prepare, Math.min(3, parallel), run)
     await runLanes(validate, parallel, run)
     const images = Object.fromEntries(imageTargets.map(target => {

@@ -1,5 +1,11 @@
 stages: [quality]
 
+variables:
+  # Leave room for both jobs and their helpers on a shared runner.
+  KUBERNETES_CPU_LIMIT: "1"
+  KUBERNETES_HELPER_CPU_LIMIT: "250m"
+  KUBERNETES_MEMORY_LIMIT: "2Gi"
+
 workflow:
   rules:
     # The receipt is published atomically with the tested branch.

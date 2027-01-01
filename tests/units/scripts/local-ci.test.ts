@@ -71,8 +71,16 @@ test('browser jobs have independent output paths and never contend for an owner 
   for (const task of lanes.flat().filter(t => t.command.includes('test'))) {
     assert.ok(task.command.includes('--output=' + join('/test-output', task.name, 'browser')))
   }
-  for (const key of ['T3_DATABASE_URL', 'OPENAI_API_KEY', 'T3_AUTH_SECRET', 'T3_QA_REGRESSIONS', 'T3_QA_WEBKIT', 'GITLAB_CI', 'NODE_OPTIONS']) {
+  for (const key of ['T3_DATABASE_URL', 'OPENAI_API_KEY', 'T3_AUTH_SECRET', 'T3_QA_REGRESSIONS', 'T3_QA_WEBKIT', 'T3_COLLABORATION_METAL', 'GITLAB_CI', 'NODE_OPTIONS']) {
     assert.equal(key in cleanEnvironment(), false)
+  }
+})
+
+test('only independent collaboration fixtures use a third worker after the graphics probe', () => {
+  const tasks = releaseLanes('/example', 2, 3).validate.flat()
+  assert.deepEqual(tasks.filter(t => t.command.includes('--workers=3')).map(t => t.name), ['editor', 'viewer'])
+  for (const name of ['owner-webgl', 'anonymous-webgl', 'asset-visit']) {
+    assert.ok(tasks.find(task => task.name === name)?.command.includes('--workers=1'))
   }
 })
 

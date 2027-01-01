@@ -1,8 +1,9 @@
-import { spawn } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
 import { mkdirSync, mkdtempSync, openSync, closeSync } from 'node:fs'
 import { availableParallelism } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { promisify } from 'node:util'
 
 export type Task = {
   name: string
@@ -21,7 +22,7 @@ export const editorProjects = ['chromium-mobile-narrow', 'chromium-mobile-wide',
 export const ownerProjects = ['chromium-touch-360', 'chromium-touch-430', 'chromium-desktop']
 export const guestProjects = ['chromium-touch-320', 'chromium-touch-430', 'chromium-desktop']
 
-export function browserLanes(output: string, workers: number): Task[][] {
+export function browserLanes(output: string, workers: number, collaborationWorkers = workers): Task[][] {
   const local = { CI: 'true', T3_CI_PREBUILT: 'true', T3_PARALLEL_PREVIEWS: 'true' }
   const role = { NODE_ENV: 'development' }
   const task = (name: string, args: string[], env: NodeJS.ProcessEnv = {}, count = 1): Task => ({
@@ -32,11 +33,10 @@ export function browserLanes(output: string, workers: number): Task[][] {
   return [
     [
       task('editor', [...config('shared-editor'), ...editorProjects.flatMap(project => ['--project', project])],
-        { ...role, T3_QA_REPORT: join(output, 'editor/results.json') }, Math.min(2, workers)),
-      task('admin', config('admin'), { ...role, T3_ADMIN_EVIDENCE_DIR: join(output, 'admin') }, Math.min(2, workers)),
+        { ...role, T3_QA_REPORT: join(output, 'editor/results.json') }, collaborationWorkers),
     ],
     [
-      task('viewer', config('viewer'), { ...role, T3_VIEWER_EVIDENCE_DIR: join(output, 'viewer') }, Math.min(2, workers)),
+      task('viewer', config('viewer'), { ...role, T3_VIEWER_EVIDENCE_DIR: join(output, 'viewer') }, collaborationWorkers),
     ],
     [
       // The owner projects share a fixture port with each other, never with the other lanes.
@@ -61,6 +61,7 @@ export function browserLanes(output: string, workers: number): Task[][] {
         'anonymous.spec.ts', 'anonymous-details.spec.ts', '--trace=retain-on-failure', '--project', project],
         { T3_ANONYMOUS_RUN_DIR: join(output, 'anonymous-' + project) })),
     ],
+    [task('admin', config('admin'), { ...role, T3_ADMIN_EVIDENCE_DIR: join(output, 'admin') }, Math.min(2, workers))],
   ]
 }
 
@@ -123,6 +124,20 @@ export function browserCapacity() {
   return { parallel: Math.max(1, Math.min(4, Math.floor(cores / 3))), workers: cores >= 6 ? 2 : 1 }
 }
 
+export async function collaborationCapacity(env: NodeJS.ProcessEnv, root = process.cwd()) {
+  const { workers } = browserCapacity()
+  if (process.platform !== 'darwin') return workers
+  try {
+    await promisify(execFile)(process.execPath, ['ci-metal.mjs'], { cwd: join(root, 'apps/web'), env, timeout: 25_000 })
+    env.T3_COLLABORATION_METAL = 'true'
+    console.log('Both Chromium variants support Metal for editor and viewer checks.')
+    return availableParallelism() >= 10 ? 3 : workers
+  } catch {
+    console.log('Metal unavailable. Using software WebGL for editor and viewer checks.')
+    return workers
+  }
+}
+
 export const fullBuild: Task = { name: 'build-full', command: ['pnpm', 'build:full', '--outDir', 'artifacts/ci-full'] }
 export const webglBuild: Task = { name: 'build-webgl', command: ['node', 'ci-webgl.mjs'], cwd: 'apps/web' }
 
@@ -133,6 +148,8 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
   const { parallel, workers } = browserCapacity()
   const run = (task: Task) => runTask(task, output, env)
   console.log('Private test logs in', output)
-  await runLanes([[fullBuild], [webglBuild]], 2, run)
-  await runLanes(browserLanes(output, workers), parallel, run)
+  const [collaborationWorkers] = await Promise.all([
+    collaborationCapacity(env), runLanes([[fullBuild], [webglBuild]], 2, run),
+  ])
+  await runLanes(browserLanes(output, workers, collaborationWorkers), parallel, run)
 }

@@ -29,6 +29,12 @@ Trivy database. It runs source checks, preview builds and a database
 restore independently. The next groups share read-only previews and keep
 separate API data and output directories. Image scans run one at a time
 to bound disk use. The module-loading checks still use a development server.
+On macOS, the runner probes WebGL2 in both Chromium variants before
+using Metal for the editor and viewer. On machines with at least ten
+logical CPUs it can run all three viewports for each role in parallel.
+The runner falls back to software rendering if either probe fails.
+Dedicated software rendering and WebGL-disabled scenarios keep their
+original modes.
 The web image builds static assets on the builder's native architecture.
 The Nginx and API runtimes still target Linux amd64. BuildKit retains pnpm
 stores separately for web and API installs.
