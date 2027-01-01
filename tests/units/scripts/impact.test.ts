@@ -121,7 +121,9 @@ test('large release runs separate UI and WebGL servers without changing coverage
     assert.deepEqual(task.command, original.command)
     if (!['anonymous-webgl', 'owner-webgl'].includes(task.name)) assert.deepEqual(task.env, original.env)
   }
-  const renderer = (name: string) => split.find(lane => lane.length === 1 && lane[0].name === name)![0].env
+  const software = split.find(lane => lane.some(task => task.name === 'owner-webgl'))!
+  assert.deepEqual(software.map(task => task.name), ['anonymous-webgl', 'owner-webgl'])
+  const renderer = (name: string) => software.find(task => task.name === name)!.env
   assert.equal(renderer('owner-webgl')?.T3_QA_DIRECTORY, 'artifacts/owner-qa/software-webgl')
   assert.equal(renderer('owner-webgl')?.T3_QA_WEBGL, 'true')
   assert.equal(renderer('anonymous-webgl')?.T3_ANONYMOUS_WEBGL, '1')

@@ -191,13 +191,17 @@ for (const source of ['catalog', 'library']) test(`OWNER-WEBGL planning previews
   await expect(design).toBeVisible({ timeout: 30_000 })
   await expect.poll(async () => (await inspect(design))?.vertices ?? 0, { timeout: 30_000 }).toBeGreaterThan(100)
   expect((await inspect(design))?.contextLost).toBe(false)
-  const [response] = await Promise.all([
-    page.waitForResponse(response => response.request().method() === 'PUT'
-      && new URL(response.url()).pathname === '/api/projects/' + project.id, { timeout: 10_000 }),
-    page.getByRole('button', { name: 'Guardar cambios' }).click(),
-    expect(page.getByText('Cambios guardados.', { exact: true })).toBeVisible(),
-  ])
-  expect(response.status()).toBe(200)
+  // Capture the response even if it arrives during the click. Start the
+  // notification deadline only once the browser has dispatched the action.
+  const statuses: number[] = []
+  page.on('response', response => {
+    if (response.request().method() === 'PUT' && new URL(response.url()).pathname === '/api/projects/' + project.id) {
+      statuses.push(response.status())
+    }
+  })
+  await page.getByRole('button', { name: 'Guardar cambios' }).click()
+  await expect(page.getByText('Cambios guardados.', { exact: true })).toBeVisible()
+  expect(statuses).toEqual([200])
   await page.reload()
   await openLayouts(page)
   await expect(page.locator('.layoutPick')).toHaveCount(2)

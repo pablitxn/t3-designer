@@ -82,8 +82,8 @@ and image checks when the run needs neither WebGL nor PostgreSQL.
 On machines with at least ten logical CPUs and 16 GiB of RAM, the
 release checkout can also run the software WebGL and UI suites for a
 role side by side. They share read-only previews and keep separate
-loopback ports, API data and output directories. Each software renderer
-still uses a single worker. Image scans run one at a time
+loopback ports, API data and output directories. The two CPU-intensive
+software renderers take turns in one lane. Image scans run one at a time
 to bound disk use. The module-loading checks still use a development server.
 On macOS, the runner probes WebGL2 in both Chromium variants before
 using Metal for the editor and viewer. On machines with at least ten

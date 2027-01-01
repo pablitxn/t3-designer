@@ -14,13 +14,20 @@ const links: Task = { name: 'test:links', command: ['node', '--test', 'tests/int
 
 // Only the isolated release checkout runs the UI and software WebGL servers
 // for the same role concurrently. Each keeps its own data, proxy and API.
-function splitRenderers(tasks: Task[]): Task[][] {
-  const renderer = tasks.find(task => task.name === 'owner-webgl' || task.name === 'anonymous-webgl')
-  if (!renderer || tasks.length === 1) return [tasks]
-  const ports: NodeJS.ProcessEnv = renderer.name === 'owner-webgl'
-    ? { T3_QA_WEB_PORT: '4211', T3_QA_API_PORT: '8811', T3_QA_DIRECTORY: 'artifacts/owner-qa/software-webgl' }
-    : { T3_ANONYMOUS_WEB_PORT: '4212', T3_ANONYMOUS_API_PORT: '8812' }
-  return [[{ ...renderer, env: { ...renderer.env, ...ports } }], tasks.filter(task => task !== renderer)]
+function splitRenderers(lanes: Task[][]): Task[][] {
+  const software: Task[] = []
+  const ui = lanes.map(lane => lane.filter(task => {
+    if (task.name !== 'owner-webgl' && task.name !== 'anonymous-webgl') return true
+    const ports: NodeJS.ProcessEnv = task.name === 'owner-webgl'
+      ? { T3_QA_WEB_PORT: '4211', T3_QA_API_PORT: '8811', T3_QA_DIRECTORY: 'artifacts/owner-qa/software-webgl' }
+      : { T3_ANONYMOUS_WEB_PORT: '4212', T3_ANONYMOUS_API_PORT: '8812' }
+    software.push({ ...task, env: { ...task.env, ...ports } })
+    return false
+  }))
+  // Keep the two CPU renderers in a single lane. Run the longer guest
+  // suite first while the other lanes exercise UI and build images.
+  software.sort((a, b) => a.name.localeCompare(b.name))
+  return [...ui, software]
 }
 
 export function releaseLanes(output: string, workers: number, collaborationWorkers = workers,
@@ -53,7 +60,7 @@ export function releaseLanes(output: string, workers: number, collaborationWorke
     if (images.length) prepare.push(images)
   }
   if (builds.length) prepare.push(builds)
-  const roles = parallel >= 4 ? browsers.flatMap(splitRenderers) : browsers
+  const roles = parallel >= 4 ? splitRenderers(browsers) : browsers
   const validate = (focused ? roles : [...roles, images]).filter(lane => lane.length)
   const cost = (lane: Task[]) => lane.reduce((sum, task) => {
     if (task.name === 'anonymous-webgl') return sum + 7
