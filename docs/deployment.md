@@ -53,21 +53,23 @@ A missing profile keeps the neutral notice and analytics disabled. Configure
 analytics proxy routes in the installation if you enable analytics.
 
 Infrastructure manifests, actual domains, proxy trust, retention evidence and
-release records belong to the operator's private repository. Public CI validates
-the source and builds on ordinary runners.
+release records belong to the operator's private repository. Hosted checks
+verify the signed local result and the public source boundary.
 
 ## Validation and release
 
-Use the [local validation guide](workflows/local-validation.md) to check a
-candidate once and reuse the result on both forges. Publication, final
-digest checks and deployment remain separate operator actions.
+Run `pnpm ci:local --sign` on the clean publication candidate. The
+[local validation guide](workflows/local-validation.md) explains how the
+runner selects affected checks and retains each image's build revision.
+Publication, final digest checks and deployment remain separate operator actions.
 
-The Linux CI jobs and image builders install the native pnpm executable from
+Linux image builders install the native pnpm executable from
 the platform archive. This avoids launching the shell fallback through Turbo.
 When updating `packageManager`, update the version and the SHA-512 digests for
 both Linux architectures in `scripts/ci/install-pnpm.mjs`. Verify each against
 the corresponding npm registry integrity value before running the build.
 Workspace installs use the frozen lockfile with dependency scripts disabled.
+For diagnostics, individual local checks are also available.
 
 ```sh
 pnpm audit:dependencies

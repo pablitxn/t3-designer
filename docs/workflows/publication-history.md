@@ -12,6 +12,11 @@ The default is `HEAD`; unrelated local branches are excluded. CI must fetch comp
 
 The scanner reuses `audit_public_artifacts.mjs`, including compressed Blender metadata, GLB embedded images and PNG metadata. Each historical filename extension is retained, so renaming a file does not hide its previous binary format. This preventive check cannot prove the absence of arbitrary confidential information or identifying image pixels. Human review and the source/dist artifact audit remain necessary.
 
+A single push can contain both a branch and its signed receipt. The scanner
+reuses a clean decode within that invocation only when the policy, object
+ID, type, extension, fixture status and size match. Each new name and tag
+still gets audited. No history result is trusted from disk between pushes.
+
 Each decoder child reads up to 128 objects or 8 MiB through `git cat-file --batch`.
 Larger objects and compressed Blender sources get a child of their own.
 The parent applies the same heap, output and timeout limits to each batch.

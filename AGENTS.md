@@ -55,10 +55,16 @@ content. Use the concise fallback below if unavailable; do not install copies.
   fixtures and walkthroughs, start with `pnpm test:layout`. Run the affected
   browser scenarios when behavior changes.
 - Before publishing, read [Local release validation](docs/workflows/local-validation.md).
-  Check one clean candidate locally with `pnpm ci:local --sign`. Keep the
-  build, browser, recovery, inventory and image checks together. Reuse a
-  valid result for the exact commit instead of restarting the same suites
-  in CI or on another forge. Never sign a partial run.
+  Use `pnpm ci:local --sign` on the clean publication commit. It runs only
+  affected groups and reuses matching signed evidence from a local ancestor.
+  Inspect `pnpm ci:local --plan` when the scope is unclear. Keep the private
+  reports and caches between edits. Avoid running the full browser suite,
+  database recovery and every image check again for a small change.
+- Keep the input map in [impact.ts](scripts/ci/impact.ts) aligned with new
+  imports, fixtures, features and test suites. Include every consumer of a
+  shared input. Use `--full` for uncertain dependencies. Missing, stale or
+  invalid evidence requires fresh checks. Never sign a partial run or
+  manually substitute a previous commit's receipt.
 - Keep hosted checks short. Verify the signed result and the publication
   boundary. Preserve dependency inventory, protected branches, required
   reviews and release controls. Missing or invalid evidence blocks release.

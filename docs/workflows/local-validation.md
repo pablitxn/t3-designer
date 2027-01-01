@@ -1,27 +1,73 @@
 # Local release validation
 
-Run the smallest useful test while editing. Run the complete release checks
-once on the commit intended for publication. Only the explicit `ci:sync --push`
-command updates remote Git refs. Image publication and deployment stay separate.
+Run the smallest useful test while editing. On a clean publication commit
+run `pnpm ci:local --sign`. It selects the checks affected by the new inputs
+and reuses the rest from a verified local report. Only the explicit
+`ci:sync --push` command updates remote Git refs. Image publication and
+deployment stay separate.
 
 | Command | Scope |
 | --- | --- |
 | `pnpm test:layout` | Measured rooms, fixtures, kitchen geometry and walkthroughs in the working tree |
 | `pnpm ci:browser` | Build both previews once and run the release Chromium selections with disposable accounts |
-| `pnpm ci:local --plan` | Print all groups without running them |
-| `pnpm ci:local` | Check a clean commit, including PostgreSQL, recovery, image inventories and runtime tests |
-| `pnpm ci:local --sign` | Run the same checks and create a local signed tag, or verify an existing receipt for that commit |
+| `pnpm ci:local --plan` | Show the plan for the committed tree and the number of reusable groups |
+| `pnpm ci:local` | Run affected groups without signing or publishing |
+| `pnpm ci:local --sign` | Validate affected groups and sign the complete result, or verify an existing receipt for this commit |
+| `pnpm ci:local --full` | Run every group regardless of cached results. Add `--sign` for a new unsigned commit. |
 | `pnpm ci:verify artifacts/local-ci/run-EXAMPLE/release.json` | Verify the tag and the exact private image report before promotion |
 
 Run `pnpm ci:sync origin gh` to check two application remotes without
 writing. Add `--push` before the aliases only for an authorized publication.
 
-Use the pinned pnpm version from `package.json`, Node 26, Python 3 and Git.
+Use the pinned pnpm version from `package.json`, Node 26, Python 3, Git and
+GnuPG. The receipt integration test uses a disposable, isolated keyring.
 Install dependencies with `pnpm install --frozen-lockfile --ignore-scripts`.
 Install both Chromium variants with
 `pnpm --filter @t3-designer/web exec playwright install chromium`.
-The release command also requires Docker BuildKit with Linux amd64 support and
-network access for dependency audits, image pulls and vulnerability data.
+Affected database and image checks need Docker with Linux amd64 support.
+Dependency audits, image pulls and vulnerability updates require network access.
+
+## What runs after an edit
+
+The [input map](../../scripts/ci/impact.ts) computes one fingerprint per
+group from committed paths, file modes, Git object IDs and the local tool
+environment. A removal invalidates the old group. A move can invalidate
+both the old and new groups. The preview command excludes uncommitted
+edits and warns when the tree is dirty. A real release rejects a dirty tree.
+
+| Change with fresh evidence | Local work |
+| --- | --- |
+| Guide or agent instructions | History and language audits without package installation or Docker |
+| Kitchen survey form | Cached workspace checks, full build audit, editor, home session and walkthrough browser files, and the full web image |
+| Visit geometry or editor behavior | Related role, WebGL and workspace checks, plus affected images |
+| Shared survey schema | Includes PostgreSQL recovery and the API image, in addition to the web consumers |
+| One recognized browser spec | That spec or its role suite, its preview and workspace checks |
+| API implementation | Database, API image and browser consumers. Existing web images can be reused. |
+| Lockfile, shared build settings, validation code or an unknown path | All groups |
+
+The workspace check uses Turbo's own task caches. Checks run at the group
+or file level. One changed line can affect multiple scenarios. The local
+runner compares the names and bytes of the compiled demo files whenever
+the workspace check runs. A changed output adds a demo browser check and
+image scan even if only private source files changed. The displayed plan
+precedes that comparison. History and English checks always run for a new
+receipt. The hosted jobs also check public source and history.
+
+The runner searches up to 512 reachable commits for a local version 2
+report with a valid tag signed by the currently authorized certificate.
+It verifies the exact report digest before considering any entries. An
+initial run, an incompatible format or a missing trusted report requires
+all groups. Older receipts remain valid for their exact SHA but cannot
+seed incremental runs. A changed input or a result older than 24 hours
+requires a new check. Reuse preserves the original execution time and
+source commit. Repeated edits cannot keep a stale result alive.
+Unsigned reports are diagnostic only. Keep the private `artifacts/local-ci`
+directory available in the checkout used for publication. Never commit it.
+
+A new feature can introduce a dependency across an existing group boundary.
+Update the input map and its tests in the same change. When in doubt, use
+`pnpm ci:local --full --sign` before signing a new commit. Existing signed
+tags are immutable. Use `--full` alone for a diagnostic rerun.
 
 The release runner checks out the commit in a temporary clone. It uses
 the local pnpm store, Turbo cache, Node compile cache, Docker layers and
@@ -98,8 +144,12 @@ in isolation before granting access to a trusted signing environment.
   on a historical job count. Fast-forward authorized clean checkouts to
   the same tip. A synchronized ref alone says nothing about deployment.
 - Before a separately authorized deployment, run `pnpm ci:verify` with
-  the exact private report. Use the checked images and match the scanned
-  config digests. Local Docker IDs and registry manifest digests have
+  the exact private report. Each `images[target].revision` identifies the
+  commit that built that particular image. Reused images retain the earlier
+  revision, Docker ID and scanned config digest. Match each original image
+  and its revision. If it is unavailable or the installation requires all
+  labels to match the release SHA, validate a new candidate with `--full`.
+  Local Docker IDs and registry manifest digests have
   different meanings. Validate the final registry digests and inventories
   using the [release checks](../security.md#browser-policy-and-releases),
   then follow the installation's promotion, health and recovery procedures.

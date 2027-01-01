@@ -341,7 +341,8 @@ verification and the production build. It does not require Blender or MCP.
 | `pnpm test` | Run package, script and Python tests |
 | `pnpm test:layout` | Check rooms, fixtures and walkthroughs during editing |
 | `pnpm ci:browser` | Run the complete browser selection on local previews |
-| `pnpm ci:local --plan` | Inspect the [local release workflow](docs/workflows/local-validation.md) |
+| `pnpm ci:local --plan` | Inspect [affected checks and signed reuse](docs/workflows/local-validation.md) |
+| `pnpm ci:local --sign` | Run affected checks on a clean commit and sign the complete local result |
 | `pnpm scene:verify` | Check tracked snapshots without writing |
 | `pnpm test:e2e:fast` | Browser flows excluding `@webgl`, with one worker |
 | `pnpm test:e2e:webgl` | WebGL rendering and input checks, with one worker |
