@@ -32,6 +32,9 @@ export function releaseLanes(output: string, workers: number, collaborationWorke
   const focused = parallel >= 3 && !webgl && !required.has('test:postgres') && !required.has('fast')
     && files.length > 0 && files.every(name => ['fast/editor', 'fast/walkthrough', 'fast/home-session'].includes(name))
   const browsers = selectedTasks(browserLanes(output, focused ? 4 : workers, collaborationWorkers), required)
+  for (const task of browsers.flat()) {
+    if (task.command[0].endsWith('/playwright')) task.command.splice(2, 0, '--max-failures=1')
+  }
   const images = imageTargets.filter(target => required.has('image-' + target))
     .map(target => ({ name: 'image-' + target, command: ['sh', 'scripts/ci/check-runtime.sh', target] }))
   // The longest groups start first. Never share a port or scanner archive.
@@ -131,9 +134,17 @@ async function main() {
       T3_OCI_REVISION: sha, TURBO_CACHE_DIR: resolve('artifacts/local-ci/turbo'), NODE_COMPILE_CACHE: resolve('artifacts/local-ci/node'),
     })
     const passed = new Set<string>()
+    const stop = new AbortController()
     const run = async (task: Task) => {
-      await runTask({ ...task, cwd: join(root, task.cwd ?? '.') }, output, env)
-      passed.add(task.name)
+      stop.signal.throwIfAborted()
+      try {
+        const signal = task.command[0].endsWith('/playwright') ? stop.signal : undefined
+        await runTask({ ...task, cwd: join(root, task.cwd ?? '.') }, output, env, signal)
+        passed.add(task.name)
+      } catch (error) {
+        stop.abort(error)
+        throw error
+      }
     }
     if (required.size) await run({ name: 'install', command: ['pnpm', 'install', '--frozen-lockfile', '--ignore-scripts', '--prefer-offline'] })
     const count = required.has('editor') || required.has('viewer') ? await collaborationCapacity(env, root) : workers

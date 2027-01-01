@@ -143,6 +143,11 @@ for (const source of ['catalog', 'library']) test(`OWNER-WEBGL planning previews
     const root = fiber._roots.get(element)
     if (!root) return null
     const { gl, scene, camera } = root.store.getState()
+    // OrbitControls can update the position and orientation between draws.
+    // Read the last rendered pose without updating the camera from the test.
+    const pose = camera.matrix.clone().compose(camera.position, camera.quaternion, camera.scale)
+    if (camera.parent) pose.premultiply(camera.parent.matrixWorld)
+    if (!pose.equals(camera.matrixWorld) || !gl.info.render.calls) return null
     const slot = scene.getObjectByName('k-sink')
     let vertices = 0
     slot?.traverse((node: Object3D) => {
@@ -151,7 +156,8 @@ for (const source of ['catalog', 'library']) test(`OWNER-WEBGL planning previews
     })
     return {
       vertices, scale: slot?.scale.toArray(), position: slot?.position.toArray(), rotation: slot?.rotation.y,
-      camera: camera.matrixWorld.toArray(), contextLost: gl.getContext().isContextLost(),
+      camera: camera.matrixWorld.toArray() as number[], frame: gl.info.render.frame,
+      contextLost: gl.getContext().isContextLost(),
     }
   })
   await expect.poll(async () => (await inspect())?.vertices ?? 0, { timeout: 30_000 }).toBeGreaterThan(100)
@@ -160,8 +166,12 @@ for (const source of ['catalog', 'library']) test(`OWNER-WEBGL planning previews
   expect(proposed.scale[0]).toBeCloseTo(.9 / width)
   await canvas.screenshot({ path: test.info().outputPath('proposal.png') })
   await action(page, 'Ver planta').click()
-  await expect.poll(async () => (await inspect())?.camera).not.toEqual(proposed.camera)
+  await expect.poll(async () => {
+    const view = await inspect()
+    return !!view && view.frame > proposed.frame && view.camera.some((value, i) => value !== proposed.camera[i])
+  }).toBe(true)
   const overview = (await inspect())!
+  expect(overview.camera).not.toEqual(proposed.camera)
   await action(page, 'Quitar prueba').click()
   await expect.poll(async () => (await inspect())?.scale).toEqual([1, 1, 1])
   await expect.poll(async () => (await inspect())?.vertices ?? 0, { timeout: 30_000 }).toBeGreaterThan(100)

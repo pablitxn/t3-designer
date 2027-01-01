@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { browserLanes, cleanEnvironment, runLanes, type Task } from '../../../scripts/ci/browser.ts'
+import { browserLanes, cleanEnvironment, runLanes, runTask, type Task } from '../../../scripts/ci/browser.ts'
 import { approvedKey, assertProof, proofMessage, proofTag, sha256 } from '../../../scripts/ci/local-proof.ts'
 import { releaseLanes } from '../../../scripts/ci/local.ts'
 import { updatePlan } from '../../../scripts/ci/sync.ts'
@@ -38,6 +40,7 @@ test('the local plan covers all browser groups and all three image checks', () =
     'admin', 'editor', 'viewer', 'image-demo', 'image-full', 'image-api',
   ].sort())
   const byName = (name: string) => tasks.find(t => t.name === name)!
+  for (const task of tasks) assert.equal(task.command.includes('--max-failures=1'), task.command[0].endsWith('/playwright'))
   assert.match(byName('fast').command.join(' '), /--grep-invert @webgl\|workspace-loading/)
   assert.equal(byName('modules').env?.T3_CI_PREBUILT, 'false')
   assert.equal(byName('demo').env?.NODE_ENV, undefined)
@@ -96,6 +99,18 @@ test('a failed local task blocks new work and drains the other running group bef
   }), /test failure/)
   assert.deepEqual(events, ['fail', 'other', 'drained'])
   await assert.rejects(runLanes(lanes, 0, async () => {}), /positive worker/)
+})
+
+test('cancellation waits for a running child to exit and prevents subsequent launches', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 't3-stop-'))
+  const stop = new AbortController()
+  const job = { name: 'child', command: [process.execPath, '-e', 'setTimeout(() => process.exit(1), 15000)'] }
+  try {
+    const running = runTask(job, dir, {}, stop.signal)
+    stop.abort(new Error('another check failed'))
+    await assert.rejects(running, /another check failed/)
+    await assert.rejects(runTask(job, dir, {}, stop.signal), /another check failed/)
+  } finally { rmSync(dir, { recursive: true, force: true }) }
 })
 
 test('a pipeline variable cannot select a new validation key', () => {

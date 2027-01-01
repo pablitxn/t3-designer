@@ -94,7 +94,10 @@ original modes.
 The web image builds static assets on the builder's native architecture.
 The Nginx and API runtimes still target Linux amd64. BuildKit retains pnpm
 stores separately for web and API installs.
-Failures prevent signing. Logs, inventories and image IDs stay under
+The first failed task prevents signing and stops new work. The runner
+interrupts its own Playwright processes and waits for cleanup. Database
+and image jobs already in progress finish their cleanup before returning.
+Logs, inventories and image IDs stay under
 `artifacts/local-ci/run-*`. Treat this directory as private.
 
 ## Publish the same commit once

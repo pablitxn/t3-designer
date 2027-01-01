@@ -79,7 +79,8 @@ export function cleanEnvironment(): NodeJS.ProcessEnv {
   return Object.fromEntries(keys.filter(key => process.env[key]).map(key => [key, process.env[key]]))
 }
 
-export async function runTask(task: Task, output: string, env: NodeJS.ProcessEnv) {
+export async function runTask(task: Task, output: string, env: NodeJS.ProcessEnv, stop?: AbortSignal) {
+  stop?.throwIfAborted()
   const [executable, ...args] = task.command
   const path = join(output, task.name + '.log')
   console.log('Starting', task.name)
@@ -87,9 +88,15 @@ export async function runTask(task: Task, output: string, env: NodeJS.ProcessEnv
   try {
     await new Promise<void>((done, fail) => {
       const child = spawn(executable, args, { cwd: task.cwd, env: { ...env, ...task.env }, stdio: ['ignore', fd, fd] })
+      // Interrupt only this child and wait for Playwright to close its servers
+      // and write its trace before the checkout is removed.
+      const interrupt = () => { child.kill('SIGINT') }
+      stop?.addEventListener('abort', interrupt, { once: true })
       child.once('error', fail)
       child.once('close', (code, signal) => {
-        if (code === 0) done()
+        stop?.removeEventListener('abort', interrupt)
+        if (stop?.aborted) fail(stop.reason)
+        else if (code === 0) done()
         else {
           const error = new Error(task.name + ' failed (' + (signal ?? code) + '). See ' + path)
           console.error(error.message)
