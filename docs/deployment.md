@@ -58,6 +58,10 @@ the source and builds on ordinary runners.
 
 ## Validation and release
 
+Use the [local validation guide](workflows/local-validation.md) to check a
+candidate once and reuse the result on both forges. Publication, final
+digest checks and deployment remain separate operator actions.
+
 The Linux CI jobs and image builders install the native pnpm executable from
 the platform archive. This avoids launching the shell fallback through Turbo.
 When updating `packageManager`, update the version and the SHA-512 digests for

@@ -1,5 +1,9 @@
 # CI and test performance audit
 
+For the current commands, local proof requirements and hosted fallback, see
+[Local release validation](local-validation.md). The measurements below describe
+the earlier hosted workflow.
+
 ## What changed
 
 The December 13, 2026 review started at `1060204`. The working tree also

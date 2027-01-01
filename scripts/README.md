@@ -13,7 +13,7 @@ helpers for one task.
 | [qa/](qa/) | Launch disposable accounts and visitor scenarios or report browser failures | `pnpm qa:anonymous`, `pnpm qa:admin` or `node scripts/qa/project-viewer-scenario.mjs` |
 | [audit/](audit/) | Check technical English, public files, build output and Git history | `pnpm audit:english`, `pnpm audit:public`, `pnpm audit:dist` and `pnpm audit:history` |
 | [hooks/](hooks/) | Provide the optional pre-push check | [Installation and scanner updates](../docs/workflows/publication-history.md#optional-local-pre-push-hook) |
-| [ci/](ci/) | Test the web and API images, including the Blender worker | [Web image](../Dockerfile) and [API image](../Dockerfile.api) |
+| [ci/](ci/) | Validate a local candidate, exercise browsers and check the web, API and Blender runtimes | [Local validation](../docs/workflows/local-validation.md) · `pnpm ci:local --plan` |
 
 Blender keeps its command files beside [run.mjs](blender/run.mjs).
 The [current](blender/current/) builders model apartment fixtures.

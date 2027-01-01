@@ -15,7 +15,8 @@ COPY packages/asset-schema/package.json packages/asset-schema/package.json
 COPY packages/scene-model/package.json packages/scene-model/package.json
 COPY packages/scene-schema/package.json packages/scene-schema/package.json
 COPY packages/geometry/package.json packages/geometry/package.json
-RUN pnpm --filter @t3-designer/api... install --prod --frozen-lockfile --ignore-scripts
+RUN --mount=type=cache,id=t3-api-pnpm,target=/pnpm/store \
+    pnpm --filter @t3-designer/api... install --store-dir /pnpm/store --prefer-offline --prod --frozen-lockfile --ignore-scripts
 
 # Official Blender 5.2.6 LTS, matching the authored recipes and local renderer.
 # Download tools/archive stay in this stage; the pinned checksum is checked
@@ -48,11 +49,6 @@ RUN cd /opt/blender/5.2/python/lib/python3.13/site-packages \
 # Only shared libraries required by the headless renderer; no build toolchain,
 # browser, remote shell, generated Python code or operator auth files are shipped.
 FROM ${RUNTIME_IMAGE}
-ARG OCI_REVISION=dev
-ARG OCI_SOURCE=""
-LABEL org.opencontainers.image.title="T3 Designer API" \
-      org.opencontainers.image.source="${OCI_SOURCE}" \
-      org.opencontainers.image.revision="${OCI_REVISION}"
 WORKDIR /app
 ENV NODE_ENV=development \
     T3_API_HOST=127.0.0.1 \
@@ -113,6 +109,13 @@ COPY scripts/blender/current/finishes.py scripts/blender/current/
 COPY scripts/blender/monstera_recipe.py scripts/blender/
 RUN mkdir -p /data/accounts /data/assets \
     && chown -R 1000:1000 /data
+# A new revision must not invalidate installation of the pinned runtime,
+# Blender or application dependencies. Scan the final image on every release.
+ARG OCI_REVISION=dev
+ARG OCI_SOURCE=""
+LABEL org.opencontainers.image.title="T3 Designer API" \
+      org.opencontainers.image.source="${OCI_SOURCE}" \
+      org.opencontainers.image.revision="${OCI_REVISION}"
 USER 1000:1000
 EXPOSE 8787
 HEALTHCHECK --interval=30s --timeout=3s --start-period=20s --retries=3 \

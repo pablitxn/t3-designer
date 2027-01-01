@@ -2,7 +2,7 @@ stages: [quality, browser]
 
 variables:
   GIT_DEPTH: "0"
-  # Two pods, including helpers, must fit during cleanup on the shared runner.
+  # Keep the default small. CPU-intensive jobs specify their own limits.
   KUBERNETES_CPU_LIMIT: "1"
   KUBERNETES_HELPER_CPU_LIMIT: "250m"
   KUBERNETES_MEMORY_LIMIT: "2Gi"
@@ -18,6 +18,9 @@ default:
 
 workflow:
   rules:
+    # A signed receipt travels with a branch push. It is never a release tag.
+    - if: '$CI_COMMIT_TAG =~ /^local-ci\/[a-f0-9]{40}$/'
+      when: never
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS && $CI_PIPELINE_SOURCE == "push"'
       when: never
@@ -31,9 +34,35 @@ workflow:
     - export PATH="/tmp/t3-pnpm:$PATH"
     - pnpm install --frozen-lockfile --ignore-scripts
 
+# An opt-in selects verification, never success. A missing, invalid or stale
+# signature fails the pipeline. Keep inventory and fork checks independent.
+verified-local:
+  extends: .node
+  stage: quality
+  rules:
+    - if: &local_checks >-
+        ($CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $T3_LOCAL_CI == "1") ||
+        ($T3_LOCAL_CI_PUBLIC_KEY && $CI_COMMIT_MESSAGE =~ /(^|\n)Local-Validation: required(\n|$)/ &&
+        (($CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH) ||
+        ($CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_SOURCE_PROJECT_ID == $CI_PROJECT_ID &&
+        $CI_MERGE_REQUEST_PROJECT_ID == $CI_PROJECT_ID && $CI_MERGE_REQUEST_EVENT_TYPE == "detached")))
+  before_script: []
+  script:
+    - git show-ref --verify --quiet "refs/tags/local-ci/$CI_COMMIT_SHA" || git fetch --no-tags origin "refs/tags/local-ci/$CI_COMMIT_SHA:refs/tags/local-ci/$CI_COMMIT_SHA"
+    - node scripts/ci/local-proof.ts
+    - node scripts/audit/audit_public_history.mjs "refs/tags/local-ci/$CI_COMMIT_SHA"
+    - node scripts/audit/audit_public_artifacts.mjs
+    - node scripts/audit/audit_english.mjs
+
 quality:
   extends: .node
   stage: quality
+  rules: &hosted_checks
+    - if: *local_checks
+      when: never
+    - when: on_success
+  variables:
+    KUBERNETES_CPU_LIMIT: "2"
   # Only Turbo's small, input-hashed checks travel between pods. The
   # publication audits and browser scenarios always run on the current tip.
   cache:
@@ -76,6 +105,8 @@ quality:
 dependency-inventory:
   extends: .inventory
   stage: quality
+  variables:
+    GIT_DEPTH: "1"
   script:
     - mkdir -p artifacts/security
     - trivy fs --offline-scan --include-dev-deps --no-progress --scanners vuln --format cyclonedx --output artifacts/security/workspace.cdx.json pnpm-lock.yaml
@@ -89,6 +120,7 @@ dependency-inventory:
 
 .browser:
   extends: .node
+  rules: *hosted_checks
   # Match @playwright/test in both manifests. Includes full Chromium for
   # viewer, the headless shell for the other suites and their OS libraries.
   image: mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
@@ -96,14 +128,18 @@ dependency-inventory:
   needs:
     - job: quality
       artifacts: false
-  # Release the shared runner between groups. Keep each group within one pod.
-  resource_group: browser-$CI_COMMIT_REF_SLUG
+    - job: dependency-inventory
+      artifacts: false
+  # Balance the two runner slots by measured elapsed time. Each job keeps one
+  # Playwright worker and disposable shards within the original memory limit.
+  resource_group: browser-$CI_COMMIT_REF_SLUG-$BROWSER_LANE
   variables:
+    KUBERNETES_CPU_LIMIT: "2"
     # Only quality scans Git history. Browser jobs test this revision.
     GIT_DEPTH: "1"
     MALLOC_ARENA_MAX: "2"
     RAYON_NUM_THREADS: "1"
-    # Keep software WebGL within the browser pod's one-CPU limit.
+    # Leave CPU for the browser, API and compositor during software rendering.
     LIBGL_ALWAYS_SOFTWARE: "true"
     GALLIUM_DRIVER: "llvmpipe"
     LP_NUM_THREADS: "1"
@@ -142,6 +178,8 @@ dependency-inventory:
 
 browser:
   extends: .browser
+  variables:
+    BROWSER_LANE: interaction
   script:
     - ./node_modules/.bin/vite build --mode full --outDir artifacts/ci-full
     - T3_CI_PREBUILT=true run_shards fast 8 --grep-invert '@webgl|workspace-loading[.]spec[.]ts'
@@ -151,6 +189,8 @@ browser:
 
 browser:public:
   extends: .browser
+  variables:
+    BROWSER_LANE: presentation
   script:
     - ./node_modules/.bin/vite build --mode full --outDir artifacts/ci-full
     - T3_CI_PREBUILT=true ./node_modules/.bin/playwright test --workers=1 --config playwright.analytics.config.ts
@@ -161,12 +201,16 @@ browser:public:
 
 browser:webgl:
   extends: .browser
+  variables:
+    BROWSER_LANE: presentation
   script:
     - node ci-webgl.mjs
     - T3_ANONYMOUS_WEBGL=1 T3_CI_PREBUILT=true run_shards webgl 3 anonymous-webgl.spec.ts --config playwright.anonymous.config.ts
 
 browser:management:
   extends: .browser
+  variables:
+    BROWSER_LANE: presentation
   script:
     - node ci-webgl.mjs
     - export T3_CI_PREBUILT=true NODE_ENV=development
@@ -182,6 +226,8 @@ browser:management:
 
 browser:collaboration:
   extends: .browser
+  variables:
+    BROWSER_LANE: interaction
   script:
     - node ci-webgl.mjs
     - export T3_CI_PREBUILT=true NODE_ENV=development

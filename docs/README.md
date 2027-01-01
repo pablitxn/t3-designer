@@ -13,6 +13,7 @@
 - [Try the public demo](__to_reconciliate/public-demo.md), [share a private project](__to_reconciliate/private-projects.md), [edit a layout](__to_reconciliate/apartment-editor.md) and [walk through it](__to_reconciliate/walkthrough.md).
 - [Generate objects in the workshop](__to_reconciliate/local-asset-workshop.md), [assemble a Blender scene](workflows/blender.md) and [capture README media](workflows/readme-media.md).
 - [Run the test suites](../tests/README.md) and [check publication history](workflows/publication-history.md).
+- [Validate a release locally](workflows/local-validation.md) and reuse its signed result in CI.
 
 ## Runbooks
 

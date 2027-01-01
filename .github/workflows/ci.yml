@@ -3,13 +3,63 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
   group: checks-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  local-proof:
+    # Forks and manual dispatches always run the full hosted path.
+    if: >-
+      vars.T3_LOCAL_CI_PUBLIC_KEY != '' && (github.event_name == 'push' ||
+      (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
+    runs-on: ubuntu-latest
+    outputs:
+      verified: ${{ steps.proof.outputs.verified }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26.15.1'
+          package-manager-cache: false
+      - name: Verify the exact commit and audit the published history
+        id: proof
+        env:
+          T3_LOCAL_CI_PUBLIC_KEY: ${{ vars.T3_LOCAL_CI_PUBLIC_KEY }}
+          SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if ! git show-ref --verify --quiet "refs/tags/local-ci/$SOURCE_SHA"; then
+            echo 'verified=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            # Only reuse a signed PR head if it contains the target and the
+            # synthetic merge adds no content. Pushes require the actual tip.
+            if [ "$(git show -s --format=%P HEAD)" != "$BASE_SHA $SOURCE_SHA" ] ||
+               ! git merge-base --is-ancestor "$BASE_SHA" "$SOURCE_SHA" ||
+               [ "$(git rev-parse 'HEAD^{tree}')" != "$(git rev-parse "$SOURCE_SHA^{tree}")" ]; then
+              echo 'verified=false' >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            git switch --detach "$SOURCE_SHA"
+          fi
+          node scripts/ci/local-proof.ts --commit "$SOURCE_SHA"
+          node scripts/audit/audit_public_history.mjs "refs/tags/local-ci/$SOURCE_SHA"
+          node scripts/audit/audit_public_artifacts.mjs
+          node scripts/audit/audit_english.mjs
+          echo 'verified=true' >> "$GITHUB_OUTPUT"
+
   quality:
+    needs: local-proof
+    if: &hosted >-
+      always() && !cancelled() && (needs.local-proof.result == 'skipped' ||
+      (needs.local-proof.result == 'success' && needs.local-proof.outputs.verified == 'false'))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -33,6 +83,8 @@ jobs:
       - run: pnpm audit:full
 
   images:
+    needs: local-proof
+    if: *hosted
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -57,6 +109,8 @@ jobs:
           if-no-files-found: error
 
   portable-browser:
+    needs: local-proof
+    if: *hosted
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -100,19 +154,26 @@ jobs:
           path: apps/web/test-results/
           retention-days: 5
 
-  # Retain the original required check, including failures and skipped jobs.
+  # A failed verifier or incomplete matrix can never satisfy the required check.
   check:
     runs-on: ubuntu-latest
-    needs: [quality, portable-browser, role-regressions, images]
+    needs: [local-proof, quality, portable-browser, role-regressions, images]
     if: always()
     steps:
       - run: |
-          test "${{ needs.quality.result }}" = success
-          test "${{ needs.portable-browser.result }}" = success
-          test "${{ needs.role-regressions.result }}" = success
-          test "${{ needs.images.result }}" = success
+          case "${{ needs.local-proof.result }}:${{ needs.local-proof.outputs.verified }}" in
+            success:true) expected=skipped ;;
+            skipped:|success:false) expected=success ;;
+            *) exit 1 ;;
+          esac
+          test "${{ needs.quality.result }}" = "$expected"
+          test "${{ needs.portable-browser.result }}" = "$expected"
+          test "${{ needs.role-regressions.result }}" = "$expected"
+          test "${{ needs.images.result }}" = "$expected"
 
   role-regressions:
+    needs: local-proof
+    if: *hosted
     # All checks remain gates; independent runners provide role diagnostics sooner.
     runs-on: ubuntu-latest
     strategy:

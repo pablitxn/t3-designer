@@ -19,6 +19,10 @@ if [ "$#" = 1 ]; then
   else
     set -- --file Dockerfile --build-arg "WEB_MODE=$target"
   fi
+  if [ -n "${T3_OCI_REVISION:-}" ]; then
+    test "$T3_OCI_REVISION" = "$(git rev-parse --verify HEAD)"
+    set -- "$@" --build-arg "OCI_REVISION=$T3_OCI_REVISION"
+  fi
   docker build --platform linux/amd64 --iidfile "$scratch/iid" "$@" .
   ref=$(cat "$scratch/iid")
 elif [ "$#" = 2 ] && printf '%s' "$2" | grep -Eq '^[a-z0-9][a-z0-9./:_-]*@sha256:[0-9a-f]{64}$'; then
@@ -28,6 +32,9 @@ else
 fi
 id=$(docker image inspect --format '{{.Id}}' "$ref")
 test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$ref")" = linux/amd64
+if [ -n "${T3_OCI_REVISION:-}" ]; then
+  test "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$ref")" = "$T3_OCI_REVISION"
+fi
 printf '%s\n' "$ref" "$id" > "$report/image.txt"
 
 # Never give the scanner a Docker socket, checkout, registry credentials or

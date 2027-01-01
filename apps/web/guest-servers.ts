@@ -5,6 +5,10 @@ import type { PlaywrightTestConfig } from '@playwright/test'
 // running API or account data as the anonymous baseline for browser tests.
 export function guestServers(server: string, port: number, apiPort: number, dataDirectory: string): PlaywrightTestConfig['webServer'] {
   const baseURL = `http://127.0.0.1:${port}`
+  // The local CI runner finishes both builds before starting read-only
+  // previews. Their distinct ports and disposable APIs can share the output.
+  const sharedPreview = process.env.T3_PARALLEL_PREVIEWS === 'true'
+    && process.env.T3_CI_PREBUILT === 'true' && server.startsWith('./node_modules/.bin/vite preview ')
   return [
     {
       command: 'node ../../apps/api/src/index.ts', url: `http://127.0.0.1:${apiPort}/api/live`, reuseExistingServer: false,
@@ -14,7 +18,7 @@ export function guestServers(server: string, port: number, apiPort: number, data
         T3_AUTH_SECRET: '', OTEL_EXPORTER_OTLP_ENDPOINT: '', OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: '' },
     },
     {
-      command: `${server} --host 127.0.0.1 --port ${port} --strictPort`, url: baseURL, reuseExistingServer: false,
+      command: `${server}${sharedPreview ? ' --bypass-lock' : ''} --host 127.0.0.1 --port ${port} --strictPort`, url: baseURL, reuseExistingServer: false,
       env: { T3_VITE_CACHE_DIR: join(dataDirectory, 'vite-cache'), T3_API_PROXY_URL: `http://127.0.0.1:${apiPort}` },
     },
   ]
