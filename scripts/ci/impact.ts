@@ -60,7 +60,9 @@ export function consumers(path: string): readonly string[] {
   if (/^tests\/(?:units|integration)\/api\//.test(path)) return ['check', 'test:postgres']
   if (/^tests\/(?:units|integration)\/.+\.test\.ts$/.test(path)) return ['check']
   if (path.startsWith('tests/e2e/api/')) return ['check', 'test:postgres', ...browserGroups]
-  if (path.startsWith('apps/web/src/private/survey/')) return survey
+  if (/^apps\/web\/src\/private\/survey\/(?:KitchenPlan|SurveyPlan|SurveyPanel|ProjectionForms)\.tsx$/.test(path)) return survey
+  // Shared measurements, copy and model data also feed the studio and editor.
+  if (path.startsWith('apps/web/src/private/survey/')) return studio
   if (/^apps\/web\/src\/(?:private\/(?:planning|studio)\/|private\/Project(?:Editor|Scene)\.tsx$|editor\/)/.test(path)) return studio
   if (/^apps\/web\/src\/(?:components\/(?:visit\/|(?:FixtureModel|ServiceDetails)\.tsx$)|lib\/(?:worktop|fixture-sizing)\.ts$|walkthrough\/)/.test(path)) return visit
   if (path === 'packages/scene-schema/src/survey.ts') return [...visit, 'image-api', 'test:postgres', 'accounts']

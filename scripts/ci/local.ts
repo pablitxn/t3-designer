@@ -10,14 +10,35 @@ import { findBaseline, finishReport, requiredGroups, type Image } from './releas
 import { configDigest } from './check-image.ts'
 
 const pnpm = (name: string): Task => ({ name, command: ['pnpm', name] })
+const links: Task = { name: 'test:links', command: ['node', '--test', 'tests/integration/scripts/documentation.test.ts'] }
 export function releaseLanes(output: string, workers: number, collaborationWorkers = workers,
-  required = new Set(groups)): { prepare: Task[][]; validate: Task[][] } {
+  required = new Set(groups), parallel = 1): { preview: Task[][]; prepare: Task[][]; validate: Task[][] } {
   const { full, webgl } = previewNeeds(required)
-  const browsers = selectedTasks(browserLanes(output, workers, collaborationWorkers), required)
+  // Only short, filtered browser runs can use the spare CPU normally
+  // reserved for concurrent role and WebGL servers.
+  const files = [...required].filter(name => name.startsWith('fast/'))
+  const focused = parallel >= 3 && !webgl && !required.has('test:postgres') && !required.has('fast')
+    && files.length > 0 && files.every(name => ['fast/editor', 'fast/walkthrough', 'fast/home-session'].includes(name))
+  const browsers = selectedTasks(browserLanes(output, focused ? 4 : workers, collaborationWorkers), required)
   const images = imageTargets.filter(target => required.has('image-' + target))
     .map(target => ({ name: 'image-' + target, command: ['sh', 'scripts/ci/check-runtime.sh', target] }))
   // The longest groups start first. Never share a port or scanner archive.
-  const validate = [...browsers, images].filter(lane => lane.length)
+  const prepare = [
+    [pnpm('audit:history'), pnpm('audit:english'), ...(!required.has('check') ? [links] : [])],
+    ...selectedTasks([[pnpm('audit:dependencies'), pnpm('check')], [pnpm('test:postgres')]], required),
+  ]
+  const preview = focused ? [[fullBuild]] : []
+  const builds = [...(full && !focused ? [fullBuild] : []), ...(required.has('audit:full') ? [pnpm('audit:full')] : []), ...(webgl ? [webglBuild] : [])]
+  if (focused) {
+    // The preview and image use disjoint output paths. The selected files
+    // need only the preview, so they can run alongside the workspace check.
+    const lane = browsers.find(tasks => tasks[0]?.name === 'fast')
+    if (!lane) throw new Error('Missing selected browser files')
+    prepare.unshift(lane.splice(0, 1))
+    if (images.length) prepare.push(images)
+  }
+  if (builds.length) prepare.push(builds)
+  const validate = (focused ? browsers : [...browsers, images]).filter(lane => lane.length)
   const cost = (lane: Task[]) => lane.reduce((sum, task) => {
     if (task.name === 'anonymous-webgl') return sum + 4
     if (task.name === 'owner-webgl') return sum + 3
@@ -25,11 +46,7 @@ export function releaseLanes(output: string, workers: number, collaborationWorke
     return sum + 1
   }, 0)
   return {
-    prepare: [
-      [pnpm('audit:history'), pnpm('audit:english')],
-      ...selectedTasks([[pnpm('audit:dependencies'), pnpm('check')], [pnpm('test:postgres')]], required),
-      [...(full ? [fullBuild] : []), ...(required.has('audit:full') ? [pnpm('audit:full')] : []), ...(webgl ? [webglBuild] : [])],
-    ].filter(lane => lane.length),
+    preview, prepare,
     validate: validate.sort((a, b) => cost(b) - cost(a)),
   }
 }
@@ -41,11 +58,12 @@ function checkedImage(output: string, target: string, revision: string): Image {
   return { revision, id, config: configDigest(JSON.parse(readFileSync(join(directory, 'manifest.json'), 'utf8'))) }
 }
 
-function showPlan(required: Set<string>, workers: number, baseline?: string) {
+function showPlan(required: Set<string>, workers: number, parallel: number, baseline?: string) {
   console.log(baseline ? 'Verified local baseline ' + baseline : 'Full validation. No compatible signed baseline selected.')
   const cached = groups.filter(name => !required.has(name))
   console.log('Reusing', cached.length, 'of', groups.length, 'groups.')
-  for (const [phase, lanes] of Object.entries(releaseLanes('/private-output', workers, workers, required))) {
+  for (const [phase, lanes] of Object.entries(releaseLanes('/private-output', workers, workers, required, parallel))) {
+    if (!lanes.length) continue
     console.log(phase)
     for (const lane of lanes) console.log('  ' + lane.map(task => task.name).join(' → '))
   }
@@ -79,7 +97,7 @@ async function main() {
   const required = requiredGroups(keys, baseline)
   console.log('Candidate', sha)
   if (plan && git('status', '--porcelain')) console.log('Planning the committed tree only. Local edits are excluded.')
-  showPlan(required, workers, baseline?.sha)
+  showPlan(required, workers, parallel, baseline?.sha)
   if (plan) return
   if (required.has('test:postgres') || imageTargets.some(target => required.has('image-' + target))) {
     try {
@@ -104,7 +122,8 @@ async function main() {
     }
     if (required.size) await run({ name: 'install', command: ['pnpm', 'install', '--frozen-lockfile', '--ignore-scripts', '--prefer-offline'] })
     const count = required.has('editor') || required.has('viewer') ? await collaborationCapacity(env, root) : workers
-    const { prepare } = releaseLanes(output, workers, count, required)
+    const { preview, prepare } = releaseLanes(output, workers, count, required, parallel)
+    await runLanes(preview, 1, run)
     await runLanes(prepare, Math.min(4, parallel + 1), run)
     const demo = passed.has('check') ? demoDigest(join(root, 'apps/web/dist')) : baseline?.demoDigest
     if (!demo) throw new Error('No verified demo output')
@@ -113,7 +132,8 @@ async function main() {
       required.add('image-demo')
       required.add('demo')
     }
-    const { validate } = releaseLanes(output, workers, count, required)
+    const remaining = new Set([...required].filter(name => !passed.has(name) && !(name.startsWith('fast/') && passed.has('fast'))))
+    const { validate } = releaseLanes(output, workers, count, remaining)
     await runLanes(validate, parallel, run)
     for (const name of ['audit:history', 'audit:english', ...required]) {
       if (!passed.has(name.startsWith('fast/') ? 'fast' : name)) throw new Error('Missing result for ' + name)

@@ -24,7 +24,9 @@ const plan = (required: Set<string>) => {
 test('documentation runs the publication checks without installing or rebuilding anything', () => {
   const changes = names(['README.md', 'AGENTS.md', 'specs/SPEC-0009-measured-home/tasks.md', 'docs/workflows/local-validation.md'])
   assert.deepEqual([...changes], [])
-  assert.deepEqual(plan(changes).map(t => t.name), ['audit:history', 'audit:english'])
+  const tasks = plan(changes)
+  assert.deepEqual(tasks.map(t => t.name), ['audit:history', 'audit:english', 'test:links'])
+  assert.deepEqual(tasks.at(-1)?.command, ['node', '--test', 'tests/integration/scripts/documentation.test.ts'])
 })
 
 test('a kitchen form runs the measured editor and walkthrough against a full preview', () => {
@@ -36,6 +38,26 @@ test('a kitchen form runs the measured editor and walkthrough against a full pre
   const matcher = new RegExp(fast.command.at(-1)!)
   for (const spec of ['editor', 'walkthrough', 'home-session']) assert.match('/web/' + spec + '.spec.ts', matcher)
   for (const spec of ['shared-editor', 'settings', 'account-credits']) assert.doesNotMatch('/web/' + spec + '.spec.ts', matcher)
+})
+
+test('a focused form waits for its preview and overlaps the selected files, checks and image', () => {
+  const required = names(['apps/web/src/private/survey/KitchenPlan.tsx'])
+  const { preview, prepare, validate } = releaseLanes('/example', 2, 2, required, 3)
+  assert.deepEqual(preview.flat().map(task => task.name), ['build-full'])
+  assert.deepEqual(prepare.map(lane => lane[0].name).sort(), ['audit:full', 'audit:history', 'check', 'fast', 'image-full'])
+  assert.ok(prepare[0][0].command.includes('--workers=4'))
+  assert.deepEqual(validate, [])
+  assert.deepEqual(releaseLanes('/example', 2, 2, required, 2).preview, [])
+  for (const other of ['fast', 'fast/account-usage', 'test:postgres', 'owner-webgl']) {
+    assert.deepEqual(releaseLanes('/example', 2, 2, new Set([...required, other]), 3).preview, [])
+  }
+})
+
+test('measurements used outside the form also exercise the editor and studio', () => {
+  for (const file of ['copy.ts', 'measurements.ts', 'model.ts', 'furnish.ts']) {
+    const required = names(['apps/web/src/private/survey/' + file])
+    for (const name of ['fast/editor', 'editor', 'viewer', 'owner-webgl']) assert.ok(required.has(name), name)
+  }
 })
 
 test('shared kitchen schema and rendered visits invalidate storage, API and graphics', () => {

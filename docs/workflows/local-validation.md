@@ -37,9 +37,9 @@ edits and warns when the tree is dirty. A real release rejects a dirty tree.
 
 | Change with fresh evidence | Local work |
 | --- | --- |
-| Guide or agent instructions | History and language audits without package installation or Docker |
+| Guide or agent instructions | History, language and documentation link checks without package installation or Docker |
 | Kitchen survey form | Cached workspace checks, full build audit, editor, home session and walkthrough browser files, and the full web image |
-| Visit geometry or editor behavior | Related role, WebGL and workspace checks, plus affected images |
+| Shared measurements, visit geometry or editor behavior | Related role, WebGL and workspace checks, plus affected images |
 | Shared survey schema | Includes PostgreSQL recovery and the API image, in addition to the web consumers |
 | One recognized browser spec | That spec or its role suite, its preview and workspace checks |
 | API implementation | Database, API image and browser consumers. Existing web images can be reused. |
@@ -51,7 +51,9 @@ runner compares the names and bytes of the compiled demo files whenever
 the workspace check runs. A changed output adds a demo browser check and
 image scan even if only private source files changed. The displayed plan
 precedes that comparison. History and English checks always run for a new
-receipt. The hosted jobs also check public source and history.
+receipt. Links are checked by the workspace tests or directly with Node
+when the workspace result can be reused. The hosted jobs also check
+public source and history.
 
 The runner searches up to 512 reachable commits for a local version 2
 report with a valid tag signed by the currently authorized certificate.
@@ -72,7 +74,11 @@ tags are immutable. Use `--full` alone for a diagnostic rerun.
 The release runner checks out the commit in a temporary clone. It uses
 the local pnpm store, Turbo cache, Node compile cache, Docker layers and
 Trivy database. It runs source checks, preview builds and a database
-restore independently. The next groups share read-only previews and keep
+restore independently. On machines with at least nine logical CPUs, a
+focused run of the editor, home session or walkthrough files can use four
+workers as soon as the full preview is ready. It overlaps the workspace
+and image checks when the run needs neither WebGL nor PostgreSQL.
+The next groups share read-only previews and keep
 separate API data and output directories. Image scans run one at a time
 to bound disk use. The module-loading checks still use a development server.
 On macOS, the runner probes WebGL2 in both Chromium variants before
